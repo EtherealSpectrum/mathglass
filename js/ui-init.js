@@ -36,6 +36,18 @@
             npTbBtn.setAttribute('aria-pressed', !npTbHidden ? 'true' : 'false');
         }
 
+        const VALID_LAYOUTS = ['left', 'right', 'top', 'bottom'];
+        const storedLay = localStorage.getItem('latex_preview_layout');
+        const legacyLay = localStorage.getItem('latex_notepad_layout');
+        const lay = VALID_LAYOUTS.includes(storedLay)
+            ? storedLay
+            : (legacyLay === 'right' || legacyLay === 'bottom' ? legacyLay : 'bottom');
+        const npBody = document.querySelector('.notepad-body');
+        if (npBody) {
+            npBody.setAttribute('data-preview-layout', lay);
+            npBody.setAttribute('data-notepad-layout', lay === 'left' || lay === 'right' ? lay : 'bottom');
+        }
+
         if (localStorage.getItem('latex_preview_hidden') === 'true') {
             const po = document.querySelector('.preview-outer');
             const rz = document.getElementById('resizer-middle');
@@ -48,14 +60,9 @@
         }
 
         const autoBadges = [
-            ['editor-auto-badge', 'latex_editor_font_auto'],
-            ['preview-auto-badge', 'latex_preview_zoom_auto'],
+            ['text-size-auto-badge', 'latex_editor_font_auto'],
+            ['preview-size-auto-badge', 'latex_preview_zoom_auto'],
             ['toolbar-auto-badge', 'latex_toolbar_scale_auto'],
-            ['notepad-auto-badge', 'latex_notepad_font_auto'],
-            ['notepad-text-auto-badge', 'latex_notepad_font_auto'],
-            ['notepad-preview-auto-badge', 'latex_notepad_preview_auto'],
-            ['notepad-preview-inline-auto-badge', 'latex_notepad_preview_auto'],
-            ['notepad-toolbar-auto-badge', 'latex_notepad_toolbar_scale_auto'],
             ['header-btn-auto-badge', 'latex_header_btn_scale_auto']
         ];
 

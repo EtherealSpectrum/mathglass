@@ -1,6 +1,6 @@
 import { MSG, KEYS } from '../core/constants.js';
 import { $, on } from '../core/dom.js';
-import { state, applyTheme, applyTransparency, applyBlur, applyToolbarHidden, applyPreviewHidden, openDonatePage } from './settings.js';
+import { state, applyTheme, applyTransparency, applyBlur, applyToolbarHidden, applyPreviewHidden, applyActionsHidden, openDonatePage } from './settings.js';
 import { get, set, remove } from '../core/storage.js';
 import * as toolbar from './toolbar.js';
 import * as notepad from './notepad.js';
@@ -66,8 +66,10 @@ export const __insertIntoPageFn = function (code) {
   return { success: true };
 };
 
+const isExtensionContext = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
+
 export function reportNaturalSize(delay) {
-  if (window.parent === window) return;
+  if (window.parent === window || !isExtensionContext) return;
   clearTimeout(reportNaturalSize._t);
   reportNaturalSize._t = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
     const q = s => document.querySelector(s);
@@ -78,7 +80,8 @@ export function reportNaturalSize(delay) {
     const tsH = tsEl ? tsEl.offsetHeight : 0;
     const rzEl = q('#resizer-middle');
     const rzH = (rzEl && !rzEl.classList.contains('hidden')) ? rzEl.offsetHeight : 0;
-    const ftH = q('footer')?.offsetHeight || 120;
+    const ftEl = q('footer');
+    const ftH = (ftEl && !ftEl.classList.contains('hidden')) ? (ftEl.offsetHeight || 120) : 0;
     const pvHidden = q('.preview-outer')?.classList.contains('hidden');
     const pvMin = pvHidden ? 0 : Math.max(50, parseInt(getComputedStyle(document.documentElement).getPropertyValue('--preview-min-height')) || 50);
     window.parent.postMessage({ type: MSG.PANEL_NATURAL_SIZE, height: Math.ceil(headerH + tbH + tsH + 50 - rzH + pvMin + ftH + 12) }, '*');
@@ -108,6 +111,10 @@ export function init(ac) {
         case 'toggle-settings': toolbar.toggleSettingsFromPanel(d.anchorLeft); break;
         case 'toggle-recent': toolbar.toggleRecentFromPanel(d.anchorLeft); break;
         case 'toggle-notepad': notepad.toggleNotepad(); break;
+        case 'toggle-tutorial':
+          if (window.__isTutorialOpen?.()) window.__closeTutorial?.(true);
+          else window.__openTutorial?.(true);
+          break;
         case 'open-donate': openDonatePage(); break;
         case 'close-popups': toolbar.closeAllPopups(); break;
         case 'focus-editor': try { window.focus(); } catch { } window.__focusActiveEditor?.(); break;
@@ -124,6 +131,10 @@ export function init(ac) {
           applyPreviewHidden(d.hidden, false);
           reportNaturalSize(60);
           break;
+        case 'set-actions-hidden':
+          applyActionsHidden(d.hidden, false);
+          reportNaturalSize(60);
+          break;
       }
     }
   }, false, sig);
@@ -137,7 +148,7 @@ export function init(ac) {
   on(document, 'visibilitychange', () => { if (document.hidden) flushDrafts(); }, false, sig);
 
   on(window, 'wheel', e => {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || window.parent === window) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || window.parent === window || !isExtensionContext) return;
     let el = e.target;
     while (el && el !== document.body && el !== document.documentElement) {
       const cs = getComputedStyle(el);

@@ -80,3 +80,47 @@ export function translateAppErrorToGreek(err, fallback = 'Προέκυψε απ�
   if (lower.includes('clipboard')) return 'Δεν ήταν δυνατή η πρόσβαση στο πρόχειρο.';
   return `${fallback} (${raw})`;
 }
+
+/**
+ * Extracts a zero-based character offset inside `sourceStr` for a KaTeX / ParseError failure.
+ * Falls back to message position hints, mismatched environment tokens, or `0` so every syntax error supports jump navigation.
+ *
+ * @param {unknown} err
+ * @param {string | null} [sourceStr=null]
+ * @returns {number | null}
+ */
+export function extractLatexErrorPosition(err, sourceStr = null) {
+  if (err == null) return null;
+  if (typeof err === 'object' && typeof err.position === 'number' && !Number.isNaN(err.position) && err.position >= 0) {
+    return err.position;
+  }
+  const raw = err instanceof Error ? err.message : String(err);
+  const msg = raw.trim();
+  if (!msg) return null;
+
+  const posMatch = msg.match(/\bat position\s+(\d+)/i);
+  if (posMatch) return parseInt(posMatch[1], 10);
+
+  const src = typeof sourceStr === 'string' ? sourceStr : '';
+  if (/\bat end of input\b/i.test(msg)) return src.length;
+
+  if (src) {
+    const mismatch = msg.match(/Mismatched\s+\\begin\{[^}]+\}\s+matched by\s+(\\end\{[^}]+\})/i);
+    if (mismatch) {
+      const idx = src.indexOf(mismatch[1]);
+      if (idx !== -1) return idx;
+    }
+    const undef = msg.match(/Undefined control sequence:\s*(\\[A-Za-z@]+|\\.)/i);
+    if (undef) {
+      const idx = src.indexOf(undef[1]);
+      if (idx !== -1) return idx;
+    }
+    const noEnv = msg.match(/No such environment:\s*([^\s]+)/i);
+    if (noEnv) {
+      const idx = src.indexOf(`\\begin{${noEnv[1]}}`);
+      if (idx !== -1) return idx;
+    }
+  }
+
+  return 0;
+}

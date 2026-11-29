@@ -1,11 +1,15 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, globalShortcut, net } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, globalShortcut, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
+const { createPinManager } = require('./pin-manager');
+const { createSnapManager } = require('./snap-manager');
+const { registerDesktopIpcHandlers } = require('./ipc-handlers');
+const { createBackdropManager } = require('./backdrop-manager');
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
 }
-
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.etherealspectrum.mathglass.desktop');
 }
@@ -16,11 +20,30 @@ if (!gotSingleInstanceLock) {
 }
 
 let mainWindow = null;
-let isAlwaysOnTopPinned = false;
-let isReassertingPin = false;
-let pinWatchdogTimer = null;
-let pinBlurTimers = [];
 let globalPinRegistered = false;
+let clampWindowBoundsFn = b => b;
+let resetDragSession = () => { };
+const backdropManager = createBackdropManager({ platform: process.platform });
+
+function applyDesktopBlurState(nextState) {
+  backdropManager.apply(mainWindow, nextState, {
+    onNeedPlainSwap: swapWindowWithoutAcrylic,
+  });
+}
+
+function swapWindowWithoutAcrylic() {
+  if (!mainWindow || mainWindow.isDestroyed()) { backdropManager.setSwapping(false); return; }
+  const oldWin = mainWindow;
+  createWindow({
+    restoreBounds: oldWin.getBounds(),
+    restoreMax: oldWin.isMaximized(),
+    restoreFull: oldWin.isFullScreen(),
+    restorePinned: pinManager.isPinned(),
+    restoreSnapZone: snapManager.getCurrentZone(),
+    restoreFocus: oldWin.isFocused(),
+    swapFromWindow: oldWin,
+  });
+}
 
 function resolveWebAsset(...segments) {
   const candidates = [
@@ -36,264 +59,195 @@ function resolveWebAsset(...segments) {
   return candidates[0];
 }
 
-function clearPinTimers() {
-  if (pinWatchdogTimer) {
-    clearInterval(pinWatchdogTimer);
-    pinWatchdogTimer = null;
-  }
-  if (pinBlurTimers.length) {
-    for (const t of pinBlurTimers) clearTimeout(t);
-    pinBlurTimers = [];
-  }
-}
-
-function applyAggressiveAlwaysOnTop(hardReset = false) {
-  if (!isAlwaysOnTopPinned || !mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.isMinimized() || !mainWindow.isVisible()) return;
-
-  isReassertingPin = true;
+async function loadBoundsClamp() {
   try {
-    if (typeof mainWindow.setVisibleOnAllWorkspaces === 'function') {
-      try {
-        mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      } catch { }
+    const modPath = resolveWebAsset('js', 'desktop', 'bounds-clamp.js');
+    if (fs.existsSync(modPath)) {
+      const mod = await import(pathToFileURL(modPath).href);
+      if (typeof mod.clampWindowBounds === 'function') {
+        clampWindowBoundsFn = mod.clampWindowBounds;
+      }
     }
-    if (hardReset) {
-      try { mainWindow.setAlwaysOnTop(false); } catch { }
-    }
-    mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
-    if (typeof mainWindow.moveTop === 'function') {
-      mainWindow.moveTop();
-    }
-  } catch {
-  } finally {
-    isReassertingPin = false;
+  } catch (err) {
+    console.warn('[desktop] Failed to load bounds-clamp.js:', err);
   }
 }
 
-function schedulePinBlurReinforcement() {
-  for (const t of pinBlurTimers) clearTimeout(t);
-  pinBlurTimers = [];
-  if (!isAlwaysOnTopPinned) return;
-
-  applyAggressiveAlwaysOnTop(true);
-  for (const delay of [50, 160, 350, 750]) {
-    pinBlurTimers.push(setTimeout(() => {
-      if (isAlwaysOnTopPinned) applyAggressiveAlwaysOnTop(true);
-    }, delay));
-  }
+function isFullOrMaximized() {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && (mainWindow.isMaximized() || mainWindow.isFullScreen()));
 }
 
-function setAlwaysOnTopPinned(nextPinned, { fromGlobalShortcut = false } = {}) {
+function syncWindowLockState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  isAlwaysOnTopPinned = Boolean(nextPinned);
-
-  if (isAlwaysOnTopPinned) {
-    if (fromGlobalShortcut) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      if (!mainWindow.isVisible()) {
-        if (typeof mainWindow.showInactive === 'function') mainWindow.showInactive();
-        else mainWindow.show();
-      }
-    }
-    applyAggressiveAlwaysOnTop(true);
-    if (!pinWatchdogTimer) {
-      pinWatchdogTimer = setInterval(() => {
-        if (!isAlwaysOnTopPinned || !mainWindow || mainWindow.isDestroyed()) return;
-        if (mainWindow.isMinimized() || !mainWindow.isVisible()) return;
-        const dropped = !mainWindow.isAlwaysOnTop();
-        applyAggressiveAlwaysOnTop(dropped);
-      }, 500);
-    }
-  } else {
-    clearPinTimers();
-    isReassertingPin = true;
-    try {
-      mainWindow.setAlwaysOnTop(false);
-      if (typeof mainWindow.setVisibleOnAllWorkspaces === 'function') {
-        try { mainWindow.setVisibleOnAllWorkspaces(false); } catch { }
-      }
-    } catch {
-    } finally {
-      isReassertingPin = false;
-    }
+  const locked = isFullOrMaximized();
+  try { mainWindow.setResizable(!locked); } catch { }
+  if (typeof mainWindow.setMovable === 'function') {
+    try { mainWindow.setMovable(!locked); } catch { }
   }
-
-  emitWindowState();
 }
+
+const pinManager = createPinManager({
+  getWindow: () => mainWindow,
+  onStateChange: () => emitWindowState(),
+});
+
+const snapManager = createSnapManager({
+  BrowserWindow,
+  screen,
+  getWindow: () => mainWindow,
+  isFullOrMaximized,
+  syncWindowLockState,
+  emitWindowState: () => emitWindowState(),
+});
 
 function emitWindowState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send('mathglass:window-state', {
-    maximized: mainWindow.isMaximized(),
-    alwaysOnTop: isAlwaysOnTopPinned,
+    maximized: isFullOrMaximized(),
+    snapped: Boolean(snapManager.getCurrentZone()),
+    snapZone: snapManager.getCurrentZone(),
+    alwaysOnTop: pinManager.isPinned(),
   });
 }
 
-function createWindow() {
+function clampToNearestDisplay(bounds) {
+  const display = screen.getDisplayMatching(bounds);
+  return clampWindowBoundsFn(bounds, display);
+}
+
+function createWindow(opts = {}) {
   const iconCandidate = resolveWebAsset('icons', 'icon128.png');
   const iconPath = fs.existsSync(iconCandidate) ? iconCandidate : undefined;
+  const wa = screen.getPrimaryDisplay()?.workArea || { x: 0, y: 0, width: 1280, height: 800 };
+  const rb = opts.restoreBounds;
+  const initW = rb ? rb.width : Math.min(wa.width, Math.max(580, Math.min(920, wa.width - 24)));
+  const initH = rb ? rb.height : Math.min(wa.height, Math.max(420, Math.min(700, wa.height - 24)));
+  const initX = rb ? rb.x : Math.round(wa.x + Math.max(0, (wa.width - initW) / 2));
+  const initY = rb ? rb.y : Math.round(wa.y + Math.max(0, (wa.height - initH) / 2));
 
-  mainWindow = new BrowserWindow({
-    width: 960,
-    height: 700,
-    minWidth: 480,
-    minHeight: 400,
-    frame: false,
-    transparent: true,
-    thickFrame: false,
-    hasShadow: false,
-    resizable: true,
-    autoHideMenuBar: true,
-    show: false,
+  backdropManager.resetWindowState();
+  const win = new BrowserWindow({
+    x: initX, y: initY, width: initW, height: initH,
+    minWidth: 580, minHeight: 420,
+    frame: false, transparent: true, backgroundColor: '#00000000',
+    roundedCorners: true, thickFrame: false, hasShadow: false,
+    resizable: true, autoHideMenuBar: true, show: false,
     title: 'MathGlass — Επεξεργαστής LaTeX & phpBB',
     icon: iconPath,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false },
+  });
+  mainWindow = win;
+
+  const ses = win.webContents.session;
+  ses.webRequest.onBeforeSendHeaders({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+    if (details.resourceType === 'image') {
+      const headers = { ...details.requestHeaders };
+      delete headers.Origin; delete headers.origin; delete headers.Referer; delete headers.referer;
+      if (!headers.Accept && !headers.accept) headers.Accept = 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8';
+      callback({ requestHeaders: headers }); return;
+    }
+    callback({ requestHeaders: details.requestHeaders });
+  });
+  ses.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+    if (details.resourceType === 'image') {
+      const headers = { ...(details.responseHeaders || {}) };
+      headers['cross-origin-resource-policy'] = ['cross-origin'];
+      if (!headers['access-control-allow-origin'] && !headers['Access-Control-Allow-Origin']) headers['access-control-allow-origin'] = ['*'];
+      callback({ responseHeaders: headers }); return;
+    }
+    callback({ responseHeaders: details.responseHeaders });
   });
 
-  mainWindow.loadFile(resolveWebAsset('popup.html'), { query: { mode: 'desktop' } });
+  win.loadFile(resolveWebAsset('popup.html'), { query: { mode: 'desktop' } });
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+  win.webContents.on('did-finish-load', () => {
+    try { win.webContents.setVisualZoomLevelLimits(1, 1); } catch { }
+  });
+
+  win.once('ready-to-show', () => {
+    applyDesktopBlurState();
+    if (opts.restoreFull) win.setFullScreen(true);
+    else if (opts.restoreMax) win.maximize();
+    else if (opts.restoreSnapZone) snapManager.applyZone(opts.restoreSnapZone);
+    if (opts.restorePinned) pinManager.setPinned(true);
+    if (opts.restoreFocus === false) win.showInactive();
+    else win.show();
+    syncWindowLockState();
     emitWindowState();
+    if (opts.swapFromWindow && !opts.swapFromWindow.isDestroyed()) opts.swapFromWindow.destroy();
+    backdropManager.setSwapping(false);
   });
 
-  // Μεταφορά Ctrl+W (Επεξεργασία στην Ανάγνωση) & Ctrl+F (Λειτουργία Ανάγνωσης) στον renderer
-  mainWindow.webContents.on('before-input-event', (event, input) => {
+  win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-
-    // Αποφυγή διπλής εκτέλεσης του Alt+Shift+P αν έχει δεσμευτεί ως globalShortcut
     if (globalPinRegistered && input.alt && input.shift && !(input.control || input.meta) && input.code === 'KeyP') {
       event.preventDefault();
       return;
     }
-
-    if ((input.control || input.meta) && !input.alt && !input.shift) {
-      if (input.code === 'KeyW' || input.code === 'KeyF') {
-        event.preventDefault();
-        mainWindow.webContents.send('mathglass:shortcut', {
-          code: input.code,
-          key: input.code === 'KeyW' ? 'w' : 'f',
-          ctrlKey: true,
-          altKey: false,
-          shiftKey: false,
-        });
-      }
+    if ((input.control || input.meta) && !input.alt && !input.shift && input.code === 'KeyF') {
+      event.preventDefault();
+      win.webContents.send('mathglass:shortcut', { code: 'KeyF', key: 'f', ctrlKey: true, altKey: false, shiftKey: false });
     }
   });
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url);
-    }
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
 
-  mainWindow.on('maximize', emitWindowState);
-  mainWindow.on('unmaximize', emitWindowState);
-  mainWindow.on('blur', () => {
-    if (isAlwaysOnTopPinned) schedulePinBlurReinforcement();
-  });
-  mainWindow.on('focus', () => {
-    if (isAlwaysOnTopPinned) applyAggressiveAlwaysOnTop(false);
-  });
-  mainWindow.on('show', () => {
-    if (isAlwaysOnTopPinned) applyAggressiveAlwaysOnTop(true);
-  });
-  mainWindow.on('restore', () => {
-    if (isAlwaysOnTopPinned) applyAggressiveAlwaysOnTop(true);
-  });
-  mainWindow.on('always-on-top-changed', (_e, isOnTop) => {
-    if (isReassertingPin) return;
-    if (isAlwaysOnTopPinned && !isOnTop) {
-      applyAggressiveAlwaysOnTop(true);
-      return;
+  const onLockStateChange = () => { syncWindowLockState(); emitWindowState(); applyDesktopBlurState(); };
+  win.on('maximize', onLockStateChange);
+  win.on('unmaximize', onLockStateChange);
+  win.on('enter-full-screen', onLockStateChange);
+  win.on('leave-full-screen', onLockStateChange);
+  win.on('will-resize', event => { if (isFullOrMaximized()) event.preventDefault(); });
+  win.on('will-move', (event, newBounds) => {
+    if (isFullOrMaximized()) { event.preventDefault(); return; }
+    const clamped = clampToNearestDisplay(newBounds);
+    if (clamped.x !== newBounds.x || clamped.y !== newBounds.y) {
+      event.preventDefault();
+      win.setBounds(clamped, false);
     }
+  });
+  win.on('blur', () => { if (pinManager.isPinned()) pinManager.scheduleBlurReinforcement(); });
+  win.on('focus', () => { if (pinManager.isPinned()) pinManager.applyAggressive(false); });
+  win.on('show', () => {
+    applyDesktopBlurState();
+    if (pinManager.isPinned()) pinManager.applyAggressive(true);
+  });
+  win.on('restore', () => {
+    applyDesktopBlurState();
+    syncWindowLockState();
+    emitWindowState();
+    if (pinManager.isPinned()) pinManager.applyAggressive(true);
+  });
+  win.on('always-on-top-changed', (_e, isOnTop) => {
+    if (pinManager.isReasserting()) return;
+    if (pinManager.isPinned() && !isOnTop) { pinManager.applyAggressive(true); return; }
     emitWindowState();
   });
-  mainWindow.on('closed', () => {
-    clearPinTimers();
-    isAlwaysOnTopPinned = false;
+  win.on('closed', () => {
+    if (mainWindow !== win) return;
+    pinManager.reset();
+    snapManager.destroyPreview();
+    snapManager.clearCurrentZone();
+    resetDragSession();
     mainWindow = null;
   });
 }
 
-ipcMain.on('mathglass:win-action', (_e, action) => {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  switch (action) {
-    case 'minimize':
-      mainWindow.minimize();
-      break;
-    case 'maximize':
-      if (mainWindow.isMaximized()) mainWindow.unmaximize();
-      else mainWindow.maximize();
-      break;
-    case 'pin':
-      setAlwaysOnTopPinned(!isAlwaysOnTopPinned);
-      break;
-    case 'close':
-      mainWindow.close();
-      break;
-  }
-});
-
-ipcMain.on('mathglass:resize-bounds', (_e, bounds) => {
-  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized()) return;
-  if (!bounds || typeof bounds !== 'object') return;
-  const x = Math.round(Number(bounds.x));
-  const y = Math.round(Number(bounds.y));
-  const width = Math.max(480, Math.round(Number(bounds.width)));
-  const height = Math.max(400, Math.round(Number(bounds.height)));
-  if ([x, y, width, height].every(Number.isFinite)) {
-    mainWindow.setBounds({ x, y, width, height }, false);
-  }
-});
-
-ipcMain.handle('mathglass:get-bounds', () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return null;
-  return mainWindow.getBounds();
-});
-
-ipcMain.handle('mathglass:get-state', () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return { maximized: false, alwaysOnTop: false };
-  return {
-    maximized: mainWindow.isMaximized(),
-    alwaysOnTop: isAlwaysOnTopPinned,
-  };
-});
-
-ipcMain.on('mathglass:open-external', (_e, url) => {
-  if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
-});
-
-ipcMain.handle('mathglass:fetch-image-data-url', async (_e, rawUrl) => {
-  if (typeof rawUrl !== 'string' || !/^https?:\/\//i.test(rawUrl)) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
-  try {
-    const fetchFn = (net && typeof net.fetch === 'function') ? net.fetch.bind(net) : fetch;
-    const res = await fetchFn(rawUrl, {
-      signal: controller.signal,
-      referrerPolicy: 'no-referrer',
-      redirect: 'follow',
-    });
-    if (!res.ok) return null;
-    const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (ct && !ct.startsWith('image/')) return null;
-    const ab = await res.arrayBuffer();
-    if (ab.byteLength === 0 || ab.byteLength > 15 * 1024 * 1024) return null;
-    const mime = ct || 'image/png';
-    return `data:${mime};base64,${Buffer.from(ab).toString('base64')}`;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+resetDragSession = registerDesktopIpcHandlers({
+  ipcMain,
+  screen,
+  getMainWindow: () => mainWindow,
+  isFullOrMaximized,
+  syncWindowLockState,
+  emitWindowState,
+  clampToNearestDisplay,
+  clampWindowBoundsFn: () => clampWindowBoundsFn,
+  pinManager,
+  snapManager,
+  applyDesktopBlurState,
 });
 
 if (gotSingleInstanceLock) {
@@ -301,16 +255,17 @@ if (gotSingleInstanceLock) {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
-    if (isAlwaysOnTopPinned) applyAggressiveAlwaysOnTop(true);
+    if (pinManager.isPinned()) pinManager.applyAggressive(true);
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    await loadBoundsClamp();
     Menu.setApplicationMenu(null);
     createWindow();
     try {
       globalPinRegistered = globalShortcut.register('Alt+Shift+P', () => {
         if (!mainWindow || mainWindow.isDestroyed()) return;
-        setAlwaysOnTopPinned(!isAlwaysOnTopPinned, { fromGlobalShortcut: true });
+        pinManager.setPinned(!pinManager.isPinned(), { fromGlobalShortcut: true });
       });
     } catch {
       globalPinRegistered = false;
@@ -321,7 +276,8 @@ if (gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
-    clearPinTimers();
+    pinManager.clearTimers();
+    snapManager.destroyPreview();
     try { globalShortcut.unregisterAll(); } catch { }
   });
 

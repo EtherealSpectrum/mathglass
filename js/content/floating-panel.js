@@ -9,6 +9,7 @@
   const K_BLUR = 'latex_blur_enabled';
   const K_TB_HIDDEN = 'latex_toolbar_hidden';
   const K_PV_HIDDEN = 'latex_preview_hidden';
+  const K_ACT_HIDDEN = 'latex_actions_hidden';
   const K_HDR_SCALE = 'latex_header_btn_scale';
   const K_HDR_AUTO = 'latex_header_btn_scale_auto';
 
@@ -19,7 +20,7 @@
   const M_ACTION = 'latex-panel-action';
   const M_POPUP_STATE = 'latex-panel-popup-state';
 
-  const MIN_W = 420, HANDLE_H = 36;
+  const MIN_W = 540, HANDLE_H = 36;
   const storageLocal = (typeof chrome !== 'undefined' && chrome.storage?.local)
     ? chrome.storage.local
     : (typeof browser !== 'undefined' && browser.storage?.local ? browser.storage.local : null);
@@ -111,21 +112,6 @@
     #${PANEL_ID} .lfp-bar-btn.lfp-win-btn {
       border-radius: 4px;
     }
-    #${PANEL_ID} .lfp-bar-btn.lfp-blur-btn {
-      width: auto;
-      min-width: calc(24px * var(--lfp-btn-scale, 1));
-      height: calc(24px * var(--lfp-btn-scale, 1));
-      padding: 0 calc(7px * var(--lfp-btn-scale, 1));
-      border-radius: 999px;
-      font-size: calc(10px * var(--lfp-btn-scale, 1));
-      font-weight: 700;
-      gap: calc(3px * var(--lfp-btn-scale, 1));
-      border-color: var(--lfp-line);
-    }
-    #${PANEL_ID} .lfp-bar-btn.lfp-blur-btn svg {
-      width: calc(12px * var(--lfp-btn-scale, 1));
-      height: calc(12px * var(--lfp-btn-scale, 1));
-    }
     #${PANEL_ID} .lfp-bar-btn:hover {
       background: var(--lfp-accent-soft);
       border-color: var(--lfp-accent);
@@ -147,7 +133,7 @@
       position: relative;
       display: inline-flex;
       align-items: center;
-      width: 76px;
+      width: 62px;
       margin: 0 1px;
       flex: 0 0 auto;
     }
@@ -215,22 +201,29 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  let theme = 'dark', transparency = 35, blurEnabled = true, toolbarHidden = false, previewHidden = false, headerBtnScale = 1;
-  let minimized = false, fullscreen = false, readerOpenedFs = false, preFsGeo = null, dynamicMinH = 300;
+  let theme = 'dark', transparency = 35, blurEnabled = true, toolbarHidden = false, previewHidden = false, actionsHidden = false, headerBtnScale = 1;
+  let minimized = false, fullscreen = false, readerOpenedFs = false, preFsGeo = null, dynamicMinH = 380;
 
   const wrapper = document.createElement('div');
   wrapper.id = PANEL_ID;
   wrapper.setAttribute('data-theme', theme);
   const handle = document.createElement('div');
+  const controlsGroup = document.createElement('div');
   const getHandleH = () => Math.max(HANDLE_H, handle.offsetHeight || Math.round(HANDLE_H * headerBtnScale));
+  const getMinW = () => {
+    const cw = document.documentElement.clientWidth || window.innerWidth || 1280;
+    const ctrlW = controlsGroup?.scrollWidth || 440;
+    const titleReserve = cw >= 740 ? 110 : 0;
+    return Math.min(cw - 16, Math.max(MIN_W, Math.ceil(ctrlW + 24 + titleReserve)));
+  };
   const getDefaultGeo = () => {
     const cw = document.documentElement.clientWidth || window.innerWidth || 1280;
     const ch = document.documentElement.clientHeight || window.innerHeight || 800;
     const hh = getHandleH();
-    const width = Math.max(Math.min(MIN_W, cw - 16), Math.min(820, Math.round(cw * 0.64), cw - 24));
-    const height = Math.max(Math.min(460, ch - hh - 16), Math.min(680, Math.round(ch * 0.84), ch - hh - 24));
+    const width = Math.max(getMinW(), Math.min(920, Math.round(cw * 0.72), cw - 24));
+    const height = Math.max(Math.min(460, ch - hh - 16), Math.min(700, Math.round(ch * 0.85), ch - hh - 24));
     const left = Math.max(8, Math.round((cw - width) / 2));
-    const top = Math.max(8, Math.round(Math.min(56, Math.max(8, (ch - height) / 2))));
+    const top = Math.max(8, Math.round(Math.min(48, Math.max(8, (ch - height) / 2))));
     return { left, top, width, height };
   };
   let geo = getDefaultGeo();
@@ -238,7 +231,7 @@
   const clampGeo = g => {
     const cw = document.documentElement.clientWidth, ch = document.documentElement.clientHeight;
     const hh = getHandleH();
-    const minW = Math.min(MIN_W, cw - 16), minH = Math.min(dynamicMinH, ch - hh - 16);
+    const minW = getMinW(), minH = Math.min(dynamicMinH, ch - hh - 16);
     g.width = Math.max(minW, Math.min(g.width, cw - 16));
     g.height = Math.max(minH, Math.min(g.height, ch - hh - 16));
     g.left = Math.max(0, Math.min(g.left, cw - g.width));
@@ -260,8 +253,10 @@
     blur: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
     preview: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
     toolbar: '<rect x="3" y="3" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="17" width="18" height="4" rx="1"/>',
+    actions: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="15" x2="21" y2="15"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    tutorial: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     min: '<path d="M3 7h8"/>',
     restore: '<rect x="3" y="3" width="8" height="8" rx="1"/>',
     close: '<path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/>',
@@ -303,14 +298,13 @@
   transpVal.className = 'lfp-transp-val';
   transpVal.textContent = '35%';
 
-  const btnBlur = document.createElement('button');
-  btnBlur.type = 'button';
-  btnBlur.className = 'lfp-bar-btn lfp-blur-btn';
-  btnBlur.innerHTML = svg(ICON.blur, 12, 24) + '<span>Blur</span>';
+  const btnBlur = mkBarBtn(ICON.blur, 'Θόλωμα (Τζαμαρία) (Alt+B)');
 
   const btnPreview = mkBarBtn(ICON.preview, 'Απόκρυψη ζωντανής προεπισκόπησης (Alt+P)');
   const btnToolbar = mkBarBtn(ICON.toolbar, 'Απόκρυψη εργαλειοθήκης (Alt+K)');
+  const btnActions = mkBarBtn(ICON.actions, 'Απόκρυψη μπάρας ενεργειών (Alt+Shift+A)');
   const btnTheme = mkBarBtn(ICON.sun, 'Εναλλαγή θέματος (Alt+T)');
+  const btnTutorial = mkBarBtn(ICON.tutorial, 'Οδηγός χρήσης (F1)');
 
   const divider = document.createElement('span');
   divider.style.cssText = 'width:1px;height:16px;background:var(--lfp-line);margin:0 2px;flex-shrink:0';
@@ -325,21 +319,20 @@
     transition: 'height .18s ease, box-shadow .18s ease', userSelect: 'none'
   });
   Object.assign(handle.style, {
-    minHeight: HANDLE_H + 'px', height: 'auto', flexShrink: '0', cursor: 'grab', display: 'flex', flexWrap: 'wrap',
-    alignItems: 'center', padding: '5px 6px 5px 10px', gap: '4px 6px', fontSize: '12.5px', fontWeight: '600',
+    minHeight: HANDLE_H + 'px', height: 'auto', flexShrink: '0', cursor: 'grab', display: 'flex', flexWrap: 'nowrap',
+    alignItems: 'center', padding: '5px 6px 5px 10px', gap: '6px', fontSize: '12.5px', fontWeight: '600',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-    touchAction: 'none', borderBottom: '1px solid rgba(128,128,128,0.18)'
+    touchAction: 'none', borderBottom: '1px solid rgba(128,128,128,0.18)', overflow: 'hidden', whiteSpace: 'nowrap'
   });
 
   const titleSpan = document.createElement('span');
   titleSpan.textContent = 'MathGlass · LaTeX & phpBB';
-  titleSpan.style.cssText = 'flex:1 1 110px;min-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none';
+  titleSpan.style.cssText = 'flex:1 1 0px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none';
 
-  const controlsGroup = document.createElement('div');
-  controlsGroup.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px;max-width:100%';
+  controlsGroup.style.cssText = 'display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:3px;flex:0 0 auto';
   controlsGroup.append(
     btnSettings, btnRecent, btnNotepad, btnTransp, sliderWrap, transpVal, btnBlur,
-    btnPreview, btnToolbar, btnTheme, divider, btnMin, btnFull, btnClose
+    btnPreview, btnToolbar, btnActions, btnTheme, btnTutorial, divider, btnMin, btnFull, btnClose
   );
   handle.append(titleSpan, controlsGroup);
 
@@ -354,6 +347,8 @@
   try { iframe.focus({ preventScroll: true }); } catch { try { iframe.focus(); } catch { } }
 
   const updateResponsiveBar = () => {
+    const availForTitle = (wrapper.offsetWidth || geo.width) - (controlsGroup.scrollWidth || 0) - 24;
+    titleSpan.style.display = availForTitle < 58 ? 'none' : '';
     requestAnimationFrame(syncPanelAnchors);
   };
 
@@ -384,9 +379,10 @@
     const onBarePage = !minimized && (!ae || ae === document.body || ae === document.documentElement);
     const isMod = e.ctrlKey || e.metaKey;
     const isPanelAlt = e.altKey && !isMod && !e.shiftKey && /^(Key[NCTOBKPSRMELFXGWIHAVQUYZJ]|Digit[0-9]|Slash|Equal|Minus|NumpadAdd|NumpadSubtract|Numpad[0-9])$/.test(e.code);
-    const isPanelAltShift = e.altKey && !isMod && e.shiftKey && /^(Key[BCHSIG]|Backspace|Equal|Minus|NumpadAdd|NumpadSubtract|Digit0|Numpad0)$/.test(e.code);
+    const isPanelAltShift = e.altKey && !isMod && e.shiftKey && /^(Key[ABCHSIGEDLP]|Backspace|Equal|Minus|NumpadAdd|NumpadSubtract|Digit0|Numpad0)$/.test(e.code);
     const isPanelCtrl = inPanel && isMod && !e.altKey && (e.key === 'Enter' || /^(Key[BIKU]|Backslash)$/.test(e.code) || (e.shiftKey && /^(Key[FX]|Digit[78])$/.test(e.code)));
     const isPanelEsc = inPanel && e.key === 'Escape';
+    const isPanelF1 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F1';
     const isPanelF11 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F11';
     if (isPanelF11) {
       e.preventDefault();
@@ -394,7 +390,7 @@
       btnFull.click();
       return;
     }
-    if ((inPanel || (onBarePage && (isPanelAlt || isPanelAltShift))) && (isPanelAlt || isPanelAltShift || isPanelCtrl || isPanelEsc)) {
+    if ((inPanel || (onBarePage && (isPanelAlt || isPanelAltShift))) && (isPanelAlt || isPanelAltShift || isPanelCtrl || isPanelEsc || isPanelF1)) {
       e.preventDefault();
       e.stopPropagation();
       if (e.altKey) suppressHostAltKeyup = true;
@@ -469,6 +465,11 @@
     const pvLabel = (previewHidden ? 'Εμφάνιση ζωντανής προεπισκόπησης' : 'Απόκρυψη ζωντανής προεπισκόπησης') + ' (Alt+P)';
     btnPreview.title = pvLabel;
     btnPreview.setAttribute('aria-label', pvLabel);
+
+    btnActions.classList.toggle('lfp-active', actionsHidden);
+    const actLabel = (actionsHidden ? 'Εμφάνιση μπάρας ενεργειών' : 'Απόκρυψη μπάρας ενεργειών') + ' (Alt+Shift+A)';
+    btnActions.title = actLabel;
+    btnActions.setAttribute('aria-label', actLabel);
   }
 
   function syncPanelAnchors() {
@@ -483,12 +484,20 @@
 
   function applyHeaderBtnScale(s) {
     const v = Number(s);
-    headerBtnScale = Number.isFinite(v) ? Math.max(0.8, Math.min(2.0, v)) : 1;
+    headerBtnScale = Number.isFinite(v) ? Math.max(0.8, Math.min(2.2, v)) : 1;
     wrapper.style.setProperty('--lfp-btn-scale', String(headerBtnScale));
     if (minimized) {
       wrapper.style.height = getHandleH() + 'px';
     }
-    requestAnimationFrame(syncPanelAnchors);
+    requestAnimationFrame(() => {
+      if (!fullscreen) {
+        const minW = getMinW();
+        if (wrapper.offsetWidth < minW) {
+          wrapper.style.width = minW + 'px';
+        }
+      }
+      updateResponsiveBar();
+    });
   }
 
   function syncAllToIframe() {
@@ -497,6 +506,7 @@
     postToPanel({ type: M_ACTION, action: 'set-blur', enabled: blurEnabled });
     postToPanel({ type: M_ACTION, action: 'set-toolbar-hidden', hidden: toolbarHidden });
     postToPanel({ type: M_ACTION, action: 'set-preview-hidden', hidden: previewHidden });
+    postToPanel({ type: M_ACTION, action: 'set-actions-hidden', hidden: actionsHidden });
     syncPanelAnchors();
   }
 
@@ -504,13 +514,14 @@
   syncBarStates();
 
   try {
-    storageLocal?.get([K_GEOM, K_THEME, K_TRANSP, K_BLUR, K_TB_HIDDEN, K_PV_HIDDEN, K_HDR_SCALE, K_HDR_AUTO], res => {
+    storageLocal?.get([K_GEOM, K_THEME, K_TRANSP, K_BLUR, K_TB_HIDDEN, K_PV_HIDDEN, K_ACT_HIDDEN, K_HDR_SCALE, K_HDR_AUTO], res => {
       if (res[K_GEOM]) Object.assign(geo, res[K_GEOM]);
       theme = res[K_THEME] === 'light' ? 'light' : 'dark';
       transparency = typeof res[K_TRANSP] === 'number' ? Math.max(0, Math.min(100, res[K_TRANSP])) : 35;
       blurEnabled = res[K_BLUR] === false ? false : true;
       toolbarHidden = Boolean(res[K_TB_HIDDEN]);
       previewHidden = Boolean(res[K_PV_HIDDEN]);
+      actionsHidden = Boolean(res[K_ACT_HIDDEN]);
       if (res[K_HDR_AUTO] === false && typeof res[K_HDR_SCALE] === 'number') {
         applyHeaderBtnScale(res[K_HDR_SCALE]);
       }
@@ -536,6 +547,7 @@
         if (changes[K_BLUR]) { blurEnabled = changes[K_BLUR].newValue === false ? false : true; changedLook = true; }
         if (changes[K_TB_HIDDEN]) toolbarHidden = Boolean(changes[K_TB_HIDDEN].newValue);
         if (changes[K_PV_HIDDEN]) previewHidden = Boolean(changes[K_PV_HIDDEN].newValue);
+        if (changes[K_ACT_HIDDEN]) actionsHidden = Boolean(changes[K_ACT_HIDDEN].newValue);
         if (changes[K_HDR_SCALE] && typeof changes[K_HDR_SCALE].newValue === 'number') {
           applyHeaderBtnScale(changes[K_HDR_SCALE].newValue);
         }
@@ -636,10 +648,21 @@
     postToPanel({ type: M_ACTION, action: 'set-toolbar-hidden', hidden: toolbarHidden });
     requestAnimationFrame(focusEditorInPanel);
   });
+  btnActions.addEventListener('click', e => {
+    e.stopPropagation(); actionsHidden = !actionsHidden; syncBarStates();
+    try { storageLocal?.set({ [K_ACT_HIDDEN]: actionsHidden }); } catch { }
+    postToPanel({ type: M_ACTION, action: 'set-actions-hidden', hidden: actionsHidden });
+    requestAnimationFrame(focusEditorInPanel);
+  });
   btnTheme.addEventListener('click', e => {
     e.stopPropagation(); theme = theme === 'light' ? 'dark' : 'light'; applyLook();
     try { storageLocal?.set({ [K_THEME]: theme }); } catch { }
     postToPanel({ type: M_ACTION, action: 'set-theme', theme });
+    requestAnimationFrame(focusEditorInPanel);
+  });
+  btnTutorial.addEventListener('click', e => {
+    e.stopPropagation(); ensureUnminimized();
+    postToPanel({ type: M_ACTION, action: 'toggle-tutorial' });
     requestAnimationFrame(focusEditorInPanel);
   });
 
@@ -712,16 +735,48 @@
       }
       return;
     }
+    if (d?.type === 'latex-panel-set-window-size') {
+      ensureUnminimized();
+      if (d.maximize) {
+        if (!fullscreen) btnFull.click();
+      } else {
+        if (fullscreen) btnFull.click();
+        const cw = document.documentElement.clientWidth, ch = document.documentElement.clientHeight;
+        const hh = getHandleH();
+        const reqW = Number(d.width) > 0 ? Number(d.width) : wrapper.offsetWidth;
+        const reqH = Number(d.height) > 0 ? Number(d.height) : wrapper.offsetHeight;
+        const w = Math.max(getMinW(), Math.min(reqW, cw - 16));
+        const h = Math.max(Math.min(dynamicMinH, ch - hh - 16), Math.min(reqH, ch - hh - 16));
+        const left = Math.max(8, Math.round((cw - w) / 2));
+        const top = Math.max(8, Math.round((ch - h) / 2));
+        Object.assign(wrapper.style, {
+          left: left + 'px',
+          top: top + 'px',
+          width: w + 'px',
+          height: h + 'px',
+        });
+        savedHeight = h;
+        updateResponsiveBar();
+        persist();
+        requestAnimationFrame(syncPanelAnchors);
+      }
+      return;
+    }
     if (d?.type === M_POPUP_STATE) {
+      const inReaderMode = Boolean(d.notepadOpen && d.notepadViewMode === 'reader');
       btnSettings.classList.toggle('lfp-active', Boolean(d.settingsOpen));
       btnRecent.classList.toggle('lfp-active', Boolean(d.recentOpen));
       btnNotepad.classList.toggle('lfp-active', Boolean(d.notepadOpen));
+      btnRecent.style.display = inReaderMode ? 'none' : '';
+      btnToolbar.style.display = inReaderMode ? 'none' : '';
+      btnActions.style.display = inReaderMode ? 'none' : '';
+      btnPreview.style.display = '';
       return;
     }
     if (d?.type === M_SCROLL) { ssBy(d.deltaX || 0, d.deltaY || 0); return; }
     if (d?.type !== M_SIZE || fullscreen) return;
     const maxH = Math.max(240, document.documentElement.clientHeight - HANDLE_H - 16);
-    if (typeof d.height === 'number' && d.height > 0) dynamicMinH = Math.max(360, Math.min(maxH, Math.round(d.height)));
+    if (typeof d.height === 'number' && d.height > 0) dynamicMinH = Math.max(380, Math.min(maxH, Math.round(d.height)));
     if (!minimized && wrapper.getBoundingClientRect().height < Math.min(dynamicMinH, maxH)) {
       wrapper.style.height = Math.min(dynamicMinH, maxH) + 'px';
       savedHeight = wrapper.offsetHeight;
@@ -739,7 +794,7 @@
       storageLocal?.set({
         [K_GEOM]: {
           left: Math.round(r.left), top: Math.round(r.top),
-          width: Math.max(MIN_W, Math.round(r.width)),
+          width: Math.max(getMinW(), Math.round(r.width)),
           height: Math.max(dynamicMinH, Math.round(minimized ? savedHeight : r.height)),
         }
       });
@@ -773,6 +828,7 @@
 
   btnFull.addEventListener('click', e => {
     e.stopPropagation(); ssStop();
+    drag = null; rs = null; iframe.style.pointerEvents = '';
     fullscreen = !fullscreen;
     if (fullscreen) {
       preFsGeo = { left: wrapper.offsetLeft, top: wrapper.offsetTop, width: wrapper.offsetWidth, height: minimized ? savedHeight : wrapper.offsetHeight };
@@ -781,19 +837,24 @@
       wrapper.style.left = '0px'; wrapper.style.top = '0px';
       wrapper.style.width = document.documentElement.clientWidth + 'px';
       wrapper.style.height = document.documentElement.clientHeight + 'px';
-      wrapper.style.borderRadius = '0'; resizeHandle.style.display = 'none'; handle.style.cursor = 'default';
+      wrapper.style.borderRadius = '0';
+      resizeHandle.style.display = 'none';
+      resizeHandle.style.pointerEvents = 'none';
+      handle.style.cursor = 'default';
       setIcon(btnFull, ICON.exit, 'Έξοδος από Πλήρη Οθόνη');
     } else {
       const t = preFsGeo || getDefaultGeo();
       const cw = document.documentElement.clientWidth, ch = document.documentElement.clientHeight;
       const hh = getHandleH();
-      const w = Math.min(t.width, Math.max(MIN_W, cw - 16));
+      const w = Math.max(getMinW(), Math.min(t.width, cw - 16));
       const h = Math.min(t.height, Math.max(dynamicMinH, ch - hh - 16));
       wrapper.style.transition = 'none';
       wrapper.style.left = Math.max(0, Math.min(t.left, cw - w)) + 'px';
       wrapper.style.top = Math.max(0, Math.min(t.top, ch - h)) + 'px';
       wrapper.style.width = w + 'px'; wrapper.style.height = h + 'px';
-      minimized = false; iframe.style.display = 'block'; resizeHandle.style.display = 'flex';
+      minimized = false; iframe.style.display = 'block';
+      resizeHandle.style.display = 'flex';
+      resizeHandle.style.pointerEvents = 'auto';
       wrapper.style.borderRadius = '10px'; handle.style.cursor = 'grab';
       savedHeight = wrapper.offsetHeight;
       setIcon(btnMin, ICON.min, 'Ελαχιστοποίηση'); setIcon(btnFull, ICON.full, 'Πλήρης Οθόνη');
@@ -825,7 +886,7 @@
     handle.style.cursor = 'grabbing'; iframe.style.pointerEvents = 'none'; e.preventDefault();
   });
   add(handle, 'pointermove', e => {
-    if (!drag) return;
+    if (!drag || fullscreen) return;
     const w = wrapper.offsetWidth, h = minimized ? getHandleH() : wrapper.offsetHeight;
     const cw = document.documentElement.clientWidth, ch = document.documentElement.clientHeight;
     wrapper.style.left = Math.max(0, Math.min(drag.l + e.clientX - drag.x, cw - w)) + 'px';
@@ -834,7 +895,7 @@
   const endDrag = e => {
     if (!drag) return; drag = null;
     try { handle.releasePointerCapture(e.pointerId); } catch { }
-    handle.style.cursor = 'grab'; iframe.style.pointerEvents = ''; persist();
+    handle.style.cursor = fullscreen ? 'default' : 'grab'; iframe.style.pointerEvents = ''; persist();
   };
   add(handle, 'pointerup', endDrag); add(handle, 'pointercancel', endDrag);
 
@@ -847,10 +908,10 @@
     iframe.style.pointerEvents = 'none'; e.preventDefault(); e.stopPropagation();
   });
   add(resizeHandle, 'pointermove', e => {
-    if (!rs) return;
+    if (!rs || fullscreen) return;
     const cw = document.documentElement.clientWidth, ch = document.documentElement.clientHeight;
     const hh = getHandleH();
-    const minW = Math.min(MIN_W, cw - 16), minH = Math.min(dynamicMinH, ch - hh - 16);
+    const minW = getMinW(), minH = Math.min(dynamicMinH, ch - hh - 16);
     wrapper.style.width = Math.max(minW, Math.min(rs.w + e.clientX - rs.x, cw - wrapper.offsetLeft - 8)) + 'px';
     wrapper.style.height = Math.max(minH, Math.min(rs.h + e.clientY - rs.y, ch - wrapper.offsetTop - 8)) + 'px';
     savedHeight = wrapper.offsetHeight;
@@ -868,6 +929,8 @@
 
   add(window, 'resize', () => {
     if (fullscreen) {
+      wrapper.style.left = '0px';
+      wrapper.style.top = '0px';
       wrapper.style.width = document.documentElement.clientWidth + 'px';
       wrapper.style.height = document.documentElement.clientHeight + 'px';
       updateResponsiveBar();

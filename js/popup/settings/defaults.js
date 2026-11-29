@@ -1,0 +1,99 @@
+import { KEYS, DEFAULTS } from '../../core/constants.js';
+import { $ } from '../../core/dom.js';
+import { remove } from '../../core/storage.js';
+import { computeAutoScale } from '../../core/scale.js';
+import { state, SCALE_PROP, persist } from './state.js';
+import {
+  applyTheme, applyTransparency, applyBlur, applyToolbarHidden,
+  applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden, applyPreviewEdit,
+  applyPreviewClickCursorLock, applyNotepadLayout, applySansFont,
+  applyMonoFont, applyWindowPreset, applyAutoBraces, applyPreviewFollow,
+  applyPreviewCaret, applySlotHints, applyUpdaterEnabled, setSize,
+} from './visuals.js';
+
+/**
+ * Resets all appearance, layout, font, scaling, and updater preferences to v3.5.0 defaults,
+ * returning the application to Editor mode while preserving user text.
+ * @returns {void}
+ */
+export function resetAllDefaults() {
+  state.alignLeft = DEFAULTS.alignLeft;
+  persist(KEYS.alignLeft, state.alignLeft);
+  if (state.previewWrap) state.previewWrap.classList.toggle('align-left', state.alignLeft);
+  const al = $('#preview-inline-btn');
+  if (al) {
+    al.classList.toggle('active', state.alignLeft);
+    al.setAttribute('aria-pressed', String(state.alignLeft));
+  }
+
+  state.dataset = DEFAULTS.dataset;
+  persist(KEYS.dataset, state.dataset);
+  const ds = $('#toolbar-dataset-select');
+  if (ds) ds.value = state.dataset;
+  window.__rebuildToolbar?.();
+
+  for (const k of [
+    KEYS.previewHeight, KEYS.notepadHeight, KEYS.notepadWidth,
+    KEYS.notepadBottomHeight, KEYS.geometry, KEYS.notepadAutoDollar,
+  ]) remove(k);
+  document.documentElement.style.removeProperty('--notepad-preview-width');
+  document.documentElement.style.removeProperty('--notepad-bottom-height');
+  const lhw = $('#latex-highlight-wrap');
+  if (lhw) lhw.style.height = '';
+
+  applyTheme(DEFAULTS.theme, true);
+  applyTransparency(DEFAULTS.transparency, true);
+  applyBlur(DEFAULTS.blurEnabled, true);
+  applyToolbarHidden(DEFAULTS.toolbarHidden, true);
+  applyNotepadToolbarHidden(DEFAULTS.notepadToolbarHidden, true);
+  applyPreviewHidden(DEFAULTS.previewHidden, true);
+  applyActionsHidden(DEFAULTS.actionsHidden, true);
+  applyPreviewEdit(false, true);
+  applyPreviewClickCursorLock();
+  applyNotepadLayout(DEFAULTS.previewLayout, true);
+  applySansFont(DEFAULTS.sansFont, true);
+  applyMonoFont(DEFAULTS.monoFont, true);
+  applyAutoBraces(DEFAULTS.autoBraces, true);
+  applyPreviewFollow(DEFAULTS.previewFollow, true);
+  applyPreviewCaret(DEFAULTS.previewCaret, true);
+  applySlotHints(DEFAULTS.slotHints, true);
+  applyUpdaterEnabled(DEFAULTS.updaterEnabled, true);
+
+  if (document.documentElement.getAttribute('data-syntax') !== String(DEFAULTS.syntaxHighlight)) {
+    $('#syntax-highlight-toggle')?.click();
+  } else {
+    persist(KEYS.syntaxHighlight, DEFAULTS.syntaxHighlight);
+  }
+
+  for (const [sel, key, defVal] of [
+    ['#tex-toggle', KEYS.texWrap, DEFAULTS.texWrap],
+    ['#inline-toggle', KEYS.textstyle, DEFAULTS.textstyle],
+    ['#displaystyle-toggle', KEYS.displaystyle, DEFAULTS.displaystyle],
+  ]) {
+    const c = $(sel);
+    if (c) c.checked = Boolean(defVal);
+    persist(key, Boolean(defVal));
+  }
+
+  const tg = $('#toggle-group');
+  const sb = $('#settings-btn');
+  if (tg) tg.classList.toggle('hidden', DEFAULTS.settingsCollapsed);
+  if (sb) sb.classList.toggle('active', DEFAULTS.settingsCollapsed);
+  persist(KEYS.settingsCollapsed, DEFAULTS.settingsCollapsed);
+
+  const scaleKinds = ['toolbar', 'preview', 'editor', 'headerBtn'];
+  for (const k of scaleKinds) setSize(k, computeAutoScale(k), true);
+
+  applyWindowPreset(DEFAULTS.windowPreset, true, true);
+  setTimeout(() => {
+    for (const k of scaleKinds) {
+      if (state[`${SCALE_PROP[k]}Auto`]) setSize(k, computeAutoScale(k), true);
+    }
+  }, 160);
+
+  window.__setNotepadOpen?.(false);
+  window.__renderPreview?.(false);
+  window.__renderHybridPreview?.(true, false);
+  window.__refreshSyntaxHighlight?.();
+  window.__refreshNotepadCaret?.();
+}

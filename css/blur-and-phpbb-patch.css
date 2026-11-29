@@ -1,24 +1,32 @@
 /* ============================================================
    Εφέ Θολώματος ("Τζαμαρία") με toggle data-blur="true"
    ============================================================ */
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .standalone-header,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .toolbars-container,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-bar,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .phpbb-toolbar,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-templates-bar,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .preview-outer,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-preview-outer {
+:root[data-transparent="true"][data-blur="true"] .standalone-header,
+:root[data-transparent="true"][data-blur="true"] .toolbars-container,
+:root[data-transparent="true"][data-blur="true"] .phpbb-toolbar,
+:root[data-transparent="true"][data-blur="true"] .preview-outer,
+:root[data-transparent="true"][data-blur="true"] .notepad-preview-outer {
   -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
   backdrop-filter: blur(14px) saturate(145%) !important;
 }
 
 :root[data-transparent="true"][data-blur="false"] .standalone-header,
 :root[data-transparent="true"][data-blur="false"] .toolbars-container,
-:root[data-transparent="true"][data-blur="false"] .notepad-bar,
 :root[data-transparent="true"][data-blur="false"] .phpbb-toolbar,
-:root[data-transparent="true"][data-blur="false"] .notepad-templates-bar,
 :root[data-transparent="true"][data-blur="false"] .preview-outer,
 :root[data-transparent="true"][data-blur="false"] .notepad-preview-outer {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* Standalone Web Mode: διατηρεί το θέμα φόντου ώστε το κείμενο να παραμένει ευανάγνωστο */
+:root[data-web-standalone="true"] {
+  background: var(--bg) !important;
+  background-color: var(--bg) !important;
+}
+
+:root[data-web-standalone="true"][data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+  background: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
+  background-color: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
+}
+

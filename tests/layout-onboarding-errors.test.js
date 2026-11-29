@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { KEYS, DEFAULTS, FONT_PRESETS, normalizeDatasetKey } from '../js/core/constants.js';
+import { injectLatexCaret } from '../js/popup/preview/caret.js';
+import { renderPartialLatexHtml } from '../js/popup/preview/partial.js';
+import {
+  normalizePreviewLayout,
+  migrateLegacyLayout,
+  LAYOUT_OPTIONS,
+} from '../js/popup/layout/layout-manager.js';
+import { resolveErrorJumpOffset } from '../js/popup/notepad/error-jump.js';
+import { ONBOARDING_FONT_OPTIONS } from '../js/popup/onboarding/index.js';
+import { isWysiwygPreviewActive } from '../js/popup/preview/index.js';
+import { tokenizeHybridLatex } from '../js/popup/notepad/tokenizer.js';
+import { filterAutocompleteCommands } from '../js/popup/editor/autocomplete-data.js';
+
+import { extractLatexErrorPosition } from '../js/core/errors.js';
+
+test('layout options include all 4 required placements and migrate legacy settings cleanly', () => {
+  assert.deepEqual(LAYOUT_OPTIONS.map(o => o.id), ['left', 'right', 'top', 'bottom']);
+  assert.deepEqual(LAYOUT_OPTIONS.map(o => o.shortLabel), ['Αριστερά', 'Δεξιά', 'Πάνω', 'Κάτω']);
+  for (const opt of LAYOUT_OPTIONS) {
+    assert.ok(opt.icon.includes('<svg'));
+    assert.equal(/[⬅➡⬆⬇]/.test(opt.icon), false);
+  }
+  assert.equal(normalizePreviewLayout('LEFT'), 'left');
+  assert.equal(normalizePreviewLayout('scroll'), 'bottom');
+  assert.equal(normalizePreviewLayout('unknown'), 'bottom');
+
+  assert.equal(migrateLegacyLayout({ [KEYS.previewLayout]: 'top' }), 'top');
+  assert.equal(migrateLegacyLayout({ [KEYS.previewLayout]: 'scroll' }), 'bottom');
+  assert.equal(migrateLegacyLayout({ [KEYS.notepadLayout]: 'right' }), 'right');
+  assert.equal(migrateLegacyLayout({ [KEYS.notepadLayout]: 'bottom' }), 'bottom');
+  assert.equal(migrateLegacyLayout({}), 'bottom');
+});
+
+test('normalizeDatasetKey harmonizes legacy dataset names to basic, advanced, and stem', () => {
+  assert.equal(normalizeDatasetKey('basic'), 'basic');
+  assert.equal(normalizeDatasetKey('advanced'), 'advanced');
+  assert.equal(normalizeDatasetKey('stem'), 'stem');
+  assert.equal(normalizeDatasetKey('codecogs_alike'), 'advanced');
+  assert.equal(normalizeDatasetKey('science'), 'stem');
+  assert.equal(normalizeDatasetKey('unknown'), 'advanced');
+});
+
+test('first-run font picker defines all 5 expected presets', () => {
+  assert.deepEqual(
+    ONBOARDING_FONT_OPTIONS.map(f => f.id),
+    ['default', 'segoe', 'arial', 'georgia', 'verdana']
+  );
+  for (const opt of ONBOARDING_FONT_OPTIONS) {
+    assert.ok(opt.label.length > 0);
+    assert.ok(opt.stack.length > 0);
+  }
+});
+
+test('resolveErrorJumpOffset clamps jump coordinates accurately inside Notepad math tokens', () => {
+  const doc = 'Κείμενο $x + \\frac{1}{$ τέλος';
+  const tokens = tokenizeHybridLatex(doc);
+  const mathTok = tokens.find(t => t.type === 'math');
+  assert.ok(mathTok);
+  const offset = resolveErrorJumpOffset(doc, mathTok.contentStart + 4);
+  assert.equal(offset, mathTok.contentStart + 4);
+  assert.equal(resolveErrorJumpOffset(doc, 9999), doc.length);
+  assert.equal(resolveErrorJumpOffset(doc, -12), 0);
+});
+
+test('extractLatexErrorPosition resolves explicit positions, end-of-input, mismatched environments, and fallback 0', () => {
+  assert.equal(extractLatexErrorPosition({ position: 14, message: 'err' }, 'x + y'), 14);
+  assert.equal(extractLatexErrorPosition(new Error('KaTeX parse error: Expected } at position 22: foo'), 'x'), 22);
+  assert.equal(extractLatexErrorPosition(new Error('KaTeX parse error: Expected } at end of input'), '123456'), 6);
+  const src = '\\begin{align}\na\n\\end{cases}';
+  assert.equal(
+    extractLatexErrorPosition(new Error('KaTeX parse error: Mismatched \\begin{align} matched by \\end{cases}'), src),
+    src.indexOf('\\end{cases}')
+  );
+  assert.equal(extractLatexErrorPosition(new Error('Undefined control sequence: \\nope'), 'a + \\nope'), 4);
+  assert.equal(extractLatexErrorPosition(new Error('Unknown error'), 'abc'), 0);
+  assert.equal(extractLatexErrorPosition(null, 'abc'), null);
+});
+
+test('WYSIWYG preview editing is permanently disabled', () => {
+  assert.equal(isWysiwygPreviewActive(), false);
+});
+
+test('autocomplete command search matches Greek and English LaTeX keywords', () => {
+  const greekHits = filterAutocompleteCommands('ριζ');
+  assert.ok(greekHits.some(c => c.cmd === '\\sqrt'));
+  const engHits = filterAutocompleteCommands('dfrac');
+  assert.ok(engHits.some(c => c.cmd === '\\dfrac'));
+});
+
+test('v3.5.3 config removes JetBrains Mono and defines persistent actionsHidden', () => {
+  assert.equal(Object.prototype.hasOwnProperty.call(FONT_PRESETS.mono, 'jetbrains'), false);
+  assert.equal(KEYS.actionsHidden, 'latex_actions_hidden');
+  assert.equal(DEFAULTS.actionsHidden, false);
+});
+
+test('injectLatexCaret and renderPartialLatexHtml keep cursor inside unknown LaTeX macros and error tails', () => {
+  const require = createRequire(import.meta.url);
+  globalThis.katex = require('../lib/katex/katex.min.js');
+
+  const tex = '\\dfraEc{x}{y}';
+  const injected = injectLatexCaret(tex, 4, { errorColor: '#dc2626' });
+  assert.ok(injected.includes('dfr'));
+  assert.ok(injected.includes('aEc'));
+  assert.equal(injected.includes('ttfamily'), false);
+  assert.ok(injected.indexOf('dfr') < injected.indexOf('#8b7bfe'));
+  assert.ok(injected.indexOf('#8b7bfe') < injected.indexOf('aEc'));
+
+  const noColorSplit = injectLatexCaret(tex, 1);
+  assert.equal(noColorSplit.includes('ttfamily'), false);
+
+  const partialHtml = renderPartialLatexHtml(tex, new Error('Undefined control sequence: \\dfraEc'), false, true, true, 4);
+  assert.ok(partialHtml.includes('class="katex"'));
+  assert.ok(partialHtml.includes('dfr'));
+  assert.ok(partialHtml.includes('aEc'));
+  assert.equal(partialHtml.includes('ttfamily'), false);
+
+  const bogusHtml = renderPartialLatexHtml('\\frac{1}{2} + \\boguscmd{z}', { position: 14 }, false, true, true, 18);
+  assert.ok(bogusHtml.includes('#8b7bfe'));
+  assert.equal(bogusHtml.includes('ttfamily'), false);
+  assert.ok(bogusHtml.indexOf('bogu') < bogusHtml.indexOf('#8b7bfe'));
+  assert.ok(bogusHtml.indexOf('#8b7bfe') < bogusHtml.indexOf('scmd'));
+
+  const tailHtml = renderPartialLatexHtml('\\frac{1}{2} + \\end{cases}', { position: 14 }, false, true, true, 18);
+  assert.ok(tailHtml.includes('mg-katex-caret'));
+  assert.equal(tailHtml.includes('ttfamily'), false);
+});
+
+test('v3.5.3 removes Alt+J and Alt+Shift+Backspace hints and uses unified scales + Follow LEDs', async () => {
+  const { SHORTCUT_HINTS } = await import('../js/popup/shortcuts/hints.js');
+  const hintsStr = JSON.stringify(SHORTCUT_HINTS);
+  assert.equal(hintsStr.includes('Alt+J'), false);
+  assert.equal(hintsStr.includes('Alt+Shift+Backspace'), false);
+  assert.ok(SHORTCUT_HINTS.some(([sel]) => sel === '#follow-led-btn'));
+  assert.ok(SHORTCUT_HINTS.some(([sel]) => sel === '#notepad-follow-led-btn'));
+  assert.ok(SHORTCUT_HINTS.some(([sel]) => sel === '#text-size-up'));
+  assert.ok(SHORTCUT_HINTS.some(([sel]) => sel === '#preview-size-up'));
+});

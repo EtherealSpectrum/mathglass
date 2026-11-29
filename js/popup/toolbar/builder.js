@@ -1,0 +1,227 @@
+import { LIMITS } from '../../core/constants.js';
+import { $, on } from '../../core/dom.js';
+import { set } from '../../core/storage.js';
+import { state } from '../settings.js';
+import { positionPopup } from './position.js';
+
+export const TOOLBAR_DATASETS = {
+  basic:    () => window.TOOLBARS_BASIC_MATH || [],
+  advanced: () => window.TOOLBARS_ADVANCED_MATH || [],
+  stem:     () => window.TOOLBARS_STEM_SCIENCE || [],
+};
+
+let openPanelId = null;
+let hoverTimer = null;
+let anchor = null;
+const popupGridCache = new Map();
+let hooks = { onCloseAll: null, onRefreshRecent: null, onToggleSearch: null };
+
+/**
+ * Registers cross-module UI hooks for popup closing, recent refresh, and search trigger.
+ * @param {{ onCloseAll?: () => void, onRefreshRecent?: () => void, onToggleSearch?: () => void }} nextHooks
+ * @returns {void}
+ */
+export function registerToolbarHooks(nextHooks = {}) {
+  hooks = { ...hooks, ...nextHooks };
+}
+
+const persistRecent = (() => {
+  let id = null;
+  return () => {
+    clearTimeout(id);
+    id = setTimeout(() => set('latex_recent_symbols', state.recent), 300);
+  };
+})();
+
+function addToRecent(item) {
+  const id = item.id || item.title || item.render || '';
+  state.recent = state.recent.filter(i => (i.id || i.title || i.render || '') !== id);
+  state.recent.unshift({ id, ...item });
+  if (state.recent.length > LIMITS.recentMax) state.recent.pop();
+  persistRecent();
+}
+
+/**
+ * Closes the active hover symbol-group popup (`#panel-popup`).
+ * @returns {void}
+ */
+export function closePopup() {
+  const p = $('#panel-popup');
+  if (!p) return;
+  p.classList.remove('active');
+  openPanelId = null;
+  anchor = null;
+}
+
+const scheduleClose = () => {
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(closePopup, 180);
+};
+
+/**
+ * Executes a toolbar symbol item insertion or matrix modal trigger.
+ * @param {object} item
+ * @returns {void}
+ */
+export function handleToolbarItem(item) {
+  if (item.action === 'matrix-builder') {
+    window.__openMatrixBuilder(item.matrixType || 'matrix');
+    hooks.onCloseAll?.();
+    return;
+  }
+  window.__insertSnippet(item.before || '', item.after || '');
+  addToRecent(item);
+  closePopup();
+  hooks.onRefreshRecent?.();
+}
+
+/**
+ * Creates a rendered KaTeX button cell for a toolbar symbol or recent popup item.
+ * @param {object} item
+ * @param {boolean} clickable
+ * @returns {HTMLButtonElement}
+ */
+export function makeCell(item, clickable) {
+  const c = document.createElement('button');
+  c.type = 'button';
+  c.className = 'cc-cell';
+  if (item.title) {
+    c.title = item.action === 'matrix-builder' && !item.title.includes('Alt+M')
+      ? `${item.title} (Alt+M)`
+      : item.title;
+  }
+  if (item.render) {
+    try { katex.render(item.render, c, { throwOnError: false }); } catch { c.textContent = item.label || '?'; }
+  } else {
+    c.textContent = item.label || '?';
+    if (!item.label) c.classList.add('cc-cell-text');
+  }
+  c.addEventListener('mousedown', e => e.preventDefault());
+  if (clickable) {
+    c.addEventListener('click', e => {
+      e.stopPropagation();
+      handleToolbarItem(item);
+    });
+  }
+  return c;
+}
+
+function openGroupPopup(group, panelEl, items) {
+  const popup = $('#panel-popup');
+  if (!popup) return;
+  if (openPanelId === group.id && popup.classList.contains('active')) return;
+  openPanelId = group.id;
+  const cols = Math.max(3, Math.round(Math.max(4, Math.min(8, group.previewCols * 2)) / Math.max(1, state.toolbarScale)));
+  const cacheKey = `${state.dataset}:${group.id}:${cols}:${state.toolbarScale}`;
+  let grid = popupGridCache.get(cacheKey);
+  if (!grid) {
+    grid = document.createElement('div');
+    grid.className = 'cc-popup-grid';
+    grid.style.gridTemplateColumns = `repeat(${cols}, auto)`;
+    const frag = document.createDocumentFragment();
+    items.forEach(it => frag.appendChild(makeCell(it, true)));
+    grid.appendChild(frag);
+    popupGridCache.set(cacheKey, grid);
+  }
+  popup.replaceChildren(grid);
+  anchor = panelEl;
+  positionPopup(popup, panelEl);
+  popup.onmouseenter = () => clearTimeout(hoverTimer);
+  popup.onmouseleave = scheduleClose;
+}
+
+function createPanel(group) {
+  const panel = document.createElement('div');
+  panel.className = 'cc-panel';
+  panel.title = group.title;
+  const prev = document.createElement('div');
+  prev.className = 'cc-panel-preview';
+  prev.style.setProperty('--preview-cols', group.previewCols);
+  const limit = group.previewCols * (group.previewRows || 2);
+  const rest = group.items.slice(limit);
+  group.items.slice(0, limit).forEach(it => prev.appendChild(makeCell(it, true)));
+  panel.appendChild(prev);
+  if (rest.length) {
+    const ch = document.createElement('span');
+    ch.className = 'cc-chevron';
+    ch.textContent = '▼';
+    panel.appendChild(ch);
+  }
+  on(panel, 'mouseenter', () => {
+    clearTimeout(hoverTimer);
+    rest.length ? openGroupPopup(group, panel, rest) : closePopup();
+  });
+  on(panel, 'mouseleave', scheduleClose);
+  return panel;
+}
+
+function makeToolbarSearchButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'toolbar-search-btn';
+  b.className = 'cc-search-trigger';
+  b.title = 'Αναζήτηση συμβόλων KaTeX (Alt+/ ή Ctrl+Shift+F)';
+  b.setAttribute('aria-label', 'Αναζήτηση συμβόλων KaTeX');
+  b.setAttribute('aria-expanded', String(Boolean($('#toolbar-search-bar')?.classList.contains('active'))));
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+  on(b, 'mousedown', e => e.preventDefault());
+  on(b, 'click', e => { e.stopPropagation(); hooks.onToggleSearch?.(); });
+  return b;
+}
+
+/**
+ * Builds the two KaTeX symbol toolbar rows from the currently selected dataset.
+ * @param {() => void} [onBuilt]
+ * @returns {void}
+ */
+export function build(onBuilt) {
+  const r1 = $('#toolbar-row-1');
+  const r2 = $('#toolbar-row-2');
+  if (!r1 || !r2) return;
+  popupGridCache.clear();
+  onBuilt?.();
+
+  const dataset = TOOLBAR_DATASETS[state.dataset] || TOOLBAR_DATASETS.advanced;
+  const toolbars = dataset();
+  if (!toolbars || toolbars.length === 0) {
+    r1.replaceChildren();
+    r2.replaceChildren();
+    return;
+  }
+
+  const frag1 = document.createDocumentFragment();
+  const frag2 = document.createDocumentFragment();
+  frag1.appendChild(makeToolbarSearchButton());
+  const firstDivider = document.createElement('div');
+  firstDivider.className = 'cc-vline';
+  frag1.appendChild(firstDivider);
+
+  toolbars.forEach(tb => {
+    const frag = tb.row === 1 ? frag1 : frag2;
+    tb.groups.forEach((g, i) => {
+      frag.appendChild(createPanel(g));
+      if (i < tb.groups.length - 1) {
+        const v = document.createElement('div');
+        v.className = 'cc-vline';
+        frag.appendChild(v);
+      }
+    });
+  });
+
+  r1.replaceChildren(frag1);
+  r2.replaceChildren(frag2);
+
+  [r1, r2].forEach(row => {
+    if (row.dataset.wheel) return;
+    row.dataset.wheel = '1';
+    on(row, 'wheel', e => {
+      if (row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      const before = row.scrollLeft;
+      row.scrollLeft += e.deltaY;
+      if (row.scrollLeft !== before) e.preventDefault();
+    }, { passive: false });
+    on(row, 'scroll', () => {
+      if (anchor && $('#panel-popup')?.classList.contains('active')) positionPopup($('#panel-popup'), anchor);
+    }, { passive: true });
+  });
+}

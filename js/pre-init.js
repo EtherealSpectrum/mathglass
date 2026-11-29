@@ -1,12 +1,30 @@
-// Pre-init v3.4.0 — desktop shell, θέμα, διαφάνεια, θόλωμα (blur) και σύνταξη
+// Pre-init v3.5.3 — desktop shell, θέμα, διαφάνεια, θόλωμα, γραμματοσειρές και διάταξη
 (function () {
+  var SANS_MAP = {
+    default: '"Segoe UI", "Noto Sans", system-ui, -apple-system, Helvetica, Arial, sans-serif',
+    segoe: '"Segoe UI", system-ui, sans-serif',
+    arial: 'Arial, "Helvetica Neue", Helvetica, sans-serif',
+    verdana: 'Verdana, Geneva, Tahoma, sans-serif',
+    tahoma: 'Tahoma, Geneva, sans-serif',
+    georgia: 'Georgia, "Times New Roman", serif'
+  };
+  var MONO_MAP = {
+    default: 'Consolas, "Cascadia Code", "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
+    consolas: 'Consolas, "Cascadia Code", "Courier New", monospace',
+    fira: '"Fira Code", "Cascadia Mono", Consolas, monospace',
+    courier: '"Courier New", Courier, monospace'
+  };
   try {
+    var root = document.documentElement;
     var isDesktop = Boolean((window.mathglassDesktop && window.mathglassDesktop.isDesktop) || /[?&]mode=desktop\b/.test(location.search));
+    var isExtension = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
     if (isDesktop) {
-      document.documentElement.setAttribute('data-desktop', 'true');
+      root.setAttribute('data-desktop', 'true');
+    } else if (!isExtension) {
+      root.setAttribute('data-web-standalone', 'true');
     }
     var t = localStorage.getItem('latex_theme');
-    document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+    root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
 
     var tr = localStorage.getItem('latex_transparency_level');
     var parsedTr = tr !== null ? parseFloat(tr) : NaN;
@@ -17,21 +35,52 @@
 
     if (level > 0) {
       level = Math.min(100, level);
-      document.documentElement.setAttribute('data-transparent', 'true');
-      document.documentElement.style.setProperty('--panel-alpha', (1 - level / 100));
+      root.setAttribute('data-transparent', 'true');
+      root.setAttribute('data-full-transparent', level >= 100 ? 'true' : 'false');
+      root.style.setProperty('--panel-alpha', (1 - level / 100));
     } else {
-      document.documentElement.setAttribute('data-transparent', 'false');
-      document.documentElement.style.setProperty('--panel-alpha', 1);
+      root.setAttribute('data-transparent', 'false');
+      root.setAttribute('data-full-transparent', 'false');
+      root.style.setProperty('--panel-alpha', 1);
     }
 
     var bl = localStorage.getItem('latex_blur_enabled');
-    document.documentElement.setAttribute('data-blur', isDesktop ? 'false' : (bl === 'false' ? 'false' : 'true'));
+    var blurOn = bl !== 'false';
+    root.setAttribute('data-blur', blurOn ? 'true' : 'false');
+    if (isDesktop && window.mathglassDesktop && typeof window.mathglassDesktop.setBlur === 'function') {
+      try { window.mathglassDesktop.setBlur({ blur: blurOn, transparent: level > 0 }); } catch (e) {}
+    }
 
     var sx = localStorage.getItem('latex_syntax_highlight');
-    document.documentElement.setAttribute('data-syntax', sx === 'false' ? 'false' : 'true');
+    root.setAttribute('data-syntax', sx === 'false' ? 'false' : 'true');
+
+    root.setAttribute('data-cursor-lock', 'false');
+
+    var VALID_LAYOUTS = ['left', 'right', 'top', 'bottom'];
+    var storedPl = localStorage.getItem('latex_preview_layout');
+    var nl = localStorage.getItem('latex_notepad_layout');
+    var pl = VALID_LAYOUTS.indexOf(storedPl) !== -1
+      ? storedPl
+      : ((nl === 'right' || nl === 'bottom') ? nl : 'bottom');
+    root.setAttribute('data-preview-layout', pl);
+    root.setAttribute('data-notepad-layout', (pl === 'left' || pl === 'right') ? pl : 'bottom');
+
+    var bh = parseFloat(localStorage.getItem('latex_notepad_bottom_height'));
+    if (!Number.isNaN(bh) && bh >= 80) {
+      root.style.setProperty('--notepad-bottom-height', Math.round(bh) + 'px');
+    }
+
+    var sf = localStorage.getItem('latex_sans_font');
+    if (sf === 'jetbrains') { sf = 'default'; localStorage.setItem('latex_sans_font', 'default'); }
+    if (sf && SANS_MAP[sf]) root.style.setProperty('--sans', SANS_MAP[sf]);
+
+    var mf = localStorage.getItem('latex_mono_font');
+    if (mf === 'jetbrains') { mf = 'default'; localStorage.setItem('latex_mono_font', 'default'); }
+    if (mf && MONO_MAP[mf]) root.style.setProperty('--mono', MONO_MAP[mf]);
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');
     document.documentElement.setAttribute('data-transparent', 'true');
+    document.documentElement.setAttribute('data-full-transparent', 'false');
     document.documentElement.style.setProperty('--panel-alpha', 0.65);
     document.documentElement.setAttribute('data-blur', 'true');
     document.documentElement.setAttribute('data-syntax', 'true');

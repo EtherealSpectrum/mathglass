@@ -1,0 +1,211 @@
+import { KEYS, LIMITS, DEFAULTS, normalizeDatasetKey } from '../../core/constants.js';
+import { $, on } from '../../core/dom.js';
+import { get, mirrorGet, onChanged } from '../../core/storage.js';
+import { computeAutoScale } from '../../core/scale.js';
+import { state, SCALE_PROP, persist, openDonatePage, loadScalesFromSnapshot } from './state.js';
+import {
+  applyTheme, snapTransparency, applyTransparency, applyBlur,
+  applyToolbarHidden, applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden,
+  applyPreviewEdit, applyPreviewClickCursorLock, applyNotepadLayout,
+  applySansFont, applyMonoFont, applyWindowPreset, applyAutoBraces,
+  applyPreviewFollow, applyPreviewCaret, applySlotHints,
+  applyUpdaterEnabled, setSize,
+} from './visuals.js';
+import { resetAllDefaults } from './defaults.js';
+
+/**
+ * Loads all user preferences from chrome/local storage into reactive state and applies UI effects.
+ * @returns {Promise<void>}
+ */
+export async function load() {
+  try {
+    const r = await get(Object.values(KEYS));
+    state.alignLeft = r[KEYS.alignLeft] ?? mirrorGet(KEYS.alignLeft, 'bool') ?? DEFAULTS.alignLeft;
+    state.dataset = normalizeDatasetKey(r[KEYS.dataset] || DEFAULTS.dataset);
+    state.firstRun = r[KEYS.firstRun] ?? mirrorGet(KEYS.firstRun, 'bool') ?? DEFAULTS.firstRun;
+    state.recent = Array.isArray(r[KEYS.recent]) ? r[KEYS.recent] : (mirrorGet(KEYS.recent, 'json') || []);
+    const rawEqHist = r[KEYS.equationHistory] ?? mirrorGet(KEYS.equationHistory, 'json');
+    state.equationHistory = Array.isArray(rawEqHist) ? rawEqHist.filter(x => typeof x === 'string' && x.trim()) : [];
+    const rawEqFavs = r[KEYS.favoriteEquations] ?? mirrorGet(KEYS.favoriteEquations, 'json');
+    state.favoriteEquations = Array.isArray(rawEqFavs) ? rawEqFavs.filter(x => typeof x === 'string' && x.trim()) : [];
+
+    applyTheme(r[KEYS.theme] ?? mirrorGet(KEYS.theme) ?? DEFAULTS.theme, false);
+    applyTransparency(r[KEYS.transparency] ?? mirrorGet(KEYS.transparency, 'num') ?? DEFAULTS.transparency, false);
+    applyBlur(r[KEYS.blurEnabled] ?? mirrorGet(KEYS.blurEnabled, 'bool') ?? DEFAULTS.blurEnabled, false);
+    applyToolbarHidden(r[KEYS.toolbarHidden] ?? mirrorGet(KEYS.toolbarHidden, 'bool') ?? DEFAULTS.toolbarHidden, false);
+    applyNotepadToolbarHidden(r[KEYS.notepadToolbarHidden] ?? mirrorGet(KEYS.notepadToolbarHidden, 'bool') ?? DEFAULTS.notepadToolbarHidden, false);
+    applyPreviewHidden(r[KEYS.previewHidden] ?? mirrorGet(KEYS.previewHidden, 'bool') ?? DEFAULTS.previewHidden, false);
+    applyActionsHidden(r[KEYS.actionsHidden] ?? mirrorGet(KEYS.actionsHidden, 'bool') ?? DEFAULTS.actionsHidden, false);
+    applyPreviewEdit(false, false);
+    applyPreviewClickCursorLock();
+    applyNotepadLayout(r[KEYS.previewLayout] ?? r[KEYS.notepadLayout] ?? mirrorGet(KEYS.previewLayout) ?? mirrorGet(KEYS.notepadLayout) ?? DEFAULTS.previewLayout, false);
+    applySansFont(r[KEYS.sansFont] ?? mirrorGet(KEYS.sansFont) ?? DEFAULTS.sansFont, false);
+    applyMonoFont(r[KEYS.monoFont] ?? mirrorGet(KEYS.monoFont) ?? DEFAULTS.monoFont, false);
+    applyWindowPreset(r[KEYS.windowPreset] ?? mirrorGet(KEYS.windowPreset) ?? DEFAULTS.windowPreset, false, false);
+    applyAutoBraces(true, false);
+    applyPreviewFollow(r[KEYS.previewFollow] ?? mirrorGet(KEYS.previewFollow, 'bool') ?? DEFAULTS.previewFollow, false);
+    applyPreviewCaret(r[KEYS.previewCaret] ?? mirrorGet(KEYS.previewCaret, 'bool') ?? DEFAULTS.previewCaret, false);
+    applySlotHints(true, false);
+    applyUpdaterEnabled(r[KEYS.updaterEnabled] ?? mirrorGet(KEYS.updaterEnabled, 'bool') ?? DEFAULTS.updaterEnabled, false);
+
+    loadScalesFromSnapshot(r, (kind, val, auto) => {
+      const prop = SCALE_PROP[kind];
+      state[prop] = val;
+      state[`${prop}Auto`] = auto;
+    });
+  } catch (e) {
+    console.warn('[settings.load] Failed:', e);
+  }
+}
+
+/**
+ * Binds all Settings panel controls, scale steppers, theme/transparency controls, updater controls, and storage listeners.
+ * @param {AbortController} ac
+ * @returns {void}
+ */
+export function bindControls(ac) {
+  const sig = ac.signal;
+  const step = (kind, dir) => setSize(kind, state[SCALE_PROP[kind]] + dir * LIMITS[kind].step, false);
+
+  for (const [sel, kind, dir] of [
+    ['#toolbar-size-down', 'toolbar', -1], ['#toolbar-size-up', 'toolbar', 1],
+    ['#header-btn-size-down', 'headerBtn', -1], ['#header-btn-size-up', 'headerBtn', 1],
+    ['#text-size-down', 'editor', -1], ['#text-size-up', 'editor', 1],
+    ['#preview-size-down', 'preview', -1], ['#preview-size-up', 'preview', 1],
+  ]) on($(sel), 'click', () => step(kind, dir), false, sig);
+
+  for (const [sel, kind] of [
+    ['#toolbar-size-label', 'toolbar'],
+    ['#header-btn-size-label', 'headerBtn'],
+    ['#text-size-label', 'editor'],
+    ['#preview-size-label', 'preview'],
+  ]) {
+    const i = $(sel);
+    if (!i) continue;
+    on(i, 'change', () => { const v = parseInt(i.value, 10); if (!Number.isNaN(v)) setSize(kind, v / 100, false); }, false, sig);
+    on(i, 'keydown', e => { if (e.key === 'Enter') i.blur(); }, false, sig);
+  }
+
+  for (const [sel, kind] of [
+    ['#toolbar-auto-badge', 'toolbar'],
+    ['#header-btn-auto-badge', 'headerBtn'],
+    ['#text-size-auto-badge', 'editor'],
+    ['#preview-size-auto-badge', 'preview'],
+  ]) {
+    on($(sel), 'click', () => {
+      const prop = SCALE_PROP[kind];
+      setSize(kind, state[`${prop}Auto`] ? state[prop] : computeAutoScale(kind), !state[`${prop}Auto`]);
+    }, false, sig);
+  }
+
+  on($('#theme-toggle'), 'click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true), false, sig);
+  on($('#blur-toggle'), 'click', () => {
+    const next = document.documentElement.getAttribute('data-blur') === 'false';
+    if (next && parseInt($('#transparency-slider')?.value || '0', 10) === 0) applyTransparency(40, true);
+    applyBlur(next, true);
+  }, false, sig);
+
+  const trT = $('#transparency-toggle'), trS = $('#transparency-slider');
+  if (trT && trS) {
+    on(trT, 'click', () => applyTransparency(parseInt(trS.value || '0', 10) > 0 ? 0 : DEFAULTS.transparency, true), false, sig);
+    on(trS, 'input', () => { const sn = snapTransparency(trS.value); trS.value = String(sn); applyTransparency(sn, false); }, false, sig);
+    on(trS, 'change', () => { const sn = snapTransparency(trS.value); trS.value = String(sn); applyTransparency(sn, true); }, false, sig);
+    on(trS, 'keydown', e => {
+      if (parseInt(trS.value || '0', 10) === 90) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); applyTransparency(100, true); }
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); applyTransparency(85, true); }
+      }
+    }, false, sig);
+  }
+
+  on($('#toolbar-toggle'), 'click', () => applyToolbarHidden(!$('#toolbars-container')?.classList.contains('hidden'), true), false, sig);
+  on($('#actions-toggle'), 'click', () => applyActionsHidden(!$('footer')?.classList.contains('hidden'), true), false, sig);
+  on($('#notepad-toolbar-toggle-btn'), 'click', () => applyNotepadToolbarHidden(!$('#phpbb-toolbar')?.classList.contains('hidden'), true), false, sig);
+  on($('#preview-toggle'), 'click', () => applyPreviewHidden(!$('.preview-outer')?.classList.contains('hidden'), true), false, sig);
+  on($('#sans-font-select'), 'change', e => applySansFont(e.target.value, true), false, sig);
+  on($('#mono-font-select'), 'change', e => applyMonoFont(e.target.value, true), false, sig);
+  on($('#window-size-select'), 'change', e => applyWindowPreset(e.target.value, true, true), false, sig);
+
+  for (const [sels, getCur, fn] of [
+    [['#follow-led-btn', '#notepad-follow-led-btn'], () => state.previewFollowEnabled, applyPreviewFollow],
+    [['#preview-caret-toggle'], () => state.previewCaretEnabled, applyPreviewCaret],
+  ]) {
+    for (const sel of sels) {
+      const el = $(sel); if (!el) continue;
+      on(el, 'mousedown', e => e.preventDefault(), false, sig);
+      on(el, 'click', e => { e.stopPropagation(); fn(!getCur(), true); window.__focusActiveEditor?.(); }, false, sig);
+    }
+  }
+
+  on($('#updater-enabled-toggle'), 'click', e => {
+    e.stopPropagation();
+    applyUpdaterEnabled(!state.updaterEnabled, true);
+  }, false, sig);
+  on($('#updater-check-now-btn'), 'click', e => {
+    e.stopPropagation();
+    window.__checkForUpdatesNow?.();
+  }, false, sig);
+
+  const unsub = onChanged(c => {
+    if (c[KEYS.theme]) applyTheme(c[KEYS.theme].newValue, false);
+    if (c[KEYS.transparency]) applyTransparency(c[KEYS.transparency].newValue, false);
+    if (c[KEYS.blurEnabled]) applyBlur(c[KEYS.blurEnabled].newValue, false);
+    if (c[KEYS.toolbarHidden]) applyToolbarHidden(c[KEYS.toolbarHidden].newValue, false);
+    if (c[KEYS.notepadToolbarHidden]) applyNotepadToolbarHidden(c[KEYS.notepadToolbarHidden].newValue, false);
+    if (c[KEYS.previewHidden]) applyPreviewHidden(c[KEYS.previewHidden].newValue, false);
+    if (c[KEYS.actionsHidden]) applyActionsHidden(c[KEYS.actionsHidden].newValue, false);
+    if (c[KEYS.previewLayout]) applyNotepadLayout(c[KEYS.previewLayout].newValue, false);
+    if (c[KEYS.sansFont]) applySansFont(c[KEYS.sansFont].newValue, false);
+    if (c[KEYS.monoFont]) applyMonoFont(c[KEYS.monoFont].newValue, false);
+    if (c[KEYS.windowPreset]) applyWindowPreset(c[KEYS.windowPreset].newValue, false, false);
+    if (c[KEYS.previewFollow]) applyPreviewFollow(c[KEYS.previewFollow].newValue, false);
+    if (c[KEYS.previewCaret]) applyPreviewCaret(c[KEYS.previewCaret].newValue, false);
+    if (c[KEYS.updaterEnabled]) applyUpdaterEnabled(c[KEYS.updaterEnabled].newValue, false);
+    if (c[KEYS.equationHistory] && Array.isArray(c[KEYS.equationHistory].newValue)) state.equationHistory = c[KEYS.equationHistory].newValue;
+    if (c[KEYS.favoriteEquations] && Array.isArray(c[KEYS.favoriteEquations].newValue)) state.favoriteEquations = c[KEYS.favoriteEquations].newValue;
+  });
+  sig.addEventListener('abort', unsub, { once: true });
+
+  const al = $('#preview-inline-btn');
+  const applyAlign = () => {
+    if (state.previewWrap) state.previewWrap.classList.toggle('align-left', state.alignLeft);
+    if (al) { al.classList.toggle('active', state.alignLeft); al.setAttribute('aria-pressed', String(state.alignLeft)); }
+  };
+  applyAlign();
+  on(al, 'click', () => { state.alignLeft = !state.alignLeft; persist(KEYS.alignLeft, state.alignLeft); applyAlign(); window.__renderPreview?.(false); }, false, sig);
+
+  for (const [sel, key] of [['#tex-toggle', KEYS.texWrap], ['#inline-toggle', KEYS.textstyle], ['#displaystyle-toggle', KEYS.displaystyle]]) {
+    const c = $(sel); if (c) on(c, 'change', () => persist(key, c.checked), false, sig);
+  }
+  const sb = $('#settings-btn'), tg = $('#toggle-group');
+  on(sb, 'click', () => {
+    if (!tg || !sb) return;
+    const h = tg.classList.toggle('hidden'); sb.classList.toggle('active', h);
+    persist(KEYS.settingsCollapsed, h); window.__reportNaturalSize?.(400);
+  }, false, sig);
+
+  const resetBtn = $('#reset-defaults-btn');
+  if (resetBtn) {
+    let resetConfirmTimer = null, resetDoneTimer = null;
+    const clearResetBtnState = () => {
+      clearTimeout(resetConfirmTimer); clearTimeout(resetDoneTimer);
+      resetBtn.dataset.confirm = ''; resetBtn.classList.remove('confirming', 'done');
+      resetBtn.textContent = 'Επαναφορά Προεπιλογών';
+    };
+    on(resetBtn, 'click', e => {
+      e.stopPropagation();
+      if (resetBtn.dataset.confirm !== '1') {
+        clearTimeout(resetDoneTimer); resetBtn.classList.remove('done'); resetBtn.dataset.confirm = '1';
+        resetBtn.classList.add('confirming'); resetBtn.textContent = 'Σίγουρα επαναφορά;';
+        resetConfirmTimer = setTimeout(clearResetBtnState, 3500);
+        return;
+      }
+      clearTimeout(resetConfirmTimer); clearTimeout(resetDoneTimer);
+      resetBtn.dataset.confirm = ''; resetBtn.classList.remove('confirming');
+      resetAllDefaults();
+      resetBtn.classList.add('done'); resetBtn.textContent = 'Επαναφέρθηκαν ✓';
+      resetDoneTimer = setTimeout(clearResetBtnState, 2000);
+    }, false, sig);
+  }
+  on($('#settings-donate-copy'), 'click', e => { e.stopPropagation(); openDonatePage(); }, false, sig);
+}

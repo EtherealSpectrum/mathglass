@@ -1,6 +1,6 @@
 {
   "name": "mathglass-desktop",
-  "version": "3.4.0",
+  "version": "3.5.3",
   "description": "MathGlass Desktop — Επεξεργαστής LaTeX & Σημειωματάριο phpBB με πραγματική διαφάνεια 0%-100%",
   "author": "EtherealSpectrum",
   "license": "MIT",
@@ -27,6 +27,10 @@
     },
     "files": [
       "main.js",
+      "backdrop-manager.js",
+      "ipc-handlers.js",
+      "pin-manager.js",
+      "snap-manager.js",
       "preload.js",
       "package.json",
       {
