@@ -42,7 +42,7 @@ export function applySavedNotepadDimensions(explicitW, explicitH) {
   const bodyEl = $('.notepad-body');
   const w = typeof explicitW === 'number' ? explicitW : mirrorGet(KEYS.notepadWidth, 'num');
   if (typeof w === 'number' && w >= 120) {
-    const maxW = Math.max(160, (bodyEl?.clientWidth || innerWidth) - 120);
+    const maxW = Math.max(160, (bodyEl?.clientWidth || innerWidth) - 150);
     document.documentElement.style.setProperty('--notepad-preview-width', clamp(Math.round(w), 140, maxW) + 'px');
   }
   const bh = typeof explicitH === 'number' ? explicitH : mirrorGet(KEYS.notepadBottomHeight, 'num');

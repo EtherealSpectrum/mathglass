@@ -10,16 +10,18 @@ import {
   LAYOUT_OPTIONS,
 } from '../js/popup/layout/layout-manager.js';
 import { resolveErrorJumpOffset } from '../js/popup/notepad/error-jump.js';
-import { ONBOARDING_FONT_OPTIONS } from '../js/popup/onboarding/index.js';
+import { ONBOARDING_FONT_OPTIONS, ONBOARDING_MONO_FONT_OPTIONS } from '../js/popup/onboarding/index.js';
+import { convertNotepadToLatex, terminateProseLinesWithLatexBreaks } from '../js/popup/actions/export-text.js';
+import { revealTargetsForStep } from '../js/popup/tutorial/index.js';
 import { isWysiwygPreviewActive } from '../js/popup/preview/index.js';
 import { tokenizeHybridLatex } from '../js/popup/notepad/tokenizer.js';
 import { filterAutocompleteCommands } from '../js/popup/editor/autocomplete-data.js';
 
 import { extractLatexErrorPosition } from '../js/core/errors.js';
 
-test('layout options include all 4 required placements and migrate legacy settings cleanly', () => {
-  assert.deepEqual(LAYOUT_OPTIONS.map(o => o.id), ['left', 'right', 'top', 'bottom']);
-  assert.deepEqual(LAYOUT_OPTIONS.map(o => o.shortLabel), ['Αριστερά', 'Δεξιά', 'Πάνω', 'Κάτω']);
+test('layout options include all 4 required placements in canonical order and migrate legacy settings cleanly', () => {
+  assert.deepEqual(LAYOUT_OPTIONS.map(o => o.id), ['bottom', 'right', 'top', 'left']);
+  assert.deepEqual(LAYOUT_OPTIONS.map(o => o.shortLabel), ['Κάτω', 'Δεξιά', 'Πάνω', 'Αριστερά']);
   for (const opt of LAYOUT_OPTIONS) {
     assert.ok(opt.icon.includes('<svg'));
     assert.equal(/[⬅➡⬆⬇]/.test(opt.icon), false);
@@ -44,12 +46,16 @@ test('normalizeDatasetKey harmonizes legacy dataset names to basic, advanced, an
   assert.equal(normalizeDatasetKey('unknown'), 'advanced');
 });
 
-test('first-run font picker defines all 5 expected presets', () => {
+test('first-run font picker defines both sans and mono font presets', () => {
   assert.deepEqual(
     ONBOARDING_FONT_OPTIONS.map(f => f.id),
     ['default', 'segoe', 'arial', 'georgia', 'verdana']
   );
-  for (const opt of ONBOARDING_FONT_OPTIONS) {
+  assert.deepEqual(
+    ONBOARDING_MONO_FONT_OPTIONS.map(f => f.id),
+    ['default', 'fira', 'courier']
+  );
+  for (const opt of [...ONBOARDING_FONT_OPTIONS, ...ONBOARDING_MONO_FONT_OPTIONS]) {
     assert.ok(opt.label.length > 0);
     assert.ok(opt.stack.length > 0);
   }
@@ -139,3 +145,69 @@ test('v3.5.3 removes Alt+J and Alt+Shift+Backspace hints and uses unified scales
   assert.ok(SHORTCUT_HINTS.some(([sel]) => sel === '#text-size-up'));
   assert.ok(SHORTCUT_HINTS.some(([sel]) => sel === '#preview-size-up'));
 });
+
+test('convertNotepadToLatex terminates non-empty prose lines with \\\\ while preserving math and block environments', () => {
+  const src = [
+    'Πρώτη γραμμή κειμένου',
+    'Δεύτερη γραμμή με $x^2 + 1$',
+    '',
+    '$$',
+    'a^2 + b^2 = c^2',
+    '$$',
+    '[list]',
+    '[*] Στοιχείο ένα',
+    '[*] Στοιχείο δύο',
+    '[/list]',
+    '[code]',
+    'line1',
+    'line2',
+    '[/code]',
+    '[quote="Άρης"]Παράθεση κειμένου[/quote]',
+    '[hide="Λύση"]Τελική απάντηση[/hide]',
+  ].join('\n');
+
+  const tex = convertNotepadToLatex(src);
+  assert.ok(tex.includes('Πρώτη γραμμή κειμένου \\\\'));
+  assert.ok(tex.includes('Δεύτερη γραμμή με $x^2 + 1$ \\\\'));
+  assert.ok(tex.includes('\\[\na^2 + b^2 = c^2\n\\]'));
+  assert.ok(tex.includes('  \\item Στοιχείο ένα\n'));
+  assert.ok(tex.includes('\\begin{verbatim}\nline1\nline2\n\\end{verbatim}'));
+  assert.ok(tex.includes('\\begin{quote}\n\\textbf{Άρης:} Παράθεση κειμένου \\\\\n\\end{quote}'));
+  assert.ok(tex.includes('\\paragraph{Λύση}\nΤελική απάντηση \\\\'));
+  assert.equal(terminateProseLinesWithLatexBreaks('Ήδη σπασμένη \\\\'), 'Ήδη σπασμένη \\\\');
+});
+
+test('revealTargetsForStep temporarily unhides hidden action bars during tutorial and restores them afterwards', () => {
+  const makeEl = () => {
+    const classes = new Set(['hidden']);
+    return {
+      classList: {
+        contains: c => classes.has(c),
+        remove: c => classes.delete(c),
+        add: c => classes.add(c),
+      },
+    };
+  };
+  const elsBySel = {
+    footer: makeEl(),
+    '.notepad-footer': makeEl(),
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = { querySelector: sel => elsBySel[sel] || null };
+  try {
+    revealTargetsForStep({ targets: ['footer'] });
+    assert.equal(elsBySel.footer.classList.contains('hidden'), false);
+    assert.equal(elsBySel['.notepad-footer'].classList.contains('hidden'), true);
+
+    revealTargetsForStep({ targets: ['.notepad-footer'] });
+    assert.equal(elsBySel.footer.classList.contains('hidden'), true);
+    assert.equal(elsBySel['.notepad-footer'].classList.contains('hidden'), false);
+
+    revealTargetsForStep({ targets: null });
+    assert.equal(elsBySel.footer.classList.contains('hidden'), true);
+    assert.equal(elsBySel['.notepad-footer'].classList.contains('hidden'), true);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+

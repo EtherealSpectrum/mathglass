@@ -103,10 +103,17 @@ function handleShortcutEvent(e, isFromHost = false) {
     window.__openTutorial?.(true);
     return true;
   }
-  if (e.key === 'F11' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && window.mathglassDesktop?.isDesktop) {
-    if (!isFromHost) e.preventDefault?.();
-    window.mathglassDesktop.winAction('maximize');
-    return true;
+  if (e.key === 'F11' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    if (window.mathglassDesktop?.isDesktop) {
+      if (!isFromHost) e.preventDefault?.();
+      window.mathglassDesktop.winAction('maximize');
+      return true;
+    }
+    if (window.parent !== window) {
+      if (!isFromHost) e.preventDefault?.();
+      try { window.parent.postMessage({ type: 'latex-panel-toggle-fullscreen' }, '*'); } catch { }
+      return true;
+    }
   }
   if (e.key === 'Escape') {
     if (closeActiveOverlays()) {

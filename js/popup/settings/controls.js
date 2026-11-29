@@ -4,7 +4,7 @@ import { get, mirrorGet, onChanged } from '../../core/storage.js';
 import { computeAutoScale } from '../../core/scale.js';
 import { state, SCALE_PROP, persist, openDonatePage, loadScalesFromSnapshot } from './state.js';
 import {
-  applyTheme, snapTransparency, applyTransparency, applyBlur,
+  isThemeLocked, syncThemeLockUi, applyTheme, snapTransparency, applyTransparency, applyBlur,
   applyToolbarHidden, applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden,
   applyPreviewEdit, applyPreviewClickCursorLock, applyNotepadLayout,
   applySansFont, applyMonoFont, applyWindowPreset, applyAutoBraces,
@@ -98,7 +98,10 @@ export function bindControls(ac) {
     }, false, sig);
   }
 
-  on($('#theme-toggle'), 'click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true), false, sig);
+  on($('#theme-toggle'), 'click', () => {
+    if (isThemeLocked()) return;
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true);
+  }, false, sig);
   on($('#blur-toggle'), 'click', () => {
     const next = document.documentElement.getAttribute('data-blur') === 'false';
     if (next && parseInt($('#transparency-slider')?.value || '0', 10) === 0) applyTransparency(40, true);
@@ -107,15 +110,38 @@ export function bindControls(ac) {
 
   const trT = $('#transparency-toggle'), trS = $('#transparency-slider');
   if (trT && trS) {
-    on(trT, 'click', () => applyTransparency(parseInt(trS.value || '0', 10) > 0 ? 0 : DEFAULTS.transparency, true), false, sig);
+    const releaseDrag = () => {
+      if (!state.transparencyDragActive) return;
+      state.transparencyDragActive = false;
+      syncThemeLockUi(isThemeLocked(), false);
+    };
+    const startDrag = () => {
+      state.transparencyDragActive = true;
+      for (const ev of ['pointerup', 'mouseup', 'pointercancel', 'blur']) {
+        window.addEventListener(ev, releaseDrag, { once: true, capture: true });
+      }
+    };
+    on(trT, 'click', () => {
+      state.transparencyDragActive = false;
+      applyTransparency(parseInt(trS.value || '0', 10) > 0 ? 0 : DEFAULTS.transparency, true);
+    }, false, sig);
+    on(trS, 'pointerdown', startDrag, false, sig);
+    on(trS, 'mousedown', startDrag, false, sig);
     on(trS, 'input', () => { const sn = snapTransparency(trS.value); trS.value = String(sn); applyTransparency(sn, false); }, false, sig);
-    on(trS, 'change', () => { const sn = snapTransparency(trS.value); trS.value = String(sn); applyTransparency(sn, true); }, false, sig);
+    on(trS, 'change', () => {
+      state.transparencyDragActive = false;
+      const sn = snapTransparency(trS.value);
+      trS.value = String(sn);
+      applyTransparency(sn, true);
+    }, false, sig);
     on(trS, 'keydown', e => {
+      state.transparencyDragActive = false;
       if (parseInt(trS.value || '0', 10) === 90) {
         if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); applyTransparency(100, true); }
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); applyTransparency(85, true); }
       }
     }, false, sig);
+    sig.addEventListener('abort', releaseDrag, { once: true });
   }
 
   on($('#toolbar-toggle'), 'click', () => applyToolbarHidden(!$('#toolbars-container')?.classList.contains('hidden'), true), false, sig);
@@ -147,7 +173,11 @@ export function bindControls(ac) {
   }, false, sig);
 
   const unsub = onChanged(c => {
-    if (c[KEYS.theme]) applyTheme(c[KEYS.theme].newValue, false);
+    if (c[KEYS.theme]) {
+      const nextTheme = c[KEYS.theme].newValue === 'light' ? 'light' : 'dark';
+      state.manualTheme = nextTheme;
+      if (!isThemeLocked()) applyTheme(nextTheme, false);
+    }
     if (c[KEYS.transparency]) applyTransparency(c[KEYS.transparency].newValue, false);
     if (c[KEYS.blurEnabled]) applyBlur(c[KEYS.blurEnabled].newValue, false);
     if (c[KEYS.toolbarHidden]) applyToolbarHidden(c[KEYS.toolbarHidden].newValue, false);

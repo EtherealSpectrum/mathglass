@@ -14,6 +14,9 @@
     "dist:mac": "npm run prepare-web && electron-builder --mac",
     "dist:linux": "npm run prepare-web && electron-builder --linux"
   },
+  "dependencies": {
+    "koffi": "^2.9.2"
+  },
   "devDependencies": {
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0"
@@ -28,6 +31,8 @@
     "files": [
       "main.js",
       "backdrop-manager.js",
+      "backdrop-sampler.js",
+      "win-dwm.js",
       "ipc-handlers.js",
       "pin-manager.js",
       "snap-manager.js",

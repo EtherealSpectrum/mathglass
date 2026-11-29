@@ -115,21 +115,7 @@ function bindMediaModal(ta, wrapFn, sig) {
 function bindNotepadResizer(rz, pvOuter, sig) {
   if (!rz || !pvOuter) return;
   let start = null;
-  on(rz, 'pointerdown', e => {
-    e.preventDefault();
-    const bodyEl = $('.notepad-body');
-    const lay = document.documentElement.getAttribute('data-preview-layout') || 'bottom';
-    if (lay === 'top' || lay === 'bottom') {
-      start = { lay, y: e.clientY, h: pvOuter.offsetHeight, max: Math.max(140, (bodyEl?.clientHeight || innerHeight) - 120), val: pvOuter.offsetHeight };
-    } else {
-      start = { lay, x: e.clientX, w: pvOuter.offsetWidth, max: Math.max(160, (bodyEl?.clientWidth || innerWidth) - 120), val: pvOuter.offsetWidth };
-    }
-    rz.classList.add('active');
-    document.body.classList.add('is-resizing');
-    rz.setPointerCapture(e.pointerId);
-  }, false, sig);
-
-  on(rz, 'pointermove', e => {
+  const onMove = e => {
     if (!start) return;
     if (start.lay === 'top' || start.lay === 'bottom') {
       const dy = start.lay === 'top' ? (e.clientY - start.y) : (start.y - e.clientY);
@@ -145,19 +131,34 @@ function bindNotepadResizer(rz, pvOuter, sig) {
       mirrorSet(KEYS.notepadWidth, v);
     }
     window.__refreshNotepadCaret?.();
-  }, false, sig);
-
+  };
   const endRz = e => {
     if (!start) return;
-    const { lay, val } = start;
+    const { lay, val, pointerId } = start;
     start = null;
-    try { rz.releasePointerCapture(e.pointerId); } catch { }
+    try { rz.releasePointerCapture(e?.pointerId ?? pointerId); } catch { }
     rz.classList.remove('active');
     document.body.classList.remove('is-resizing');
     set((lay === 'top' || lay === 'bottom') ? KEYS.notepadBottomHeight : KEYS.notepadWidth, val);
   };
-  on(rz, 'pointerup', endRz, false, sig);
-  on(rz, 'pointercancel', endRz, false, sig);
+  on(rz, 'pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    const bodyEl = $('.notepad-body');
+    const lay = document.documentElement.getAttribute('data-preview-layout') || 'bottom';
+    if (lay === 'top' || lay === 'bottom') {
+      start = { lay, pointerId: e.pointerId, y: e.clientY, h: pvOuter.offsetHeight, max: Math.max(140, (bodyEl?.clientHeight || innerHeight) - 120), val: pvOuter.offsetHeight };
+    } else {
+      start = { lay, pointerId: e.pointerId, x: e.clientX, w: pvOuter.offsetWidth, max: Math.max(160, (bodyEl?.clientWidth || innerWidth) - 150), val: pvOuter.offsetWidth };
+    }
+    rz.classList.add('active');
+    document.body.classList.add('is-resizing');
+    try { rz.setPointerCapture(e.pointerId); } catch { }
+  }, false, sig);
+  on(window, 'pointermove', onMove, false, sig);
+  on(window, 'pointerup', endRz, false, sig);
+  on(window, 'pointercancel', endRz, false, sig);
+  on(window, 'blur', endRz, false, sig);
 }
 
 /**

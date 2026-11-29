@@ -10,7 +10,6 @@
   };
   var MONO_MAP = {
     default: 'Consolas, "Cascadia Code", "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
-    consolas: 'Consolas, "Cascadia Code", "Courier New", monospace',
     fira: '"Fira Code", "Cascadia Mono", Consolas, monospace',
     courier: '"Courier New", Courier, monospace'
   };
@@ -37,10 +36,13 @@
       level = Math.min(100, level);
       root.setAttribute('data-transparent', 'true');
       root.setAttribute('data-full-transparent', level >= 100 ? 'true' : 'false');
+      if (level >= 90) root.setAttribute('data-theme-locked', 'true');
+      else root.removeAttribute('data-theme-locked');
       root.style.setProperty('--panel-alpha', (1 - level / 100));
     } else {
       root.setAttribute('data-transparent', 'false');
       root.setAttribute('data-full-transparent', 'false');
+      root.removeAttribute('data-theme-locked');
       root.style.setProperty('--panel-alpha', 1);
     }
 
@@ -75,7 +77,7 @@
     if (sf && SANS_MAP[sf]) root.style.setProperty('--sans', SANS_MAP[sf]);
 
     var mf = localStorage.getItem('latex_mono_font');
-    if (mf === 'jetbrains') { mf = 'default'; localStorage.setItem('latex_mono_font', 'default'); }
+    if (mf === 'jetbrains' || mf === 'consolas') { mf = 'default'; localStorage.setItem('latex_mono_font', 'default'); }
     if (mf && MONO_MAP[mf]) root.style.setProperty('--mono', MONO_MAP[mf]);
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');

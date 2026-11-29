@@ -1,20 +1,67 @@
 /* ============================================================
    Εφέ Θολώματος ("Τζαμαρία") με toggle data-blur="true"
+   (Στο Desktop η θόλωση γίνεται natively από Windows Acrylic / macOS Vibrancy·
+   το CSS backdrop-filter απενεργοποιείται στο Desktop ώστε να μην σπάνε οι γωνίες)
    ============================================================ */
-:root[data-transparent="true"][data-blur="true"] .standalone-header,
-:root[data-transparent="true"][data-blur="true"] .toolbars-container,
-:root[data-transparent="true"][data-blur="true"] .phpbb-toolbar,
-:root[data-transparent="true"][data-blur="true"] .preview-outer,
-:root[data-transparent="true"][data-blur="true"] .notepad-preview-outer {
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .standalone-header,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .toolbars-container,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .toolbar-search-bar,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .phpbb-toolbar,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] #latex-highlight-wrap,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] #notepad-highlight-wrap,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .resizer,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .preview-outer,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-preview-outer,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] footer,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-footer,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .panel-popup,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .export-menu,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .phpbb-dropdown-menu,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .layout-menu,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .latex-ac-popup,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .modal-content,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .mg-tut-card,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .mg-font-card,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .mg-oobe-card,
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .mg-update-banner {
   -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
   backdrop-filter: blur(14px) saturate(145%) !important;
 }
 
+:root[data-desktop="true"] .standalone-header,
+:root[data-desktop="true"] .toolbars-container,
+:root[data-desktop="true"] .toolbar-search-bar,
+:root[data-desktop="true"] .phpbb-toolbar,
+:root[data-desktop="true"] #latex-highlight-wrap,
+:root[data-desktop="true"] #notepad-highlight-wrap,
+:root[data-desktop="true"] .resizer,
+:root[data-desktop="true"] .preview-outer,
+:root[data-desktop="true"] .notepad-preview-outer,
+:root[data-desktop="true"] footer,
+:root[data-desktop="true"] .notepad-footer,
+:root[data-desktop="true"] .panel-popup,
+:root[data-desktop="true"] .export-menu,
+:root[data-desktop="true"] .phpbb-dropdown-menu,
+:root[data-desktop="true"] .layout-menu,
+:root[data-desktop="true"] .latex-ac-popup,
+:root[data-desktop="true"] .modal-content,
 :root[data-transparent="true"][data-blur="false"] .standalone-header,
 :root[data-transparent="true"][data-blur="false"] .toolbars-container,
+:root[data-transparent="true"][data-blur="false"] .toolbar-search-bar,
 :root[data-transparent="true"][data-blur="false"] .phpbb-toolbar,
+:root[data-transparent="true"][data-blur="false"] #latex-highlight-wrap,
+:root[data-transparent="true"][data-blur="false"] #notepad-highlight-wrap,
+:root[data-transparent="true"][data-blur="false"] .resizer,
 :root[data-transparent="true"][data-blur="false"] .preview-outer,
-:root[data-transparent="true"][data-blur="false"] .notepad-preview-outer {
+:root[data-transparent="true"][data-blur="false"] .notepad-preview-outer,
+:root[data-transparent="true"][data-blur="false"] footer,
+:root[data-transparent="true"][data-blur="false"] .notepad-footer,
+:root[data-transparent="true"][data-blur="false"] .panel-popup,
+:root[data-transparent="true"][data-blur="false"] .export-menu,
+:root[data-transparent="true"][data-blur="false"] .phpbb-dropdown-menu,
+:root[data-transparent="true"][data-blur="false"] .layout-menu,
+:root[data-transparent="true"][data-blur="false"] .latex-ac-popup,
+:root[data-transparent="true"][data-blur="false"] .modal-content {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }

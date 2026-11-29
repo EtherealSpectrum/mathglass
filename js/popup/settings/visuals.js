@@ -1,16 +1,27 @@
 import { KEYS, LIMITS, DEFAULTS, FONT_PRESETS, WINDOW_PRESETS } from '../../core/constants.js';
 import { $, clamp } from '../../core/dom.js';
 import { mirrorSet } from '../../core/storage.js';
-import { state, SCALE_PROP, SCALE_KEY, persist, saveDesktopSwapUiState } from './state.js';
+import { state, SCALE_PROP, SCALE_KEY, persist } from './state.js';
+import {
+  isThemeLocked,
+  syncDesktopVisualState,
+  applyDomTheme,
+  syncThemeLockUi,
+  applyAdaptiveInk,
+  onTransparencyLevelChange,
+} from './adaptive-theme.js';
 
-export function applyTheme(theme, shouldPersist = true) {
+export { applyAdaptiveInk, isThemeLocked, syncThemeLockUi };
+
+export function applyTheme(theme, shouldPersist = true, { fromAuto = false } = {}) {
   const t = theme === 'light' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', t);
-  window.__renderPreview?.(false);
-  window.__renderHybridPreview?.(true, false);
-  window.__refreshNotepadCaret?.();
-  if (shouldPersist) persist(KEYS.theme, t);
-  else mirrorSet(KEYS.theme, t);
+  if (!fromAuto && isThemeLocked()) return;
+  if (!fromAuto) state.manualTheme = t;
+  applyDomTheme(t);
+  if (!fromAuto) {
+    if (shouldPersist) persist(KEYS.theme, t);
+    else mirrorSet(KEYS.theme, t);
+  }
 }
 
 export function snapTransparency(raw) {
@@ -18,18 +29,12 @@ export function snapTransparency(raw) {
   return v >= 88 && v <= 96 ? 90 : v;
 }
 
-function syncDesktopBackdrop(flushForBlurOff = false) {
-  const blur = document.documentElement.getAttribute('data-blur') !== 'false';
-  const transparent = document.documentElement.getAttribute('data-transparent') === 'true';
-  if (flushForBlurOff && !blur && window.mathglassDesktop?.isDesktop) saveDesktopSwapUiState();
-  try { window.mathglassDesktop?.setBlur?.({ blur, transparent }); } catch { }
-}
-
 export function applyTransparency(lvl, shouldPersist = true) {
   const level = clamp(Math.round(Number(lvl) || 0), 0, 100);
   document.documentElement.setAttribute('data-transparent', level > 0 ? 'true' : 'false');
   document.documentElement.setAttribute('data-full-transparent', level >= 100 ? 'true' : 'false');
   document.documentElement.style.setProperty('--panel-alpha', level > 0 ? 1 - level / 100 : 1);
+  onTransparencyLevelChange(level);
   const trT = $('#transparency-toggle'), trS = $('#transparency-slider'), trV = $('#transparency-val');
   if (trT) { trT.classList.toggle('active', level > 0); trT.title = (level > 0 ? 'Αδιαφάνεια' : 'Διαφάνεια') + ' (Alt+O)'; }
   if (trS) {
@@ -37,7 +42,7 @@ export function applyTransparency(lvl, shouldPersist = true) {
     trS.title = `Βαθμός Διαφάνειας: ${level}%${level === 90 ? ' (Μαγνήτης 90%)' : ' (μαγνήτης στο 90%)'}`;
   }
   if (trV) { trV.textContent = `${level}%`; trV.classList.toggle('at-magnet', level === 90); }
-  syncDesktopBackdrop(false);
+  syncDesktopVisualState();
   if (shouldPersist) persist(KEYS.transparency, level);
   else mirrorSet(KEYS.transparency, level);
 }
@@ -49,7 +54,7 @@ export function applyBlur(enabled, shouldPersist = true) {
   if (btn) { btn.classList.toggle('active', b); btn.title = (b ? 'Θόλωμα (Τζαμαρία): ΕΝΕΡΓΟ' : 'Θόλωμα (Τζαμαρία): ΑΝΕΝΕΡΓΟ') + ' (Alt+B)'; }
   if (shouldPersist) persist(KEYS.blurEnabled, b);
   else mirrorSet(KEYS.blurEnabled, b);
-  syncDesktopBackdrop(Boolean(shouldPersist && !b));
+  syncDesktopVisualState();
 }
 
 export function applyToolbarHidden(hidden, shouldPersist = true) {
@@ -147,7 +152,8 @@ export function applySansFont(preset, shouldPersist = true) {
 }
 
 export function applyMonoFont(preset, shouldPersist = true) {
-  const key = Object.prototype.hasOwnProperty.call(FONT_PRESETS.mono, preset) ? preset : 'default';
+  const normalized = (preset === 'jetbrains' || preset === 'consolas') ? 'default' : preset;
+  const key = Object.prototype.hasOwnProperty.call(FONT_PRESETS.mono, normalized) ? normalized : 'default';
   state.monoFont = key;
   document.documentElement.style.setProperty('--mono', FONT_PRESETS.mono[key]);
   const sel = $('#mono-font-select');
@@ -156,7 +162,7 @@ export function applyMonoFont(preset, shouldPersist = true) {
   window.__syncHighlightFont?.('latex-input');
   window.__syncHighlightFont?.('notepad-input');
   requestAnimationFrame(() => window.__refreshNotepadCaret?.(false));
-  if (shouldPersist || preset === 'jetbrains') persist(KEYS.monoFont, key);
+  if (shouldPersist || preset === 'jetbrains' || preset === 'consolas') persist(KEYS.monoFont, key);
   else mirrorSet(KEYS.monoFont, key);
 }
 
@@ -232,8 +238,7 @@ export function applyUpdaterEnabled(enabled, shouldPersist = true) {
     btn.setAttribute('aria-pressed', String(on));
     btn.textContent = on ? 'Αυτόματες Ενημερώσεις: ΕΝΕΡΓΕΣ' : 'Αυτόματες Ενημερώσεις: ΑΝΕΝΕΡΓΕΣ';
   }
-  if (shouldPersist) persist(KEYS.updaterEnabled, on);
-  else mirrorSet(KEYS.updaterEnabled, on);
+  (shouldPersist ? persist : mirrorSet)(KEYS.updaterEnabled, on);
 }
 
 export function applyVisuals() {
@@ -248,49 +253,37 @@ export function applyVisuals() {
     if (npPv) npPv.style.fontSize = (16 * state.previewScale).toFixed(2) + 'px';
     if (state.preview) state.preview.style.fontSize = state.previewScale + 'em';
     for (const [id, auto] of [
-      ['toolbar-auto-badge', state.toolbarScaleAuto],
-      ['header-btn-auto-badge', state.headerBtnScaleAuto],
-      ['text-size-auto-badge', state.editorScaleAuto],
-      ['preview-size-auto-badge', state.previewScaleAuto],
-    ]) {
-      const b = $(`#${id}`);
-      if (b) { b.classList.toggle('active', auto); b.setAttribute('aria-pressed', String(auto)); }
-    }
-    const labels = [
-      ['#toolbar-size-label', state.toolbarScale],
-      ['#header-btn-size-label', state.headerBtnScale],
-      ['#text-size-label', state.editorScale],
-      ['#preview-size-label', state.previewScale],
-    ];
-    for (const [sel, val] of labels) { const el = $(sel); if (el) el.value = Math.round(val * 100); }
+      ['toolbar-auto-badge', state.toolbarScaleAuto], ['header-btn-auto-badge', state.headerBtnScaleAuto],
+      ['text-size-auto-badge', state.editorScaleAuto], ['preview-size-auto-badge', state.previewScaleAuto],
+    ]) { const b = $(`#${id}`); if (b) { b.classList.toggle('active', auto); b.setAttribute('aria-pressed', String(auto)); } }
+    for (const [sel, val] of [
+      ['#toolbar-size-label', state.toolbarScale], ['#header-btn-size-label', state.headerBtnScale],
+      ['#text-size-label', state.editorScale], ['#preview-size-label', state.previewScale],
+    ]) { const el = $(sel); if (el) el.value = Math.round(val * 100); }
     window.__invalidateNotepadMetricsCache?.();
     window.__refreshNotepadCaret?.();
   } catch { }
 }
 
 export function setSize(kind, value, isAuto) {
-  const normalizedKind = kind === 'notepad' ? 'editor' : (kind === 'notepadPreview' ? 'preview' : kind);
-  const L = LIMITS[normalizedKind], prop = SCALE_PROP[normalizedKind];
+  const k = kind === 'notepad' ? 'editor' : (kind === 'notepadPreview' ? 'preview' : kind);
+  const L = LIMITS[k], prop = SCALE_PROP[k];
   if (!L || !prop) return;
   const v = clamp(value, L.min, L.max);
   const unchanged = Math.abs(state[prop] - v) < 1e-4 && state[`${prop}Auto`] === isAuto;
   state[prop] = v;
   state[`${prop}Auto`] = isAuto;
-  if (normalizedKind === 'editor') {
-    state.notepadScale = v;
-    state.notepadScaleAuto = isAuto;
-    persist(SCALE_KEY.notepad.auto, isAuto);
-    if (!isAuto) persist(SCALE_KEY.notepad.scale, v);
-  } else if (normalizedKind === 'preview') {
-    state.notepadPreviewScale = v;
-    state.notepadPreviewScaleAuto = isAuto;
-    persist(SCALE_KEY.notepadPreview.auto, isAuto);
-    if (!isAuto) persist(SCALE_KEY.notepadPreview.scale, v);
+  const mirrorKey = k === 'editor' ? 'notepad' : (k === 'preview' ? 'notepadPreview' : null);
+  if (mirrorKey) {
+    state[`${mirrorKey}Scale`] = v;
+    state[`${mirrorKey}ScaleAuto`] = isAuto;
+    persist(SCALE_KEY[mirrorKey].auto, isAuto);
+    if (!isAuto) persist(SCALE_KEY[mirrorKey].scale, v);
   }
   if (!unchanged) {
     applyVisuals();
-    if (normalizedKind === 'preview') window.__syncPreviewCursor?.();
+    if (k === 'preview') window.__syncPreviewCursor?.();
   }
-  persist(SCALE_KEY[normalizedKind].auto, isAuto);
-  if (!isAuto) persist(SCALE_KEY[normalizedKind].scale, v);
+  persist(SCALE_KEY[k].auto, isAuto);
+  if (!isAuto) persist(SCALE_KEY[k].scale, v);
 }

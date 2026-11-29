@@ -19,11 +19,16 @@ function registerDesktopIpcHandlers({
   pinManager,
   snapManager,
   applyDesktopBlurState,
+  backdropSampler,
 }) {
   let dragSession = null;
 
   ipcMain.on('mathglass:set-blur', (_e, payload) => {
     if (payload && typeof payload === 'object') applyDesktopBlurState?.(payload);
+  });
+
+  ipcMain.on('mathglass:set-sampler-config', (_e, cfg) => {
+    if (cfg && typeof cfg === 'object') backdropSampler?.updateConfig?.(cfg);
   });
 
   ipcMain.on('mathglass:win-action', (_e, action) => {

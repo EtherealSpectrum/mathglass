@@ -40,14 +40,16 @@ function restoreTempRevealed() {
   }
 }
 
-function revealTargetsForStep(step) {
+export function revealTargetsForStep(step) {
   restoreTempRevealed();
   const targets = Array.isArray(step?.targets) ? step.targets : [];
   if (!targets.length) return;
   const needToolbar = targets.some(s => s === '#toolbars-container' || s === '#toolbar-search-btn');
   const needPreview = targets.some(s => s === '.preview-controls' || s === '.preview-outer');
+  const needFooter = targets.some(s => s === 'footer');
   const needNpToolbar = targets.some(s => s === '#phpbb-toolbar');
   const needNpPreview = targets.some(s => s === '.notepad-preview-header' || s === '#notepad-preview-outer');
+  const needNpFooter = targets.some(s => s === '.notepad-footer');
 
   const checkReveal = sel => {
     const el = $(sel);
@@ -58,8 +60,10 @@ function revealTargetsForStep(step) {
   };
   if (needToolbar) checkReveal('#toolbars-container');
   if (needPreview) { checkReveal('.preview-outer'); window.__renderPreview?.(false); }
+  if (needFooter) checkReveal('footer');
   if (needNpToolbar) checkReveal('#phpbb-toolbar');
   if (needNpPreview) { checkReveal('#notepad-preview-outer'); window.__renderHybridPreview?.(true, false); }
+  if (needNpFooter) checkReveal('.notepad-footer');
 }
 
 function ensureOverlayMounted() {

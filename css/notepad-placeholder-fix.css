@@ -8,37 +8,21 @@
   font-style: italic;
   font-weight: 400;
   opacity: 1 !important;
-  transition: color 0.15s ease, text-shadow 0.15s ease;
-}
-
-:root[data-theme="dark"] #notepad-highlight-wrap #notepad-input::placeholder {
-  color: rgba(162, 170, 186, 0.56) !important;
-  -webkit-text-fill-color: rgba(162, 170, 186, 0.56) !important;
   text-shadow: none !important;
+  -webkit-text-stroke: 0 transparent !important;
+  transition: color 0.15s ease;
 }
 
-:root[data-theme="light"] #notepad-highlight-wrap #notepad-input::placeholder {
-  color: rgba(58, 63, 74, 0.54) !important;
-  -webkit-text-fill-color: rgba(58, 63, 74, 0.54) !important;
-  text-shadow: none !important;
+:root[data-theme="dark"] #notepad-highlight-wrap #notepad-input::placeholder,
+:root[data-transparent="true"][data-adaptive-ink="light"] #notepad-highlight-wrap #notepad-input::placeholder {
+  color: rgba(210, 218, 232, 0.74) !important;
+  -webkit-text-fill-color: rgba(210, 218, 232, 0.74) !important;
 }
 
-/* Σκούρο θέμα + 100% διαφάνεια: ευκρινής σκιά ώστε να διαβάζεται, αλλά αισθητά πιο αχνή από το κείμενο χρήστη */
-:root[data-theme="dark"][data-full-transparent="true"] #notepad-highlight-wrap #notepad-input::placeholder {
-  color: rgba(176, 184, 200, 0.62) !important;
-  -webkit-text-fill-color: rgba(176, 184, 200, 0.62) !important;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.92),
-    0 0 6px rgba(0, 0, 0, 0.75) !important;
-}
-
-/* Ανοιχτό θέμα + 100% διαφάνεια */
-:root[data-theme="light"][data-full-transparent="true"] #notepad-highlight-wrap #notepad-input::placeholder {
-  color: rgba(58, 64, 76, 0.62) !important;
-  -webkit-text-fill-color: rgba(58, 64, 76, 0.62) !important;
-  text-shadow:
-    0 1px 2px rgba(255, 255, 255, 0.95),
-    0 0 6px rgba(255, 255, 255, 0.8) !important;
+:root[data-theme="light"] #notepad-highlight-wrap #notepad-input::placeholder,
+:root[data-transparent="true"][data-adaptive-ink="dark"] #notepad-highlight-wrap #notepad-input::placeholder {
+  color: rgba(28, 34, 46, 0.72) !important;
+  -webkit-text-fill-color: rgba(28, 34, 46, 0.72) !important;
 }
 
 /* =========================================================
@@ -170,6 +154,7 @@ body.notepad-open.notepad-reader-mode footer,
 body.notepad-open.notepad-reader-mode #toolbar-toggle,
 body.notepad-open.notepad-reader-mode #recent-toggle,
 body.notepad-open.notepad-reader-mode #notepad-layout-picker,
+body.notepad-open.notepad-reader-mode #notepad-follow-led-btn,
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #toolbars-container,
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) .phpbb-toolbar,
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-highlight-wrap,
@@ -318,11 +303,12 @@ body.notepad-open.notepad-reader-mode.notepad-reader-edit #notepad-preview-outer
   color: var(--ink) !important;
 }
 
-:root[data-transparent="true"][data-blur="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
   backdrop-filter: blur(10px) !important;
   -webkit-backdrop-filter: blur(10px) !important;
 }
 
+:root[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer,
 :root[data-transparent="true"][data-blur="false"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

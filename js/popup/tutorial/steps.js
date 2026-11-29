@@ -115,10 +115,10 @@ export function getAllStepDefinitions(isDesktop) {
     {
       id: 'notepad-footer',
       mode: 'notepad',
-      title: 'Εργαλεία, Εισαγωγή & Εξαγωγή Κειμένου',
+      title: 'Μπάρα Δράσης: Εργαλεία, Εισαγωγή & Εξαγωγή',
       body:
-        'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα κλικ την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 κλικ ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode.',
-      shortcuts: ['Alt+G Εργαλειοθήκη', 'Alt+E + Έκφραση', 'Alt+C Αντιγραφή', 'Alt+Z Εξαγωγή'],
+        'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα κλικ την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 κλικ, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode. Κρύψτε τη μπάρα δράσης με Alt+Shift+A.',
+      shortcuts: ['Alt+G Εργαλειοθήκη', 'Alt+E + Έκφραση', 'Alt+Shift+A Μπάρα', 'Alt+Z Εξαγωγή'],
       targets: ['.notepad-footer'],
     },
     {

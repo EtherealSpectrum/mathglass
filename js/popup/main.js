@@ -2,7 +2,7 @@ import { $ } from '../core/dom.js';
 import { KEYS } from '../core/constants.js';
 import { mirrorGet } from '../core/storage.js';
 import { bindDesktopBridge } from '../desktop/index.js';
-import { state, load, applyVisuals, bindControls } from './settings.js';
+import { state, load, applyVisuals, bindControls, applyAdaptiveInk } from './settings.js';
 import * as toolbar from './toolbar.js';
 import * as preview from './preview.js';
 import * as editor from './editor.js';
@@ -23,6 +23,9 @@ function mountStandaloneHeaderIfNeeded() {
   const isDesktop = Boolean(window.mathglassDesktop?.isDesktop);
   if (isDesktop) {
     document.documentElement.setAttribute('data-desktop', 'true');
+    if (window.mathglassDesktop?.platform) {
+      document.documentElement.setAttribute('data-platform', window.mathglassDesktop.platform);
+    }
     $('#insert-btn')?.remove();
     $('#notepad-insert-btn')?.remove();
   }
@@ -67,7 +70,7 @@ function mountStandaloneHeaderIfNeeded() {
     : '';
 
   bar.innerHTML = `
-    <div class="standalone-drag-spacer" aria-hidden="true">${isDesktop ? '<span class="standalone-brand-label">MathGlass</span>' : ''}</div>
+    <div class="standalone-drag-spacer" aria-hidden="true"><span class="standalone-brand-label">MathGlass</span></div>
     <button class="preview-toggle" id="settings-toggle" type="button" aria-label="Ρυθμίσεις" title="Ρυθμίσεις">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
     </button>
@@ -153,20 +156,12 @@ function mountStandaloneHeaderIfNeeded() {
     toolbar.bind(ac);
     await layout.init(ac);
 
-    let swapRestore = null;
-    try {
-      const rawSwap = localStorage.getItem('mathglass_desktop_swap_ui');
-      if (rawSwap) { localStorage.removeItem('mathglass_desktop_swap_ui'); swapRestore = JSON.parse(rawSwap); }
-    } catch { }
+    const unsubLuminance = window.mathglassDesktop?.onBgLuminance?.(applyAdaptiveInk);
+    if (typeof unsubLuminance === 'function') {
+      ac.signal.addEventListener('abort', () => unsubLuminance(), { once: true });
+    }
 
-    notepad.setNotepadOpen(Boolean(swapRestore?.notepadOpen));
-    if (swapRestore?.notepadOpen && swapRestore?.readerMode) {
-      window.__setNotepadViewMode?.('reader', { silentFocus: true });
-    }
-    if (swapRestore?.settingsOpen) {
-      $('#settings-popup')?.classList.add('active');
-      $('#settings-toggle')?.classList.add('active');
-    }
+    notepad.setNotepadOpen(false);
     if (window.__renderPreview) window.__renderPreview();
     bridge.reportNaturalSize(200);
 

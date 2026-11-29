@@ -41,8 +41,8 @@ export function resetAllDefaults() {
   const lhw = $('#latex-highlight-wrap');
   if (lhw) lhw.style.height = '';
 
-  applyTheme(DEFAULTS.theme, true);
   applyTransparency(DEFAULTS.transparency, true);
+  applyTheme(DEFAULTS.theme, true);
   applyBlur(DEFAULTS.blurEnabled, true);
   applyToolbarHidden(DEFAULTS.toolbarHidden, true);
   applyNotepadToolbarHidden(DEFAULTS.notepadToolbarHidden, true);

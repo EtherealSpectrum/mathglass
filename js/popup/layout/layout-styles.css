@@ -89,7 +89,7 @@
   background: rgba(var(--panel-rgb), min(1, calc(var(--panel-alpha, 1) + 0.72)));
 }
 
-:root[data-transparent="true"][data-blur="true"] .layout-menu {
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .layout-menu {
   -webkit-backdrop-filter: blur(14px) saturate(145%);
   backdrop-filter: blur(14px) saturate(145%);
 }
@@ -257,49 +257,55 @@ html[data-preview-layout="bottom"] .notepad-body {
 }
 
 /* ── Resizer Orientation for Vertical Split (left/right) ────────────────────── */
-html[data-preview-layout="left"] #resizer-middle,
-html[data-preview-layout="right"] #resizer-middle,
-html[data-preview-layout="left"] #notepad-resizer,
-html[data-preview-layout="right"] #notepad-resizer {
+html[data-preview-layout="left"] main > #resizer-middle,
+html[data-preview-layout="right"] main > #resizer-middle,
+html[data-preview-layout="left"] .notepad-body > #notepad-resizer,
+html[data-preview-layout="right"] .notepad-body > #notepad-resizer {
   width: 10px;
   height: auto;
+  min-width: 10px;
   min-height: 0;
+  align-self: stretch;
+  justify-self: stretch;
   cursor: ew-resize;
   border-top: none;
   border-bottom: none;
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
-  margin: 0 -1px;
+  margin: 0;
 }
 
-html[data-preview-layout="left"] #resizer-middle::after,
-html[data-preview-layout="right"] #resizer-middle::after,
-html[data-preview-layout="left"] #notepad-resizer::after,
-html[data-preview-layout="right"] #notepad-resizer::after {
+html[data-preview-layout="left"] main > #resizer-middle::after,
+html[data-preview-layout="right"] main > #resizer-middle::after,
+html[data-preview-layout="left"] .notepad-body > #notepad-resizer::after,
+html[data-preview-layout="right"] .notepad-body > #notepad-resizer::after {
   width: 4px;
   height: 30px;
 }
 
 /* ── Resizer Orientation for Horizontal Split (top/bottom) ──────────────────── */
-html[data-preview-layout="top"] #resizer-middle,
-html[data-preview-layout="bottom"] #resizer-middle,
-html[data-preview-layout="top"] #notepad-resizer,
-html[data-preview-layout="bottom"] #notepad-resizer {
+html[data-preview-layout="top"] main > #resizer-middle,
+html[data-preview-layout="bottom"] main > #resizer-middle,
+html[data-preview-layout="top"] .notepad-body > #notepad-resizer,
+html[data-preview-layout="bottom"] .notepad-body > #notepad-resizer {
   width: 100%;
   height: 10px;
   min-width: 0;
+  min-height: 10px;
+  align-self: stretch;
+  justify-self: stretch;
   cursor: ns-resize;
   border-left: none;
   border-right: none;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  margin: -1px 0;
+  margin: 0;
 }
 
-html[data-preview-layout="top"] #resizer-middle::after,
-html[data-preview-layout="bottom"] #resizer-middle::after,
-html[data-preview-layout="top"] #notepad-resizer::after,
-html[data-preview-layout="bottom"] #notepad-resizer::after {
+html[data-preview-layout="top"] main > #resizer-middle::after,
+html[data-preview-layout="bottom"] main > #resizer-middle::after,
+html[data-preview-layout="top"] .notepad-body > #notepad-resizer::after,
+html[data-preview-layout="bottom"] .notepad-body > #notepad-resizer::after {
   width: 30px;
   height: 4px;
 }

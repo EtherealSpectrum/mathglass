@@ -147,6 +147,11 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   backdrop-filter: blur(4px);
 }
 
+:root[data-desktop="true"] .mg-font-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .mg-font-card {
   position: relative;
   z-index: 1;
@@ -161,6 +166,12 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.mg-font-card--dual {
+  width: min(540px, 100%);
+  gap: 10px;
+  padding: 16px 18px;
 }
 
 .mg-font-header {
@@ -206,10 +217,35 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   line-height: 1.45;
 }
 
+.mg-font-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mg-font-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
 .mg-font-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.mg-font-list--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .mg-font-list--grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mg-font-opt {
@@ -217,7 +253,7 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 11px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--btn-bg);
@@ -264,12 +300,15 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
 }
 
 .mg-font-opt-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mg-font-preview-box {
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: 9px;
   border: 1px solid var(--line);
   background: var(--renderer-bg);
@@ -285,9 +324,15 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
 
 .mg-font-preview-sample {
   font-family: var(--sans);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 500;
   color: var(--ink);
+}
+
+.mg-font-preview-sample--mono {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 400;
 }
 
 .mg-font-actions {

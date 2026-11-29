@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const KEYS = { draft: 'latex_editor_text', geometry: 'latex_panel_geometry' };
-  const MSG = { INSERT: 'latex-insert-into-page', TRACKER: 'latex-inject-tracker' };
+  const MSG = { INSERT: 'latex-insert-into-page', TRACKER: 'latex-inject-tracker', CAPTURE_TAB: 'latex-capture-visible-tab' };
   const CONTENT_PANEL = 'js/content/floating-panel.js';
   const CONTENT_TRACKER = 'js/content/tracker.js';
   const actionApi = (typeof chrome !== 'undefined' && chrome.action) ? chrome.action
@@ -104,11 +104,52 @@
     return { success: true };
   }
 
+  let lastCaptureAt = 0;
+  let lastCaptureUrl = null;
+  let lastCaptureWid = null;
+  async function handleCaptureTab(sender) {
+    const now = Date.now();
+    const wid = sender?.tab?.windowId;
+    if (lastCaptureUrl && wid === lastCaptureWid && now - lastCaptureAt < 580) {
+      return { ok: true, dataUrl: lastCaptureUrl, cached: true };
+    }
+    const tabsApi = (typeof browser !== 'undefined' && browser.tabs?.captureVisibleTab)
+      ? browser.tabs
+      : ((typeof chrome !== 'undefined' && chrome.tabs?.captureVisibleTab) ? chrome.tabs : null);
+    if (!tabsApi) return { ok: false, reason: 'capture-unsupported' };
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        try {
+          const maybePromise = tabsApi.captureVisibleTab(wid, { format: 'png' }, res => {
+            const err = typeof chrome !== 'undefined' && chrome.runtime?.lastError;
+            if (err) reject(new Error(err.message));
+            else resolve(res || null);
+          });
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(resolve, reject);
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
+      if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+        lastCaptureAt = Date.now();
+        lastCaptureUrl = dataUrl;
+        lastCaptureWid = wid;
+        return { ok: true, dataUrl };
+      }
+      return { ok: false, reason: 'empty-capture' };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  }
+
   const ffRuntime = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime : null;
   if (ffRuntime) {
-    ffRuntime.onMessage.addListener(msg => {
+    ffRuntime.onMessage.addListener((msg, sender) => {
       if (msg?.action === MSG.INSERT) return ffInsertIntoPage(msg.code);
       if (msg?.action === MSG.TRACKER) return ffInjectTracker();
+      if (msg?.action === MSG.CAPTURE_TAB) return handleCaptureTab(sender);
     });
   }
 
@@ -147,7 +188,11 @@
     chrome.windows.onRemoved.addListener(wid => openWindows.delete(wid));
   }
   if (!ffRuntime && typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg?.action === MSG.CAPTURE_TAB) {
+        handleCaptureTab(sender).then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
+        return true;
+      }
       if (msg?.action !== MSG.TRACKER) return;
       chrome.tabs.query({ active: true, lastFocusedWindow: true }, tabs => {
         const tab = tabs?.[0];

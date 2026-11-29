@@ -1,6 +1,7 @@
 import { MSG, KEYS } from '../core/constants.js';
 import { $, on } from '../core/dom.js';
-import { state, applyTheme, applyTransparency, applyBlur, applyToolbarHidden, applyPreviewHidden, applyActionsHidden, openDonatePage } from './settings.js';
+import { state, applyAdaptiveInk, applyTheme, applyTransparency, applyBlur, applyToolbarHidden, applyPreviewHidden, applyActionsHidden, openDonatePage } from './settings.js';
+import { createExtBackdropSampler } from './settings/ext-backdrop-sampler.js';
 import { get, set, remove } from '../core/storage.js';
 import * as toolbar from './toolbar.js';
 import * as notepad from './notepad.js';
@@ -92,6 +93,7 @@ export function init(ac) {
   const sig = ac.signal;
   window.__reportNaturalSize = reportNaturalSize;
   window.__insertIntoPageFn = __insertIntoPageFn;
+  const extSampler = createExtBackdropSampler(sig);
 
   on(window, 'message', e => {
     const d = e.data;
@@ -103,6 +105,14 @@ export function init(ac) {
     }
     if (d.type === MSG.PANEL_SAVE_DRAFT) {
       flushDrafts();
+      return;
+    }
+    if (d.type === 'latex-panel-bg-luminance') {
+      applyAdaptiveInk(d);
+      return;
+    }
+    if (d.type === 'latex-panel-host-rect') {
+      extSampler.updateHostRect(d);
       return;
     }
     if (d.type === MSG.PANEL_ACTION) {
@@ -120,7 +130,10 @@ export function init(ac) {
         case 'focus-editor': try { window.focus(); } catch { } window.__focusActiveEditor?.(); break;
         case 'run-shortcut': window.__handlePanelShortcut?.(d); break;
         case 'set-theme': applyTheme(d.theme, false); break;
-        case 'set-transparency': applyTransparency(d.level, false); break;
+        case 'set-transparency':
+          applyTransparency(d.level, false);
+          extSampler.nudge();
+          break;
         case 'set-blur': applyBlur(d.enabled, false); break;
         case 'set-toolbar-hidden':
           applyToolbarHidden(d.hidden, false);

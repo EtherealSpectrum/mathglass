@@ -1,6 +1,7 @@
 import { $ } from '../../core/dom.js';
 import {
   state,
+  isThemeLocked,
   applyTheme,
   applyTransparency,
   applyBlur,
@@ -17,7 +18,7 @@ import * as toolbar from '../toolbar.js';
 import * as notepad from '../notepad.js';
 
 export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, scheduleEditorFocus) {
-  if (e.code === 'KeyF' && !e.shiftKey && window.mathglassDesktop?.isDesktop) {
+  if (e.code === 'KeyF' && !e.shiftKey) {
     if (!isFromHost) e.preventDefault?.();
     if (!inNotepad) notepad.setNotepadOpen(true);
     const willExit = window.__getNotepadViewMode?.() === 'reader';
@@ -150,6 +151,7 @@ export function handleAltShortcuts(e, isFromHost, inNotepad, scheduleEditorFocus
       return true;
     case 'KeyT':
       if (!isFromHost) e.preventDefault?.();
+      if (isThemeLocked()) return true;
       applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true);
       scheduleEditorFocus(false);
       return true;

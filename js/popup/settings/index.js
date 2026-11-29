@@ -5,6 +5,9 @@ export {
 } from './state.js';
 
 export {
+  applyAdaptiveInk,
+  isThemeLocked,
+  syncThemeLockUi,
   applyTheme,
   snapTransparency,
   applyTransparency,

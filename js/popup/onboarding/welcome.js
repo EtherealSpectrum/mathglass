@@ -65,7 +65,7 @@ function renderWelcomeModal() {
         <div class="mg-font-preview-label">Γρήγορη ρύθμιση (2 βήματα)</div>
         <div class="mg-welcome-steps">
           <div class="mg-welcome-step-row"><strong>1.</strong> 🧰 Επιλογή σετ εργαλειοθήκης συμβόλων</div>
-          <div class="mg-welcome-step-row"><strong>2.</strong> 🔤 Επιλογή γραμματοσειράς κειμένου &amp; προεπισκόπησης</div>
+          <div class="mg-welcome-step-row"><strong>2.</strong> 🔤 Επιλογή γραμματοσειρών κειμένου, προεπισκόπησης &amp; κώδικα</div>
         </div>
       </div>
       <div class="mg-font-actions">

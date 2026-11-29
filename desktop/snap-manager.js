@@ -134,9 +134,21 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
         if (win.isFullScreen()) win.setFullScreen(false);
         if (win.isMaximized()) win.unmaximize();
         currentSnapZone = null;
+        const restoreRect = preSnapBounds;
+        if (restoreRect && typeof win.setBounds === 'function') {
+          setTimeout(() => {
+            if (win.isDestroyed() || isFullOrMaximized()) return;
+            const cur = win.getBounds();
+            const wa = screen.getDisplayMatching(cur)?.workArea;
+            if (wa && cur.width >= wa.width - 4 && cur.height >= wa.height - 4) {
+              win.setBounds(restoreRect, true);
+            }
+          }, 40);
+        }
       } else {
         if (!currentSnapZone && !isFullOrMaximized()) preSnapBounds = win.getBounds();
         currentSnapZone = null;
+        try { win.setResizable(true); } catch { }
         win.maximize();
       }
       syncWindowLockState();

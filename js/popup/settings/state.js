@@ -55,6 +55,10 @@ export const state = {
   equationHistory: [],
   favoriteEquations: [],
   dataset: DEFAULTS.dataset,
+  transparencyLevel: DEFAULTS.transparency,
+  manualTheme: DEFAULTS.theme,
+  themeLocked: false,
+  transparencyDragActive: false,
   userScrolled: false,
   notepadUserScrolled: false,
 };
@@ -119,18 +123,4 @@ export function loadScalesFromSnapshot(r, assign) {
   for (const kind of Object.keys(SCALE_PROP)) {
     assign(kind, resolved[kind].val, resolved[kind].auto);
   }
-}
-
-export function saveDesktopSwapUiState() {
-  try {
-    const latexEl = document.getElementById('latex-input');
-    const npEl = document.getElementById('notepad-input');
-    if (latexEl) persist(KEYS.draft, latexEl.value);
-    if (npEl) persist(KEYS.notepadText, npEl.value);
-    localStorage.setItem('mathglass_desktop_swap_ui', JSON.stringify({
-      notepadOpen: document.body.classList.contains('notepad-open'),
-      readerMode: document.body.classList.contains('notepad-reader-mode'),
-      settingsOpen: Boolean(document.getElementById('settings-popup')?.classList.contains('active')),
-    }));
-  } catch { }
 }

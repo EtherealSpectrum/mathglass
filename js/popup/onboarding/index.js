@@ -15,6 +15,7 @@ export {
 
 export {
   ONBOARDING_FONT_OPTIONS,
+  ONBOARDING_MONO_FONT_OPTIONS,
   isFontPickerOpen,
   openFontPicker,
   closeFontPicker,

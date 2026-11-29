@@ -84,40 +84,143 @@ test('DragController manages pointer capture start, move, and blur/up cleanup cl
   assert.equal(winListeners.size, 0);
 });
 
-test('createBackdropManager preserves plain transparency on Windows without calling setBackgroundMaterial("none")', async () => {
+test('createBackdropManager toggles Acrylic and rounded corners in-place via Win32 DWM without swapping windows', async () => {
   const { createRequire } = await import('node:module');
   const require = createRequire(import.meta.url);
   const { createBackdropManager } = require('../desktop/backdrop-manager.js');
 
+  const dwmCalls = [];
+  const mockDwm = {
+    applyDwmBackdrop: (_win, opts) => {
+      dwmCalls.push(opts);
+      return 'dwm-ok';
+    },
+  };
   const materials = [];
-  let visible = true;
   const mockWin = {
     isDestroyed: () => false,
-    isVisible: () => visible,
     setBackgroundMaterial: m => materials.push(m),
   };
 
-  // Start with Blur OFF + Transparent ON -> must NOT call setBackgroundMaterial('none')
-  const mgr = createBackdropManager({ platform: 'win32' });
-  assert.equal(mgr.apply(mockWin, { blur: false, transparent: true }), 'win-plain-preserved');
-  assert.deepEqual(materials, []);
+  const mgr = createBackdropManager({ platform: 'win32', winDwm: mockDwm });
+  assert.equal(mgr.apply(mockWin, { blur: false, transparent: true, cornerRound: true }), 'win-dwm-none');
+  assert.deepEqual(dwmCalls.at(-1), { acrylic: false, roundCorners: true });
 
-  // Opaque + Blur OFF -> must NOT call setBackgroundMaterial('none')
-  assert.equal(mgr.apply(mockWin, { blur: false, transparent: false }), 'win-plain-preserved');
-  assert.deepEqual(materials, []);
+  assert.equal(mgr.apply(mockWin, { blur: true, transparent: true, cornerRound: true }), 'win-dwm-acrylic');
+  assert.deepEqual(dwmCalls.at(-1), { acrylic: true, roundCorners: true });
 
-  // Enable Blur + Transparent -> applies 'acrylic'
-  assert.equal(mgr.apply(mockWin, { blur: true, transparent: true }), 'win-acrylic');
-  assert.deepEqual(materials, ['acrylic']);
+  // Turn blur OFF in-place (same window, rounded corners preserved, never calls 'none' on setBackgroundMaterial)
+  assert.equal(mgr.apply(mockWin, { blur: false, transparent: true, cornerRound: true }), 'win-dwm-none');
+  assert.deepEqual(dwmCalls.at(-1), { acrylic: false, roundCorners: true });
+  assert.equal(materials.length, 0);
+  assert.equal(mgr.isSwapping(), false);
+});
 
-  // Dragging to 0% transparency while Blur stays ON -> does NOT call 'none'
-  assert.equal(mgr.apply(mockWin, { blur: true, transparent: false }), 'win-plain-preserved');
-  assert.deepEqual(materials, ['acrylic']);
+test('Maximize -> Blur toggle -> Restore leaves window cleanly unmaximized and updates DWM corner rounding', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const { createSnapManager } = require('../desktop/snap-manager.js');
+  const { createBackdropManager } = require('../desktop/backdrop-manager.js');
 
-  // Turning Blur OFF after Acrylic was applied -> triggers window swap instead of 'none'
-  let swapped = 0;
-  assert.equal(mgr.apply(mockWin, { blur: false, transparent: true }, { onNeedPlainSwap: () => swapped++ }), 'win-swap-plain');
-  assert.equal(swapped, 1);
-  assert.equal(materials.includes('none'), false);
+  let maximized = false;
+  let resizable = true;
+  let movable = true;
+  let bounds = { x: 120, y: 80, width: 920, height: 700 };
+  const wa = { x: 0, y: 0, width: 1920, height: 1040 };
+  const dwmCalls = [];
+
+  const mockWin = {
+    isDestroyed: () => false,
+    isMaximized: () => maximized,
+    isFullScreen: () => false,
+    setResizable: v => { resizable = Boolean(v); },
+    setMovable: v => { movable = Boolean(v); },
+    getBounds: () => ({ ...bounds }),
+    setBounds: b => { bounds = { ...b }; },
+    maximize: () => { maximized = true; bounds = { ...wa }; },
+    unmaximize: () => { maximized = false; bounds = { x: 120, y: 80, width: 920, height: 700 }; },
+  };
+
+  const backdrop = createBackdropManager({
+    platform: 'win32',
+    winDwm: { applyDwmBackdrop: (_w, opts) => { dwmCalls.push(opts); return 'dwm-ok'; } },
+  });
+
+  const snap = createSnapManager({
+    BrowserWindow: function () { },
+    screen: { getDisplayMatching: () => ({ workArea: wa }) },
+    getWindow: () => mockWin,
+    isFullOrMaximized: () => maximized,
+    syncWindowLockState: () => { mockWin.setResizable(true); mockWin.setMovable(true); },
+    emitWindowState: () => { },
+  });
+
+  // 1. Maximize window
+  snap.applyZone('maximize');
+  assert.equal(maximized, true);
+  assert.equal(resizable, true);
+  assert.equal(movable, true);
+
+  // 2. Toggle Blur ON while maximized -> no corner rounding while maximized
+  backdrop.apply(mockWin, { blur: true, transparent: true, cornerRound: !maximized });
+  assert.deepEqual(dwmCalls.at(-1), { acrylic: true, roundCorners: false });
+
+  // 3. Toggle Blur OFF while still maximized -> same window, still maximized
+  backdrop.apply(mockWin, { blur: false, transparent: true, cornerRound: !maximized });
+  assert.equal(maximized, true);
+
+  // 4. Press Restore -> window unmaximizes cleanly back to original bounds
+  snap.applyZone('maximize');
+  assert.equal(maximized, false);
+  assert.deepEqual(bounds, { x: 120, y: 80, width: 920, height: 700 });
+  backdrop.apply(mockWin, { cornerRound: !maximized });
+  assert.deepEqual(dwmCalls.at(-1), { acrylic: false, roundCorners: true });
+});
+
+test('backdrop-sampler analyzes BGRA regions, unblends translucent tint, and applies hysteresis cleanly', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const {
+    analyzeBgraRegionLuminance,
+    resolveAdaptiveInkPolarity,
+  } = require('../desktop/backdrop-sampler.js');
+
+  function makeBgra(w, h, r, g, b) {
+    const buf = Buffer.alloc(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      buf[i * 4] = b;
+      buf[i * 4 + 1] = g;
+      buf[i * 4 + 2] = r;
+      buf[i * 4 + 3] = 255;
+    }
+    return buf;
+  }
+
+  // Light background behind 100% transparent panel -> dark ink
+  const lightBmp = makeBgra(60, 40, 245, 245, 245);
+  const lightLum = analyzeBgraRegionLuminance(lightBmp, 60, 40, { x: 0, y: 0, width: 60, height: 40 }, { panelAlpha: 0 });
+  assert.ok(lightLum > 0.9);
+  assert.equal(resolveAdaptiveInkPolarity(lightLum, 'light'), 'dark');
+
+  // Dark background behind 100% transparent panel -> light ink
+  const darkBmp = makeBgra(60, 40, 20, 22, 28);
+  const darkLum = analyzeBgraRegionLuminance(darkBmp, 60, 40, { x: 0, y: 0, width: 60, height: 40 }, { panelAlpha: 0 });
+  assert.ok(darkLum < 0.15);
+  assert.equal(resolveAdaptiveInkPolarity(darkLum, 'dark'), 'light');
+
+  // Semi-transparent dark panel (alpha=0.5) over bright white screen: measured ~141, unblended should recover ~255
+  const blendedBmp = makeBgra(60, 40, 141, 143, 146);
+  const recoveredLum = analyzeBgraRegionLuminance(blendedBmp, 60, 40, { x: 0, y: 0, width: 60, height: 40 }, {
+    panelAlpha: 0.5,
+    panelRgb: [28, 31, 38],
+  });
+  assert.ok(recoveredLum > 0.9);
+  assert.equal(resolveAdaptiveInkPolarity(recoveredLum, 'light'), 'dark');
+
+  // Hysteresis band 0.45..0.55 prevents rapid flipping
+  assert.equal(resolveAdaptiveInkPolarity(0.50, 'light'), 'light');
+  assert.equal(resolveAdaptiveInkPolarity(0.50, 'dark'), 'dark');
+  assert.equal(resolveAdaptiveInkPolarity(0.56, 'light'), 'dark');
+  assert.equal(resolveAdaptiveInkPolarity(0.44, 'dark'), 'light');
 });
 

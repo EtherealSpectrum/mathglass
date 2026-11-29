@@ -86,6 +86,62 @@ export function escapeLatexText(str) {
     .replace(/\^/g, '\\textasciicircum{}');
 }
 
+export function terminateProseLinesWithLatexBreaks(texBody) {
+  const lines = String(texBody || '').trim().split(/\r?\n/);
+  let inVerbatim = false;
+  let inDisplayMath = false;
+  let inTabular = false;
+
+  const out = lines.map(rawLine => {
+    const line = rawLine.replace(/\s+$/, '');
+    const trimmed = line.trim();
+
+    if (!trimmed) return '';
+
+    if (inVerbatim) {
+      if (/^\\end\{verbatim\}\s*$/i.test(trimmed)) inVerbatim = false;
+      return line;
+    }
+    if (/^\\begin\{verbatim\}\s*$/i.test(trimmed)) {
+      inVerbatim = true;
+      return line;
+    }
+
+    if (inDisplayMath) {
+      if (/^\\\]\s*$/.test(trimmed)) inDisplayMath = false;
+      return line;
+    }
+    if (/^\\\[\s*$/.test(trimmed)) {
+      inDisplayMath = true;
+      return line;
+    }
+
+    if (inTabular) {
+      if (/^\\end\{tabular\}\s*$/i.test(trimmed)) inTabular = false;
+      return line;
+    }
+    if (/^\\begin\{tabular\}/i.test(trimmed)) {
+      inTabular = true;
+      return line;
+    }
+
+    if (
+      /^\\(begin|end)\{/.test(trimmed) ||
+      /^\\item\b/.test(trimmed) ||
+      /^\\paragraph\{/.test(trimmed) ||
+      /^\\hline\b/.test(trimmed) ||
+      /^%/.test(trimmed) ||
+      /\\\\(?:\[[^\]]*\])?\s*$/.test(trimmed)
+    ) {
+      return line;
+    }
+
+    return `${line} \\\\`;
+  });
+
+  return out.join('\n');
+}
+
 export function convertNotepadToLatex(raw) {
   const tokens = tokenizeHybridLatex(raw);
   const slots = [];
@@ -170,13 +226,15 @@ export function convertNotepadToLatex(raw) {
     .replace(/@@MGURLSLOT(\d+)@@/g, (_, idx) => urlSlots[Number(idx)] ?? '')
     .replace(/@@MGTEXSLOT(\d+)@@/g, (_, idx) => slots[Number(idx)] ?? '');
 
+  const formattedBody = terminateProseLinesWithLatexBreaks(texBody);
+
   return `\\documentclass[12pt,a4paper]{article}
 \\usepackage[utf8]{inputenc}
 \\usepackage[greek,english]{babel}
 \\usepackage{amsmath,amssymb,hyperref}
 
 \\begin{document}
-${texBody.trim()}
+${formattedBody}
 \\end{document}
 `;
 }

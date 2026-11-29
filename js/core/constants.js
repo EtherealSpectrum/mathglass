@@ -89,7 +89,6 @@ export const FONT_PRESETS = {
   },
   mono: {
     default:   'Consolas, "Cascadia Code", "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
-    consolas:  'Consolas, "Cascadia Code", "Courier New", monospace',
     fira:      '"Fira Code", "Cascadia Mono", Consolas, monospace',
     courier:   '"Courier New", Courier, monospace',
   },

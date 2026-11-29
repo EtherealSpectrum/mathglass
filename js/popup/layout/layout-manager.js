@@ -2,7 +2,7 @@ import { KEYS, DEFAULTS } from '../../core/constants.js';
 import { $, on } from '../../core/dom.js';
 import { get, set, mirrorGet, mirrorSet } from '../../core/storage.js';
 
-export const PREVIEW_LAYOUTS = ['left', 'right', 'top', 'bottom'];
+export const PREVIEW_LAYOUTS = ['bottom', 'right', 'top', 'left'];
 
 export function getLayoutTriggerSvg(lay) {
   let pane = '<rect x="3.5" y="13" width="17" height="7.5" fill="currentColor" opacity="0.28" stroke="none"></rect><line x1="3" y1="13" x2="21" y2="13"></line>';
@@ -17,10 +17,10 @@ export function getLayoutTriggerSvg(lay) {
 }
 
 export const LAYOUT_OPTIONS = [
-  { id: 'left', icon: getLayoutTriggerSvg('left'), shortLabel: 'Αριστερά', label: 'Αριστερά (Προεπισκόπηση αριστερά)' },
+  { id: 'bottom', icon: getLayoutTriggerSvg('bottom'), shortLabel: 'Κάτω', label: 'Κάτω (Προεπισκόπηση κάτω)' },
   { id: 'right', icon: getLayoutTriggerSvg('right'), shortLabel: 'Δεξιά', label: 'Δεξιά (Προεπισκόπηση δεξιά)' },
   { id: 'top', icon: getLayoutTriggerSvg('top'), shortLabel: 'Πάνω', label: 'Πάνω (Προεπισκόπηση πάνω)' },
-  { id: 'bottom', icon: getLayoutTriggerSvg('bottom'), shortLabel: 'Κάτω', label: 'Κάτω (Προεπισκόπηση κάτω)' },
+  { id: 'left', icon: getLayoutTriggerSvg('left'), shortLabel: 'Αριστερά', label: 'Αριστερά (Προεπισκόπηση αριστερά)' },
 ];
 
 let activeLayout = DEFAULTS.previewLayout;
@@ -90,13 +90,17 @@ function updateResizerHints(lay) {
  */
 export function applyPreviewLayout(layout, shouldPersist = true) {
   const lay = normalizePreviewLayout(layout);
+  const npLay = lay === 'left' || lay === 'right' ? lay : 'bottom';
   activeLayout = lay;
   document.documentElement.setAttribute('data-preview-layout', lay);
-  document.documentElement.setAttribute('data-notepad-layout', lay === 'left' || lay === 'right' ? lay : 'bottom');
+  document.documentElement.setAttribute('data-notepad-layout', npLay);
   const npBody = $('.notepad-body');
-  if (npBody) npBody.setAttribute('data-preview-layout', lay);
+  if (npBody) {
+    npBody.setAttribute('data-preview-layout', lay);
+    npBody.setAttribute('data-notepad-layout', npLay);
+  }
 
-  const meta = LAYOUT_OPTIONS.find(o => o.id === lay) || LAYOUT_OPTIONS[3];
+  const meta = LAYOUT_OPTIONS.find(o => o.id === lay) || LAYOUT_OPTIONS[0];
   const triggerSvg = getLayoutTriggerSvg(lay);
   document.querySelectorAll('.layout-picker').forEach(picker => {
     const trigger = picker.querySelector('.layout-trigger');
@@ -131,7 +135,7 @@ function createPickerElement(idAttr) {
   wrap.className = 'layout-picker';
   if (idAttr) wrap.id = idAttr;
 
-  const meta = LAYOUT_OPTIONS.find(o => o.id === activeLayout) || LAYOUT_OPTIONS[3];
+  const meta = LAYOUT_OPTIONS.find(o => o.id === activeLayout) || LAYOUT_OPTIONS[0];
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'layout-trigger';
@@ -230,7 +234,7 @@ export function mountLayoutPickers(sig) {
 }
 
 /**
- * Cycles through the 4 preview layouts (`left` -> `right` -> `top` -> `bottom`).
+ * Cycles through the 4 preview layouts (`bottom` -> `right` -> `top` -> `left`).
  * @returns {'left' | 'right' | 'top' | 'bottom'}
  */
 export function cyclePreviewLayout() {
