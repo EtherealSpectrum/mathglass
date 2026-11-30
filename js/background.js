@@ -106,11 +106,12 @@
 
   let lastCaptureAt = 0;
   let lastCaptureUrl = null;
-  let lastCaptureWid = null;
-  async function handleCaptureTab(sender) {
+  let lastCaptureKey = null;
+  async function handleCaptureTab(sender, msg) {
     const now = Date.now();
     const wid = sender?.tab?.windowId;
-    if (lastCaptureUrl && wid === lastCaptureWid && now - lastCaptureAt < 580) {
+    const tabKey = `${wid ?? 'w'}:${sender?.tab?.id ?? 't'}`;
+    if (!msg?.force && lastCaptureUrl && tabKey === lastCaptureKey && now - lastCaptureAt < 60) {
       return { ok: true, dataUrl: lastCaptureUrl, cached: true };
     }
     const tabsApi = (typeof browser !== 'undefined' && browser.tabs?.captureVisibleTab)
@@ -135,8 +136,8 @@
       if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
         lastCaptureAt = Date.now();
         lastCaptureUrl = dataUrl;
-        lastCaptureWid = wid;
-        return { ok: true, dataUrl };
+        lastCaptureKey = tabKey;
+        return { ok: true, dataUrl, cached: false };
       }
       return { ok: false, reason: 'empty-capture' };
     } catch (e) {
@@ -149,7 +150,7 @@
     ffRuntime.onMessage.addListener((msg, sender) => {
       if (msg?.action === MSG.INSERT) return ffInsertIntoPage(msg.code);
       if (msg?.action === MSG.TRACKER) return ffInjectTracker();
-      if (msg?.action === MSG.CAPTURE_TAB) return handleCaptureTab(sender);
+      if (msg?.action === MSG.CAPTURE_TAB) return handleCaptureTab(sender, msg);
     });
   }
 
@@ -190,7 +191,7 @@
   if (!ffRuntime && typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg?.action === MSG.CAPTURE_TAB) {
-        handleCaptureTab(sender).then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
+        handleCaptureTab(sender, msg).then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
         return true;
       }
       if (msg?.action !== MSG.TRACKER) return;

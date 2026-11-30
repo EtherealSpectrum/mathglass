@@ -32,6 +32,7 @@
       "main.js",
       "backdrop-manager.js",
       "backdrop-sampler.js",
+      "header-blur-manager.js",
       "win-dwm.js",
       "ipc-handlers.js",
       "pin-manager.js",

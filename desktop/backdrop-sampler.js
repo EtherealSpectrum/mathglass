@@ -143,7 +143,7 @@ function createBackdropSampler({ desktopCapturer, screen, getWindow }) {
   }
 
   function getPollIntervalMs() {
-    return config.panelAlpha <= 0.25 ? 260 : 540;
+    return config.panelAlpha <= 0.25 ? 90 : 240;
   }
 
   function scheduleNext() {
@@ -225,13 +225,20 @@ function createBackdropSampler({ desktopCapturer, screen, getWindow }) {
       return;
     }
     if (!wasEnabled || Math.abs(prevAlpha - config.panelAlpha) > 0.005) {
-      nudge(20);
+      nudge(0);
     }
   }
 
-  function nudge(delayMs = 90) {
+  function nudge(delayMs = 0) {
     if (!isSamplingEnabled()) return;
-    if (nudgeTimer) clearTimeout(nudgeTimer);
+    if (nudgeTimer) {
+      clearTimeout(nudgeTimer);
+      nudgeTimer = null;
+    }
+    if (delayMs <= 0) {
+      void sampleOnce();
+      return;
+    }
     nudgeTimer = setTimeout(() => {
       nudgeTimer = null;
       void sampleOnce();

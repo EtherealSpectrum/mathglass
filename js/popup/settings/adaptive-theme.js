@@ -22,12 +22,25 @@ export function syncDesktopVisualState() {
   const root = document.documentElement;
   const blur = root.getAttribute('data-blur') !== 'false';
   const transparent = root.getAttribute('data-transparent') === 'true';
+  const themeLocked = root.getAttribute('data-theme-locked') === 'true' || isThemeLocked();
   const alphaRaw = parseFloat(root.style.getPropertyValue('--panel-alpha'));
   const panelAlpha = Number.isFinite(alphaRaw) ? clamp(alphaRaw, 0, 1) : (transparent ? 0.65 : 1);
   const theme = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   const panelRgb = theme === 'light' ? [245, 246, 248] : [28, 31, 38];
+  const headerEl = typeof document.querySelector === 'function' ? document.querySelector('.standalone-header') : null;
+  const headerHeight = headerEl && typeof headerEl.getBoundingClientRect === 'function'
+    ? Math.round(headerEl.getBoundingClientRect().height || 0)
+    : 0;
   const samplerEnabled = transparent && panelAlpha <= SAMPLER_MAX_PANEL_ALPHA;
-  try { window.mathglassDesktop?.setBlur?.({ blur, transparent }); } catch { }
+  try {
+    window.mathglassDesktop?.setBlur?.({
+      blur,
+      transparent,
+      themeLocked,
+      panelAlpha,
+      headerHeight,
+    });
+  } catch { }
   try {
     window.mathglassDesktop?.setSamplerConfig?.({
       transparent,
@@ -53,24 +66,27 @@ export function applyDomTheme(theme) {
 }
 
 /**
- * Shows or hides `#theme-toggle` and sets `data-theme-locked` on `:root`.
- * Defers button hiding/showing while the user is actively dragging the transparency slider.
+ * Keeps `#theme-toggle` always visible, sets `data-theme-locked` on `:root`,
+ * and disables/mutes the button when locked (>= 90% transparency).
  * @param {boolean} [locked]
- * @param {boolean} [deferButtonHide]
+ * @param {boolean} [_deferButtonHide]
  * @returns {boolean}
  */
-export function syncThemeLockUi(locked = isThemeLocked(), deferButtonHide = state.transparencyDragActive) {
+export function syncThemeLockUi(locked = isThemeLocked(), _deferButtonHide = false) {
   const isLocked = Boolean(locked);
   state.themeLocked = isLocked;
-  if (deferButtonHide) return isLocked;
   const root = document.documentElement;
   if (isLocked) root.setAttribute('data-theme-locked', 'true');
   else root.removeAttribute('data-theme-locked');
   const btn = $('#theme-toggle');
   if (btn) {
-    btn.hidden = isLocked;
-    btn.setAttribute('aria-hidden', String(isLocked));
+    btn.hidden = false;
+    btn.setAttribute('aria-hidden', 'false');
     btn.disabled = isLocked;
+    btn.setAttribute('aria-disabled', String(isLocked));
+    btn.title = isLocked
+      ? 'Εναλλαγή θέματος — Κλειδωμένο (αυτόματο θέμα στο 90%–100%)'
+      : 'Εναλλαγή θέματος';
   }
   return isLocked;
 }
@@ -88,7 +104,7 @@ export function applyAdaptiveInk(payload) {
   const isTransparent = root.getAttribute('data-transparent') === 'true';
   const source = payload?.source === 'pixel' ? 'pixel' : 'dom';
   const now = Date.now();
-  if (source === 'dom' && payload?.active !== false && now - lastPixelSampleAt < 1400) {
+  if (source === 'dom' && payload?.active !== false && now - lastPixelSampleAt < 10000) {
     return;
   }
   if (source === 'pixel' && payload?.active !== false) {
@@ -105,9 +121,12 @@ export function applyAdaptiveInk(payload) {
     ? payload.polarity
     : null;
   if (polarity) {
-    root.setAttribute('data-adaptive-ink', polarity);
-    applyDomTheme(polarity === 'dark' ? 'light' : 'dark');
-  } else {
+    const targetTheme = polarity === 'dark' ? 'light' : 'dark';
+    const curPol = root.getAttribute('data-adaptive-ink');
+    const curTheme = root.getAttribute('data-theme');
+    if (curPol !== polarity) root.setAttribute('data-adaptive-ink', polarity);
+    if (curTheme !== targetTheme) applyDomTheme(targetTheme);
+  } else if (root.hasAttribute('data-adaptive-ink')) {
     root.removeAttribute('data-adaptive-ink');
   }
 }
@@ -120,7 +139,7 @@ export function applyAdaptiveInk(payload) {
 export function onTransparencyLevelChange(level) {
   const prevLocked = Boolean(state.themeLocked);
   state.transparencyLevel = level;
-  const locked = syncThemeLockUi(isThemeLocked(level), state.transparencyDragActive);
+  const locked = syncThemeLockUi(isThemeLocked(level), false);
   if (!locked) {
     lastLuminancePayload = null;
     lastPixelSampleAt = 0;

@@ -113,6 +113,16 @@
       --lfp-btn-bg: rgba(17, 18, 20, 0.08);
       --lfp-line: rgba(17, 18, 20, 0.22);
     }
+    #${PANEL_ID}[data-theme-locked="true"][data-theme="dark"] {
+      --lfp-ink: #ffffff;
+      --lfp-ink-soft: #dce3ef;
+      --lfp-line: rgba(255, 255, 255, 0.20);
+    }
+    #${PANEL_ID}[data-theme-locked="true"][data-theme="light"] {
+      --lfp-ink: #07090e;
+      --lfp-ink-soft: #1f2532;
+      --lfp-line: rgba(17, 18, 20, 0.26);
+    }
     #${PANEL_ID} .lfp-bar-btn {
       width: 24px;
       height: 24px;
@@ -129,6 +139,8 @@
       flex: 0 0 auto;
       transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.08s;
       box-sizing: border-box;
+      box-shadow: none !important;
+      text-shadow: none !important;
     }
     #${PANEL_ID} .lfp-bar-btn:not(.lfp-win-btn) {
       width: calc(24px * var(--lfp-btn-scale, 1));
@@ -148,6 +160,18 @@
     }
     #${PANEL_ID} .lfp-bar-btn:active {
       transform: scale(0.92);
+    }
+    #${PANEL_ID} .lfp-bar-btn:disabled {
+      opacity: 0.42;
+      filter: grayscale(1);
+      cursor: not-allowed;
+    }
+    #${PANEL_ID} .lfp-bar-btn:disabled:hover,
+    #${PANEL_ID} .lfp-bar-btn:disabled:active {
+      background: transparent;
+      border-color: transparent;
+      color: var(--lfp-ink);
+      transform: none;
     }
     #${PANEL_ID} .lfp-bar-btn.lfp-active {
       background: var(--lfp-accent);
@@ -195,6 +219,7 @@
       -webkit-appearance: none;
       appearance: none;
       flex: 0 0 auto;
+      box-shadow: none !important;
     }
     #${PANEL_ID} .lfp-transp-val {
       font-family: var(--lfp-mono);
@@ -205,6 +230,8 @@
       text-align: right;
       color: var(--lfp-ink-soft);
       flex: 0 0 auto;
+      box-shadow: none !important;
+      text-shadow: none !important;
     }
     #${PANEL_ID} .lfp-transp-val.at-magnet {
       color: var(--lfp-accent);
@@ -218,6 +245,7 @@
       background: var(--lfp-accent);
       cursor: pointer;
       border: none;
+      box-shadow: none !important;
     }
     #${PANEL_ID} .lfp-slider::-moz-range-thumb {
       width: 12px;
@@ -226,6 +254,7 @@
       background: var(--lfp-accent);
       cursor: pointer;
       border: none;
+      box-shadow: none !important;
     }
   `;
     (document.head || document.documentElement).appendChild(st);
@@ -353,13 +382,13 @@
   Object.assign(handle.style, {
     minHeight: HANDLE_H + 'px', height: 'auto', flexShrink: '0', cursor: 'grab', display: 'flex', flexWrap: 'nowrap',
     alignItems: 'center', padding: '5px 6px 5px 10px', gap: '6px', fontSize: '12px', fontWeight: '700',
-    fontFamily: 'var(--lfp-sans)',
+    fontFamily: 'var(--lfp-sans)', boxShadow: 'none', textShadow: 'none',
     touchAction: 'none', borderBottom: '1px solid rgba(128,128,128,0.18)', overflow: 'hidden', whiteSpace: 'nowrap'
   });
 
   const titleSpan = document.createElement('span');
   titleSpan.textContent = 'MathGlass';
-  titleSpan.style.cssText = 'flex:1 1 0px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;font-size:12px;font-weight:700;letter-spacing:0.25px;color:var(--lfp-ink-soft)';
+  titleSpan.style.cssText = 'flex:1 1 0px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;font-size:12px;font-weight:700;letter-spacing:0.25px;color:var(--lfp-ink-soft);text-shadow:none;box-shadow:none';
 
   controlsGroup.style.cssText = 'display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:3px;flex:0 0 auto';
   controlsGroup.append(
@@ -451,7 +480,16 @@
   }, true);
 
   let lastAdaptivePolarity = null;
+  let pixelSamplerActive = false;
+  let pixelUnavailable = false;
+  let lastPixelPolarityAt = 0;
+  let themeLockedSince = 0;
+  let lastPostedRectKey = '';
+  let domPendingPolarity = null;
+  let domPendingStreak = 0;
+  let lastDomSwitchAt = 0;
   let colorProbe = null;
+  let colorCanvasCtx = null;
   const parseCssColor = str => {
     if (!str || str === 'none' || str === 'transparent') return null;
     let m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/i.exec(str);
@@ -465,6 +503,24 @@
       colorProbe.style.color = str;
       const computed = getComputedStyle(colorProbe).color;
       m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/i.exec(computed || '');
+      if (!m && computed && computed !== 'transparent') {
+        try {
+          if (!colorCanvasCtx) {
+            const c = document.createElement('canvas');
+            c.width = 1;
+            c.height = 1;
+            colorCanvasCtx = c.getContext('2d', { willReadFrequently: true });
+          }
+          if (colorCanvasCtx) {
+            colorCanvasCtx.clearRect(0, 0, 1, 1);
+            colorCanvasCtx.fillStyle = 'rgba(0,0,0,0)';
+            colorCanvasCtx.fillStyle = computed;
+            colorCanvasCtx.fillRect(0, 0, 1, 1);
+            const px = colorCanvasCtx.getImageData(0, 0, 1, 1).data;
+            return [px[0], px[1], px[2], px[3] / 255];
+          }
+        } catch { }
+      }
     }
     if (!m) return null;
     const a = m[4] === undefined ? 1 : Number(m[4]);
@@ -515,7 +571,14 @@
     }
     return [r, g, b];
   };
-  const postHostRect = rect => {
+  const postHostRect = (rect, force = false) => {
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const key = rect
+      ? `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)},${vw},${vh},${minimized ? 1 : 0}`
+      : `null,${minimized ? 1 : 0}`;
+    if (!force && key === lastPostedRectKey) return;
+    lastPostedRectKey = key;
     postToPanel({
       type: 'latex-panel-host-rect',
       minimized,
@@ -524,24 +587,37 @@
         top: rect.top,
         width: rect.width,
         height: rect.height,
-        vw: window.innerWidth || document.documentElement.clientWidth,
-        vh: window.innerHeight || document.documentElement.clientHeight,
+        vw,
+        vh,
       } : null,
     });
   };
   const sampleHostBackground = (forceEmit = false) => {
     if (transparency < 90) {
-      if (lastAdaptivePolarity !== null || forceEmit) {
+      if (lastAdaptivePolarity !== null || pixelSamplerActive || forceEmit) {
         lastAdaptivePolarity = null;
+        pixelSamplerActive = false;
+        pixelUnavailable = false;
+        lastPixelPolarityAt = 0;
+        themeLockedSince = 0;
+        lastPostedRectKey = '';
+        domPendingPolarity = null;
+        domPendingStreak = 0;
         postToPanel({ type: 'latex-panel-bg-luminance', active: false, polarity: null, source: 'dom' });
         applyLook(true);
       }
       return;
     }
-    if (minimized) return;
+    if (minimized || document.hidden) return;
     const rect = wrapper.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 60) return;
-    postHostRect(rect);
+    if (!themeLockedSince) themeLockedSince = Date.now();
+    postHostRect(rect, forceEmit);
+
+    const now = Date.now();
+    // Pixel sampler (captureVisibleTab) is authoritative; never let DOM heuristics fight it.
+    if (pixelSamplerActive && now - lastPixelPolarityAt < 10000) return;
+
     const lums = [];
     for (let r = 0; r < 3; r++) {
       const py = Math.min(window.innerHeight - 2, Math.max(2, Math.round(rect.top + rect.height * (0.28 + r * 0.22))));
@@ -554,9 +630,20 @@
     lums.sort((a, b) => a - b);
     const lum = lums[Math.floor(lums.length / 2)];
     let polarity = lastAdaptivePolarity;
-    if (lum >= 0.55) polarity = 'dark';
-    else if (lum <= 0.45) polarity = 'light';
-    else if (!polarity) polarity = lum >= 0.5 ? 'dark' : 'light';
+    if (!polarity) {
+      polarity = lum >= 0.5 ? 'dark' : 'light';
+      lastDomSwitchAt = now;
+    } else {
+      let candidate = polarity;
+      if (polarity === 'light' && lum >= 0.58) candidate = 'dark';
+      else if (polarity === 'dark' && lum <= 0.42) candidate = 'light';
+      if (candidate !== polarity) {
+        polarity = candidate;
+        domPendingPolarity = null;
+        domPendingStreak = 0;
+        lastDomSwitchAt = now;
+      }
+    }
     if (polarity !== lastAdaptivePolarity || forceEmit) {
       lastAdaptivePolarity = polarity;
       postToPanel({ type: 'latex-panel-bg-luminance', active: true, polarity, luminance: lum, source: 'dom' });
@@ -565,14 +652,22 @@
   };
   const syncSamplerTimer = (forceEmit = false) => {
     if (transparency >= 90 && !minimized) {
+      if (!themeLockedSince) themeLockedSince = Date.now();
       sampleHostBackground(forceEmit);
-      if (!lumTimer) lumTimer = setInterval(() => sampleHostBackground(false), 480);
+      if (!lumTimer) lumTimer = setInterval(() => sampleHostBackground(false), 110);
     } else {
       if (lumTimer) { clearInterval(lumTimer); lumTimer = null; }
       sampleHostBackground(forceEmit);
     }
   };
-  add(window, 'scroll', () => { if (transparency >= 90) requestAnimationFrame(() => sampleHostBackground(false)); }, { passive: true });
+  add(window, 'scroll', () => {
+    if (transparency >= 90) {
+      requestAnimationFrame(() => {
+        sampleHostBackground(false);
+        postToPanel({ type: M_ACTION, action: 'nudge-sampler' });
+      });
+    }
+  }, { passive: true });
 
   const COLORS = {
     dark: { bg: '31,34,42', handleRgb: '19,21,27', solidBg: '#15161b', solidHandle: '#13151b' },
@@ -596,28 +691,46 @@
     const effectiveTheme = getEffectiveTheme();
     const locked = isThemeLocked();
     wrapper.setAttribute('data-theme', effectiveTheme);
+    wrapper.setAttribute('data-theme-locked', locked ? 'true' : 'false');
     const c = COLORS[effectiveTheme] || COLORS.dark;
     const isTransp = transparency > 0;
     const blurVal = (isTransp && blurEnabled) ? 'blur(14px) saturate(145%)' : 'none';
     if (isTransp) {
       wrapper.style.background = 'transparent';
-      wrapper.style.boxShadow = minimized ? '0 4px 12px rgba(0,0,0,0.35)' : 'none';
+      wrapper.style.boxShadow = 'none';
     } else {
       wrapper.style.background = c.solidBg;
       wrapper.style.boxShadow = '0 12px 40px rgba(0,0,0,0.45)';
     }
     wrapper.style.backdropFilter = blurVal;
     wrapper.style.webkitBackdropFilter = blurVal;
-    // Header Bar: παραμένει πάντα 100% αδιαφανής και ανέπαφη ανεξαρτήτως διαφάνειας (%)
-    handle.style.background = c.solidHandle;
-    handle.style.color = effectiveTheme === 'light' ? '#111318' : '#f1f4f9';
-    handle.style.borderBottom = effectiveTheme === 'light' ? '1px solid #c7ccd4' : '1px solid #2a2e38';
-    btnTheme.innerHTML = svg(effectiveTheme === 'light' ? ICON.moon : ICON.sun, 15, 24);
-    if (!isDraggingSlider) {
-      btnTheme.style.display = locked ? 'none' : '';
-      btnTheme.disabled = locked;
-      btnTheme.setAttribute('aria-hidden', String(locked));
+    handle.style.boxShadow = 'none';
+    handle.style.textShadow = 'none';
+    // Header Bar: αδιαφανής < 90%, δυναμική διαφάνεια + blur στο 90% και 100% (και σε Fullscreen)
+    if (locked) {
+      const headerAlpha = Math.max(0, Math.min(1, Number((1 - transparency / 100).toFixed(2))));
+      const headerBlur = transparency >= 100 ? 'blur(26px) saturate(190%)' : 'blur(22px) saturate(175%)';
+      handle.style.background = `rgba(${c.handleRgb}, ${headerAlpha})`;
+      handle.style.backdropFilter = headerBlur;
+      handle.style.webkitBackdropFilter = headerBlur;
+      handle.style.borderBottom = effectiveTheme === 'light'
+        ? '1px solid rgba(17, 18, 20, 0.22)'
+        : '1px solid rgba(255, 255, 255, 0.16)';
+    } else {
+      handle.style.background = c.solidHandle;
+      handle.style.backdropFilter = 'none';
+      handle.style.webkitBackdropFilter = 'none';
+      handle.style.borderBottom = effectiveTheme === 'light' ? '1px solid #c7ccd4' : '1px solid #2a2e38';
     }
+    handle.style.color = effectiveTheme === 'light' ? '#111318' : '#f1f4f9';
+    btnTheme.innerHTML = svg(effectiveTheme === 'light' ? ICON.moon : ICON.sun, 15, 24);
+    btnTheme.style.display = '';
+    btnTheme.disabled = locked;
+    btnTheme.setAttribute('aria-hidden', 'false');
+    btnTheme.setAttribute('aria-disabled', String(locked));
+    btnTheme.title = locked
+      ? 'Εναλλαγή θέματος — Κλειδωμένο (αυτόματο θέμα στο 90%–100%)'
+      : 'Εναλλαγή θέματος (Alt+T)';
     updateResponsiveBar();
     if (!skipSamplerSync) syncSamplerTimer();
   }
@@ -937,9 +1050,17 @@
       return;
     }
     if (d?.type === 'latex-panel-ext-polarity' && transparency >= 90) {
-      if (d.polarity === 'dark' || d.polarity === 'light') {
-        lastAdaptivePolarity = d.polarity;
-        applyLook(true);
+      if (d.active === false) {
+        pixelSamplerActive = false;
+        if (d.supported === false) pixelUnavailable = true;
+      } else if (d.polarity === 'dark' || d.polarity === 'light') {
+        pixelSamplerActive = true;
+        pixelUnavailable = false;
+        lastPixelPolarityAt = Date.now();
+        if (d.polarity !== lastAdaptivePolarity) {
+          lastAdaptivePolarity = d.polarity;
+          applyLook(true);
+        }
       }
       return;
     }
@@ -1086,9 +1207,14 @@
       persist();
     }
     updateResponsiveBar();
+    applyLook(true);
     requestAnimationFrame(() => {
       wrapper.style.transition = 'height .18s ease, box-shadow .18s ease';
       syncPanelAnchors();
+      if (transparency >= 90) {
+        sampleHostBackground(true);
+        postToPanel({ type: M_ACTION, action: 'nudge-sampler' });
+      }
     });
   });
 
@@ -1110,18 +1236,29 @@
     handle.setPointerCapture(e.pointerId);
     handle.style.cursor = 'grabbing'; iframe.style.pointerEvents = 'none'; e.preventDefault();
   });
+  let dragSampleRaf = 0;
+  const scheduleMoveSample = () => {
+    if (transparency < 90 || dragSampleRaf) return;
+    dragSampleRaf = requestAnimationFrame(() => {
+      dragSampleRaf = 0;
+      sampleHostBackground(false);
+      postToPanel({ type: M_ACTION, action: 'nudge-sampler' });
+    });
+  };
   add(handle, 'pointermove', e => {
     if (!drag || fullscreen) return;
     const w = wrapper.offsetWidth, h = minimized ? getHandleH() : wrapper.offsetHeight;
     const cw = document.documentElement.clientWidth, ch = document.documentElement.clientHeight;
     wrapper.style.left = Math.max(0, Math.min(drag.l + e.clientX - drag.x, cw - w)) + 'px';
     wrapper.style.top = Math.max(0, Math.min(drag.t + e.clientY - drag.y, ch - h)) + 'px';
+    scheduleMoveSample();
   });
   const endDrag = e => {
     if (!drag) return; drag = null;
     try { handle.releasePointerCapture(e.pointerId); } catch { }
     handle.style.cursor = fullscreen ? 'default' : 'grab'; iframe.style.pointerEvents = ''; persist();
     sampleHostBackground();
+    if (transparency >= 90) postToPanel({ type: M_ACTION, action: 'nudge-sampler' });
   };
   add(handle, 'pointerup', endDrag); add(handle, 'pointercancel', endDrag);
 
@@ -1142,6 +1279,7 @@
     wrapper.style.height = Math.max(minH, Math.min(rs.h + e.clientY - rs.y, ch - wrapper.offsetTop - 8)) + 'px';
     savedHeight = wrapper.offsetHeight;
     updateResponsiveBar();
+    scheduleMoveSample();
   });
   const endResize = e => {
     if (!rs) return; rs = null;
@@ -1151,6 +1289,7 @@
     updateResponsiveBar();
     syncPanelAnchors();
     sampleHostBackground();
+    if (transparency >= 90) postToPanel({ type: M_ACTION, action: 'nudge-sampler' });
   };
   add(resizeHandle, 'pointerup', endResize); add(resizeHandle, 'pointercancel', endResize);
 

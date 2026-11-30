@@ -14,7 +14,15 @@ const { createWinDwm } = require('./win-dwm');
  */
 function createBackdropManager({ platform = process.platform, winDwm } = {}) {
   const dwm = winDwm || createWinDwm({ platform });
-  const state = { blur: null, transparent: null, cornerRound: true };
+  const state = {
+    blur: null,
+    transparent: null,
+    cornerRound: true,
+    fullscreen: false,
+    themeLocked: false,
+    panelAlpha: 1,
+    headerHeight: 0,
+  };
   let winAcrylicApplied = false;
 
   function resetWindowState() {
@@ -31,17 +39,38 @@ function createBackdropManager({ platform = process.platform, winDwm } = {}) {
     return { ...state, winAcrylicApplied };
   }
 
+  function getWinDwm() {
+    return dwm;
+  }
+
+  function isDisplayFullscreen(win, ignoredHwnds = []) {
+    return typeof dwm.isDisplayFullscreen === 'function'
+      ? Boolean(dwm.isDisplayFullscreen(win, ignoredHwnds))
+      : false;
+  }
+
   function apply(win, nextState) {
     if (nextState && typeof nextState === 'object') {
       if (typeof nextState.blur === 'boolean') state.blur = nextState.blur;
       if (typeof nextState.transparent === 'boolean') state.transparent = nextState.transparent;
       if (typeof nextState.cornerRound === 'boolean') state.cornerRound = nextState.cornerRound;
+      if (typeof nextState.fullscreen === 'boolean') state.fullscreen = nextState.fullscreen;
+      if (typeof nextState.themeLocked === 'boolean') state.themeLocked = nextState.themeLocked;
+      if (Number.isFinite(Number(nextState.panelAlpha))) {
+        state.panelAlpha = Math.max(0, Math.min(1, Number(nextState.panelAlpha)));
+      }
+      if (Number.isFinite(Number(nextState.headerHeight)) && Number(nextState.headerHeight) >= 0) {
+        state.headerHeight = Math.round(Number(nextState.headerHeight));
+      }
     }
     if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return 'skipped';
     if (state.blur === null && state.transparent === null) return 'pending';
 
     const active = Boolean(state.blur && state.transparent);
     const roundCorners = state.cornerRound !== false;
+    // Prevent Chromium behind MathGlass from marking itself occluded (white <video>)
+    // whenever DWM DWMWCP_ROUND Acrylic corners aren't needed (all maximized/snapped/fullscreen states + windowed Blur-OFF).
+    const nonOccluding = Boolean(state.transparent && (!roundCorners || !active));
 
     if (platform === 'darwin' && typeof win.setVibrancy === 'function') {
       try { win.setVibrancy(active ? 'hud' : null); } catch { }
@@ -49,19 +78,26 @@ function createBackdropManager({ platform = process.platform, winDwm } = {}) {
     }
 
     if (platform === 'win32') {
-      const dwmRes = dwm.applyDwmBackdrop(win, { acrylic: active, roundCorners });
+      const dwmRes = dwm.applyDwmBackdrop(win, { acrylic: active, roundCorners, nonOccluding });
       if (dwmRes === 'dwm-ok') {
         winAcrylicApplied = active;
         return active ? 'win-dwm-acrylic' : 'win-dwm-none';
       }
 
-      // Safe fallback if native DWM binding is unavailable: never call 'none' or open a 2nd window.
-      if (active && typeof win.setBackgroundMaterial === 'function') {
-        if (!winAcrylicApplied) {
-          try { win.setBackgroundMaterial('acrylic'); } catch { }
-          winAcrylicApplied = true;
+      // Safe fallback if native DWM binding is unavailable: ensure fallback acrylic turns OFF cleanly too.
+      if (typeof win.setBackgroundMaterial === 'function') {
+        if (active) {
+          if (!winAcrylicApplied) {
+            try { win.setBackgroundMaterial('acrylic'); } catch { }
+            winAcrylicApplied = true;
+          }
+          return 'win-acrylic';
         }
-        return 'win-acrylic';
+        if (winAcrylicApplied) {
+          try { win.setBackgroundMaterial('none'); } catch { }
+          winAcrylicApplied = false;
+          return 'win-none-fallback';
+        }
       }
       return 'win-plain-preserved';
     }
@@ -69,8 +105,22 @@ function createBackdropManager({ platform = process.platform, winDwm } = {}) {
     return 'noop';
   }
 
+  function syncFullscreenTaskbar(win, shouldHide) {
+    return typeof dwm.syncFullscreenTaskbar === 'function'
+      ? Boolean(dwm.syncFullscreenTaskbar(win, shouldHide))
+      : false;
+  }
+
+  function restoreTaskbar() {
+    return typeof dwm.restoreTaskbar === 'function' ? Boolean(dwm.restoreTaskbar()) : false;
+  }
+
   return {
     apply,
+    isDisplayFullscreen,
+    syncFullscreenTaskbar,
+    restoreTaskbar,
+    getWinDwm,
     resetWindowState,
     setSwapping,
     isSwapping,

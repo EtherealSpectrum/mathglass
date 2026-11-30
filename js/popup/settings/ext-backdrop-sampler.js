@@ -29,6 +29,94 @@ export function resolveExtPolarity(lum, prev = null) {
 }
 
 /**
+ * Creates a temporal polarity stabilizer that settles immediately on the first sample,
+ * then locks with wider hysteresis (0.40..0.60), consecutive confirmation frames for borderline
+ * luminance, a short post-switch cooldown, and optional instant switching on decisive dark/light jumps.
+ *
+ * @param {{ confirmCount?: number, cooldownMs?: number, lowThresh?: number, highThresh?: number, strongLowThresh?: number|null, strongHighThresh?: number|null }} [opts]
+ */
+export function createPolarityStabilizer(opts = {}) {
+  const confirmCount = Math.max(1, Number(opts.confirmCount) || 2);
+  const cooldownMs = Math.max(0, Number.isFinite(Number(opts.cooldownMs)) ? Number(opts.cooldownMs) : 650);
+  const lowThresh = Number.isFinite(Number(opts.lowThresh)) ? Number(opts.lowThresh) : 0.40;
+  const highThresh = Number.isFinite(Number(opts.highThresh)) ? Number(opts.highThresh) : 0.60;
+  const strongLowThresh = opts.strongLowThresh !== undefined && opts.strongLowThresh !== null && Number.isFinite(Number(opts.strongLowThresh))
+    ? Number(opts.strongLowThresh)
+    : null;
+  const strongHighThresh = opts.strongHighThresh !== undefined && opts.strongHighThresh !== null && Number.isFinite(Number(opts.strongHighThresh))
+    ? Number(opts.strongHighThresh)
+    : null;
+
+  let settled = null;
+  let pending = null;
+  let streak = 0;
+  let lastSwitchAt = 0;
+
+  return {
+    update(lum, now = Date.now()) {
+      if (!Number.isFinite(lum)) return settled || 'light';
+      if (settled === null) {
+        settled = resolveExtPolarity(lum, null);
+        pending = null;
+        streak = 0;
+        lastSwitchAt = now;
+        return settled;
+      }
+
+      let candidate = settled;
+      if (settled === 'light' && lum >= highThresh) candidate = 'dark';
+      else if (settled === 'dark' && lum <= lowThresh) candidate = 'light';
+
+      if (candidate === settled) {
+        pending = null;
+        streak = 0;
+        return settled;
+      }
+
+      if (now - lastSwitchAt < cooldownMs) {
+        pending = null;
+        streak = 0;
+        return settled;
+      }
+
+      const isDecisive = (candidate === 'dark' && strongHighThresh !== null && lum >= strongHighThresh) ||
+        (candidate === 'light' && strongLowThresh !== null && lum <= strongLowThresh);
+
+      if (isDecisive) {
+        settled = candidate;
+        pending = null;
+        streak = 0;
+        lastSwitchAt = now;
+        return settled;
+      }
+
+      if (pending === candidate) streak += 1;
+      else {
+        pending = candidate;
+        streak = 1;
+      }
+
+      if (streak >= confirmCount) {
+        settled = candidate;
+        pending = null;
+        streak = 0;
+        lastSwitchAt = now;
+      }
+      return settled;
+    },
+    getPolarity() {
+      return settled;
+    },
+    reset() {
+      settled = null;
+      pending = null;
+      streak = 0;
+      lastSwitchAt = 0;
+    },
+  };
+}
+
+/**
  * Computes unblended median luminance over a downsampled RGBA pixel buffer.
  * @param {Uint8ClampedArray|Uint8Array} rgba
  * @param {number} width
@@ -62,9 +150,17 @@ export function analyzeExtRgbaLuminance(rgba, width, height, opts = {}) {
  */
 export function createExtBackdropSampler(sig) {
   let hostRect = null;
-  let lastPolarity = null;
+  const stabilizer = createPolarityStabilizer({
+    confirmCount: 1,
+    cooldownMs: 0,
+    lowThresh: 0.42,
+    highThresh: 0.58,
+    strongLowThresh: 0.42,
+    strongHighThresh: 0.58,
+  });
   let timer = null;
   let inFlight = false;
+  let lastAttemptAt = 0;
   let canvas = null;
   let ctx = null;
 
@@ -93,7 +189,7 @@ export function createExtBackdropSampler(sig) {
           const syScale = img.naturalHeight / vh;
           const sx = Math.max(0, (hostRect.left + hostRect.width * 0.08) * sxScale);
           const sw = Math.max(8, hostRect.width * 0.84 * sxScale);
-          const topPad = Math.max(46, hostRect.height * 0.24);
+          const topPad = Math.max(48, hostRect.height * 0.24);
           const botPad = Math.min(hostRect.height * 0.30, 124);
           const sy = Math.max(0, (hostRect.top + topPad) * syScale);
           const sh = Math.max(16, (hostRect.height - topPad - botPad) * syScale);
@@ -121,25 +217,37 @@ export function createExtBackdropSampler(sig) {
     });
   }
 
-  async function sampleOnce() {
+  async function sampleOnce(forceImmediate = false) {
     if (!isExtIframe || !isThemeLocked() || !hostRect || hostRect.minimized || inFlight) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const now = Date.now();
+    const minGap = forceImmediate ? 0 : 90;
+    if (now - lastAttemptAt < minGap) return;
     const rt = getRuntime();
     if (!rt) return;
     inFlight = true;
+    lastAttemptAt = now;
     try {
       const resp = await new Promise(resolve => {
         try {
-          const p = rt.sendMessage({ action: 'latex-capture-visible-tab' }, r => resolve(r || null));
+          const p = rt.sendMessage({ action: 'latex-capture-visible-tab', force: Boolean(forceImmediate) }, r => resolve(r || null));
           if (p && typeof p.then === 'function') p.then(resolve, () => resolve(null));
         } catch {
           resolve(null);
         }
       });
-      if (!resp?.ok || !resp.dataUrl || !isThemeLocked()) return;
+      if (!resp?.ok || !resp.dataUrl || !isThemeLocked()) {
+        if (resp?.reason === 'capture-unsupported') {
+          try {
+            window.parent.postMessage({ type: 'latex-panel-ext-polarity', active: false, supported: false }, '*');
+          } catch { }
+        }
+        return;
+      }
+      if (resp.cached && stabilizer.getPolarity() !== null && !forceImmediate) return;
       const lum = await decodeAndSample(resp.dataUrl);
       if (lum === null || !isThemeLocked()) return;
-      const polarity = resolveExtPolarity(lum, lastPolarity);
-      lastPolarity = polarity;
+      const polarity = stabilizer.update(lum, Date.now());
       applyAdaptiveInk({ active: true, polarity, luminance: lum, source: 'pixel' });
       try {
         window.parent.postMessage({ type: 'latex-panel-ext-polarity', active: true, polarity, luminance: lum }, '*');
@@ -151,10 +259,10 @@ export function createExtBackdropSampler(sig) {
 
   function syncLoop() {
     if (isExtIframe && isThemeLocked() && hostRect && !hostRect.minimized) {
-      if (!timer) timer = setInterval(() => { void sampleOnce(); }, 780);
+      if (!timer) timer = setInterval(() => { void sampleOnce(false); }, 110);
     } else {
       clearTimer();
-      lastPolarity = null;
+      stabilizer.reset();
     }
   }
 
@@ -163,13 +271,22 @@ export function createExtBackdropSampler(sig) {
   return {
     updateHostRect(d) {
       if (!d?.rect) return;
+      const prev = hostRect;
       hostRect = { ...d.rect, minimized: Boolean(d.minimized) };
       syncLoop();
-      if (isThemeLocked() && !hostRect.minimized) void sampleOnce();
+      const movedOrResized = !prev ||
+        prev.minimized !== hostRect.minimized ||
+        Math.abs(prev.left - hostRect.left) > 2 ||
+        Math.abs(prev.top - hostRect.top) > 2 ||
+        Math.abs(prev.width - hostRect.width) > 2 ||
+        Math.abs(prev.height - hostRect.height) > 2;
+      if (isThemeLocked() && !hostRect.minimized && (stabilizer.getPolarity() === null || movedOrResized)) {
+        void sampleOnce(true);
+      }
     },
-    nudge() {
+    nudge(immediate = false) {
       syncLoop();
-      if (isThemeLocked()) void sampleOnce();
+      if (isThemeLocked()) void sampleOnce(Boolean(immediate) || stabilizer.getPolarity() === null);
     },
   };
 }

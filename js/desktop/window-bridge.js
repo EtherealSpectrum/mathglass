@@ -88,6 +88,7 @@ export function bindDesktopBridge(ac) {
   const applyWinState = st => {
     if (!st) return;
     document.documentElement.setAttribute('data-maximized', st.maximized ? 'true' : 'false');
+    document.documentElement.setAttribute('data-fullscreen', st.fullscreen ? 'true' : 'false');
     document.documentElement.setAttribute('data-snapped', st.snapped ? 'true' : 'false');
     if (st.maximized) cancelEdgeDrag?.();
     const pinBtn = $('#desktop-pin-btn');

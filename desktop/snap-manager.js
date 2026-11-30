@@ -142,6 +142,7 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
             const wa = screen.getDisplayMatching(cur)?.workArea;
             if (wa && cur.width >= wa.width - 4 && cur.height >= wa.height - 4) {
               win.setBounds(restoreRect, true);
+              emitWindowState();
             }
           }, 40);
         }

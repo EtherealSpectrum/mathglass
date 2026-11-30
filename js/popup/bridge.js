@@ -132,7 +132,10 @@ export function init(ac) {
         case 'set-theme': applyTheme(d.theme, false); break;
         case 'set-transparency':
           applyTransparency(d.level, false);
-          extSampler.nudge();
+          extSampler.nudge(true);
+          break;
+        case 'nudge-sampler':
+          extSampler.nudge(true);
           break;
         case 'set-blur': applyBlur(d.enabled, false); break;
         case 'set-toolbar-hidden':

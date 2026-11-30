@@ -12,6 +12,7 @@ function registerDesktopIpcHandlers({
   screen,
   getMainWindow,
   isFullOrMaximized,
+  isDesktopFullscreenActive,
   syncWindowLockState,
   emitWindowState,
   clampToNearestDisplay,
@@ -19,6 +20,7 @@ function registerDesktopIpcHandlers({
   pinManager,
   snapManager,
   applyDesktopBlurState,
+  headerBlurManager,
   backdropSampler,
 }) {
   let dragSession = null;
@@ -112,6 +114,8 @@ function registerDesktopIpcHandlers({
       height: dragSession.startBounds.height,
     });
     win.setBounds(nextBounds, false);
+    headerBlurManager?.syncPosition?.();
+    backdropSampler?.nudge?.(0);
 
     const display = screen.getDisplayNearestPoint(cursor);
     const wa = display?.workArea || { x: 0, y: 0, width: 1280, height: 800 };
@@ -128,6 +132,8 @@ function registerDesktopIpcHandlers({
     dragSession = null;
     snapManager.hidePreview();
     if (hoveredZone) snapManager.applyZone(hoveredZone, activeDisplay);
+    headerBlurManager?.syncPosition?.();
+    backdropSampler?.nudge?.(0);
   });
 
   ipcMain.on('mathglass:snap-zone', (_e, zone) => {
@@ -149,6 +155,8 @@ function registerDesktopIpcHandlers({
     const height = Math.max(400, Math.round(Number(bounds.height)));
     if ([x, y, width, height].every(Number.isFinite)) {
       win.setBounds(clampToNearestDisplay({ x, y, width, height }), false);
+      headerBlurManager?.syncPosition?.();
+      backdropSampler?.nudge?.(0);
     }
   });
 
@@ -159,6 +167,7 @@ function registerDesktopIpcHandlers({
       if (!win.isMaximized()) win.maximize();
       syncWindowLockState();
       emitWindowState();
+      applyDesktopBlurState?.();
       return;
     }
     if (isFullOrMaximized()) {
@@ -176,6 +185,7 @@ function registerDesktopIpcHandlers({
     win.setBounds(clampWindowBoundsFn()({ x, y, width: targetW, height: targetH }, display), true);
     syncWindowLockState();
     emitWindowState();
+    applyDesktopBlurState?.();
   });
 
   ipcMain.handle('mathglass:get-bounds', () => {
@@ -185,9 +195,10 @@ function registerDesktopIpcHandlers({
 
   ipcMain.handle('mathglass:get-state', () => {
     const win = getMainWindow();
-    if (!win || win.isDestroyed()) return { maximized: false, snapped: false, snapZone: null, alwaysOnTop: false };
+    if (!win || win.isDestroyed()) return { maximized: false, fullscreen: false, snapped: false, snapZone: null, alwaysOnTop: false };
     return {
       maximized: isFullOrMaximized(),
+      fullscreen: typeof isDesktopFullscreenActive === 'function' ? Boolean(isDesktopFullscreenActive()) : Boolean(win.isFullScreen()),
       snapped: Boolean(snapManager.getCurrentZone()),
       snapZone: snapManager.getCurrentZone(),
       alwaysOnTop: pinManager.isPinned(),

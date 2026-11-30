@@ -262,6 +262,7 @@ export function applyVisuals() {
     ]) { const el = $(sel); if (el) el.value = Math.round(val * 100); }
     window.__invalidateNotepadMetricsCache?.();
     window.__refreshNotepadCaret?.();
+    syncDesktopVisualState();
   } catch { }
 }
 
