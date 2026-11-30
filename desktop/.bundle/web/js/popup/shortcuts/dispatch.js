@@ -1,0 +1,288 @@
+import { $ } from '../../core/dom.js';
+import {
+  state,
+  isThemeLocked,
+  applyTheme,
+  applyTransparency,
+  applyBlur,
+  applyToolbarHidden,
+  applyNotepadToolbarHidden,
+  applyPreviewHidden,
+  applyActionsHidden,
+  applyPreviewFollow,
+  applyPreviewCaret,
+  applySlotHints,
+} from '../settings.js';
+import { formatActiveDocument } from '../editor.js';
+import * as toolbar from '../toolbar.js';
+import * as notepad from '../notepad.js';
+
+export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, scheduleEditorFocus) {
+  if (e.code === 'KeyF' && !e.shiftKey) {
+    if (!isFromHost) e.preventDefault?.();
+    if (!inNotepad) notepad.setNotepadOpen(true);
+    const willExit = window.__getNotepadViewMode?.() === 'reader';
+    window.__toggleNotepadReaderMode?.();
+    if (willExit) scheduleEditorFocus(true);
+    return true;
+  }
+  if (e.key === 'Enter' && inNotepad && (isNpFocused || isFromHost) && !window.mathglassDesktop?.isDesktop) {
+    const npInsBtn = $('#notepad-insert-btn');
+    if (npInsBtn) {
+      if (!isFromHost) e.preventDefault?.();
+      npInsBtn.click();
+      scheduleEditorFocus(false);
+      return true;
+    }
+  }
+  if (inNotepad && isNpFocused && !e.shiftKey) {
+    if (e.code === 'KeyB') { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[b]|[/b]|έντονο"]')?.click(); scheduleEditorFocus(false); return true; }
+    if (e.code === 'KeyI') { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[i]|[/i]|πλάγιο"]')?.click(); scheduleEditorFocus(false); return true; }
+    if (e.code === 'KeyU') { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[u]|[/u]|υπογράμμιση"]')?.click(); scheduleEditorFocus(false); return true; }
+    if (e.code === 'KeyK') { if (!isFromHost) e.preventDefault?.(); $('#phpbb-url-btn')?.click(); return true; }
+  }
+  if (e.shiftKey && e.code === 'KeyF') {
+    if (!isFromHost) e.preventDefault?.();
+    toolbar.toggleSymbolSearch();
+    return true;
+  }
+  if (inNotepad && isNpFocused && e.shiftKey) {
+    if (e.code === 'KeyX') { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[s]|[/s]|διαγραφή"]')?.click(); scheduleEditorFocus(false); return true; }
+    if (e.code === 'Digit8') { if (!isFromHost) e.preventDefault?.(); $('#phpbb-list-ul')?.click(); scheduleEditorFocus(false); return true; }
+    if (e.code === 'Digit7') { if (!isFromHost) e.preventDefault?.(); $('#phpbb-list-ol')?.click(); scheduleEditorFocus(false); return true; }
+  }
+  return false;
+}
+
+export function handleShiftAltShortcuts(e, isFromHost, inNotepad, scheduleEditorFocus) {
+  switch (e.code) {
+    case 'KeyF':
+      if (!isFromHost) e.preventDefault?.();
+      formatActiveDocument();
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyP':
+      if (window.mathglassDesktop?.isDesktop) {
+        if (!isFromHost) e.preventDefault?.();
+        window.mathglassDesktop.winAction('pin');
+        return true;
+      }
+      return false;
+    case 'KeyM':
+      if (window.mathglassDesktop?.isDesktop) {
+        if (!isFromHost) e.preventDefault?.();
+        window.mathglassDesktop.winAction('minimize');
+        return true;
+      }
+      return false;
+    case 'KeyQ':
+      if (window.mathglassDesktop?.isDesktop) {
+        if (!isFromHost) e.preventDefault?.();
+        window.mathglassDesktop.winAction('close');
+        return true;
+      }
+      return false;
+    case 'KeyB':
+      if (!isFromHost) e.preventDefault?.();
+      applySlotHints(true, true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyA':
+      if (!isFromHost) e.preventDefault?.();
+      applyActionsHidden(!$('footer')?.classList.contains('hidden'), true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyC':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#phpbb-color-btn')?.click(); return true; }
+      return false;
+    case 'KeyH':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#phpbb-headings-btn')?.click(); return true; }
+      return false;
+    case 'KeyS':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#phpbb-size-btn')?.click(); return true; }
+      return false;
+    case 'KeyI':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#phpbb-img-btn')?.click(); return true; }
+      return false;
+    case 'KeyG':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#phpbb-ggb-btn')?.click(); return true; }
+      return false;
+    case 'Equal':
+    case 'NumpadAdd':
+      if (!isFromHost) e.preventDefault?.();
+      $('#text-size-up')?.click();
+      scheduleEditorFocus(false);
+      return true;
+    case 'Minus':
+    case 'NumpadSubtract':
+      if (!isFromHost) e.preventDefault?.();
+      $('#text-size-down')?.click();
+      scheduleEditorFocus(false);
+      return true;
+    case 'Digit0':
+    case 'Numpad0':
+      if (!isFromHost) e.preventDefault?.();
+      $('#text-size-auto-badge')?.click();
+      scheduleEditorFocus(false);
+      return true;
+  }
+  return false;
+}
+
+export function handleAltShortcuts(e, isFromHost, inNotepad, scheduleEditorFocus) {
+  switch (e.code) {
+    case 'Slash':
+      if (!isFromHost) e.preventDefault?.();
+      toolbar.toggleSymbolSearch();
+      return true;
+    case 'KeyN':
+      if (!isFromHost) e.preventDefault?.();
+      notepad.toggleNotepad();
+      scheduleEditorFocus(true);
+      return true;
+    case 'KeyC':
+      if (!isFromHost) e.preventDefault?.();
+      (inNotepad ? $('#notepad-copy-btn') : $('#copy-btn'))?.click();
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyZ':
+      if (!isFromHost) e.preventDefault?.();
+      (inNotepad ? $('#notepad-export-btn') : $('#export-more-btn'))?.click();
+      return true;
+    case 'KeyT':
+      if (!isFromHost) e.preventDefault?.();
+      if (isThemeLocked()) return true;
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyO': {
+      if (!isFromHost) e.preventDefault?.();
+      const isTransparent = document.documentElement.getAttribute('data-transparent') === 'true';
+      applyTransparency(isTransparent ? 0 : 90, true);
+      scheduleEditorFocus(false);
+      return true;
+    }
+    case 'KeyB':
+      if (!isFromHost) e.preventDefault?.();
+      applyBlur(document.documentElement.getAttribute('data-blur') === 'false', true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyK':
+      if (!isFromHost) e.preventDefault?.();
+      applyToolbarHidden(!$('#toolbars-container')?.classList.contains('hidden'), true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyP':
+      if (!isFromHost) e.preventDefault?.();
+      applyPreviewHidden(!$('.preview-outer')?.classList.contains('hidden'), true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyA':
+      if (!inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#preview-inline-btn')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyV':
+      if (!inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#settings-btn')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyH':
+      if (!isFromHost) e.preventDefault?.();
+      $('#syntax-highlight-toggle')?.click();
+      scheduleEditorFocus(false);
+      return true;
+    case 'KeyS':
+      if (!isFromHost) e.preventDefault?.();
+      if ($('#settings-toggle')) $('#settings-toggle').click();
+      else toolbar.toggleSettingsFromPanel(typeof e?.settingsLeft === 'number' ? e.settingsLeft : undefined);
+      if (!$('#settings-popup')?.classList.contains('active')) scheduleEditorFocus(true);
+      return true;
+    case 'KeyR':
+      if (!isFromHost) e.preventDefault?.();
+      if ($('#recent-toggle')) $('#recent-toggle').click();
+      else toolbar.toggleRecentFromPanel(typeof e?.recentLeft === 'number' ? e.recentLeft : undefined);
+      if (!$('#recent-popup')?.classList.contains('active')) scheduleEditorFocus(true);
+      return true;
+    case 'KeyM':
+      if (!isFromHost) e.preventDefault?.();
+      window.__openMatrixBuilder?.('matrix');
+      return true;
+    case 'KeyE':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#notepad-pull-btn')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyG':
+      if (inNotepad) {
+        if (!isFromHost) e.preventDefault?.();
+        applyNotepadToolbarHidden(!$('#phpbb-toolbar')?.classList.contains('hidden'), true);
+        scheduleEditorFocus(false);
+        return true;
+      }
+      return false;
+    case 'KeyF': {
+      if (!isFromHost) e.preventDefault?.();
+      if (!inNotepad) notepad.setNotepadOpen(true);
+      const willExit = window.__getNotepadViewMode?.() === 'reader';
+      window.__toggleNotepadReaderMode?.();
+      if (willExit) scheduleEditorFocus(true);
+      return true;
+    }
+    case 'KeyX':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[tex]|[/tex]|x^2+y^2=r^2"]')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyQ':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[quote]|[/quote]|Παράθεση..."]')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyU':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[code]|[/code]|κώδικας"]')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyY':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[hide]|[/hide]|Κρυφή λύση..."]')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'Digit1':
+      if (!inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#tex-toggle')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'Digit2':
+      if (!inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#inline-toggle')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'Digit3':
+      if (!inNotepad) { if (!isFromHost) e.preventDefault?.(); $('#displaystyle-toggle')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'KeyL':
+      if (!isFromHost) e.preventDefault?.();
+      window.__cyclePreviewLayout?.();
+      scheduleEditorFocus(false);
+      return true;
+    case 'Digit5':
+    case 'Numpad5':
+      if (!isFromHost) e.preventDefault?.();
+      applyPreviewFollow(!state.previewFollowEnabled, true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'Digit8':
+    case 'Numpad8':
+      if (inNotepad) { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[*] ||στοιχείο"]')?.click(); scheduleEditorFocus(false); return true; }
+      return false;
+    case 'Digit9':
+    case 'Numpad9':
+      if (!isFromHost) e.preventDefault?.();
+      applyPreviewCaret(!state.previewCaretEnabled, true);
+      scheduleEditorFocus(false);
+      return true;
+    case 'Equal':
+    case 'NumpadAdd':
+      if (!isFromHost) e.preventDefault?.();
+      $('#preview-size-up')?.click();
+      scheduleEditorFocus(false);
+      return true;
+    case 'Minus':
+    case 'NumpadSubtract':
+      if (!isFromHost) e.preventDefault?.();
+      $('#preview-size-down')?.click();
+      scheduleEditorFocus(false);
+      return true;
+    case 'Digit0':
+    case 'Numpad0':
+      if (!isFromHost) e.preventDefault?.();
+      $('#preview-size-auto-badge')?.click();
+      scheduleEditorFocus(false);
+      return true;
+  }
+  return false;
+}

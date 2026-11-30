@@ -1,0 +1,6 @@
+include ':app'
+
+def capSettings = new File(settingsDir, 'capacitor.settings.gradle')
+if (capSettings.exists()) {
+    apply from: capSettings
+}

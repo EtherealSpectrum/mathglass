@@ -31,20 +31,106 @@ export async function verifySha256(data, expectedHex, subtle = globalThis.crypto
   };
 }
 
+function downloadAndInstallViaAndroidBridge(androidBridge, safeUrl, assetName, expectedSha256, options = {}) {
+  const win = options.windowObj || (typeof globalThis.window !== 'undefined' ? globalThis.window : null);
+  const timeoutMs = Number(options.androidTimeoutMs) > 0 ? Number(options.androidTimeoutMs) : 120000;
+  const expected = expectedSha256 ? String(expectedSha256).trim().toLowerCase() : '';
+  if (expected && !/^[a-f0-9]{64}$/.test(expected)) {
+    return Promise.reject(new Error('Μη έγκυρο SHA-256 checksum.'));
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    const prevHandler = win ? win.__onMathGlassAndroidUpdateEvent : undefined;
+
+    const cleanup = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (win) {
+        if (prevHandler) win.__onMathGlassAndroidUpdateEvent = prevHandler;
+        else delete win.__onMathGlassAndroidUpdateEvent;
+      }
+    };
+
+    const finishOk = (instructions) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        ok: true,
+        nativeInstaller: true,
+        checksumVerified: expected ? true : null,
+        instructions,
+      });
+    };
+
+    const finishErr = (msg) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(msg || 'Σφάλμα κατά τη λήψη της ενημέρωσης Android.'));
+    };
+
+    if (win) {
+      win.__onMathGlassAndroidUpdateEvent = evt => {
+        const status = String(evt?.status || '');
+        const message = String(evt?.message || '');
+        if (status === 'downloading') {
+          if (message) options.onProgress?.(message);
+          return;
+        }
+        if (status === 'installer_launched' || status === 'permission_required') {
+          finishOk(message || 'Το πρόγραμμα εγκατάστασης Android άνοιξε.');
+          return;
+        }
+        if (status === 'error') {
+          finishErr(message);
+        }
+      };
+    }
+
+    timer = setTimeout(() => {
+      finishErr('Λήξη χρονικού ορίου λήψης του πακέτου Android (.apk).');
+    }, timeoutMs);
+
+    try {
+      const res = androidBridge.downloadAndInstallApk(safeUrl, assetName || 'MathGlass-Android-update.apk', expected);
+      if (res === 'invalid_url') {
+        finishErr('Απορρίφθηκε μη έγκυρη ή μη ασφαλής διεύθυνση .apk.');
+      } else if (res === 'busy') {
+        finishErr('Βρίσκεται ήδη σε εξέλιξη λήψη ενημέρωσης.');
+      } else if (res === true || res === 'installer_launched') {
+        finishOk('Το πρόγραμμα εγκατάστασης Android άνοιξε.');
+      }
+    } catch (err) {
+      finishErr(err?.message);
+    }
+  });
+}
+
 /**
  * Downloads a release asset over HTTPS after explicit user consent, verifies optional SHA-256 checksum,
- * and triggers browser/desktop save flow cleanly.
+ * and triggers Android native APK installer or browser/desktop save flow cleanly.
  *
  * @param {{ name: string, url: string, platform?: string }} asset
  * @param {string | null} expectedSha256
- * @param {{ consentGranted?: boolean, fetchImpl?: typeof fetch, subtle?: SubtleCrypto }} [options]
- * @returns {Promise<{ ok: boolean, checksumVerified: boolean | null, instructions: string }>}
+ * @param {{ consentGranted?: boolean, fetchImpl?: typeof fetch, subtle?: SubtleCrypto, androidBridge?: object, windowObj?: object, androidTimeoutMs?: number, onProgress?: (msg: string) => void }} [options]
+ * @returns {Promise<{ ok: boolean, checksumVerified: boolean | null, instructions: string, nativeInstaller?: boolean }>}
  */
 export async function downloadReleaseAsset(asset, expectedSha256 = null, options = {}) {
   if (!options.consentGranted) {
     throw new Error('Απαιτείται επιβεβαίωση χρήστη πριν τη λήψη ενημέρωσης.');
   }
   const safeUrl = ensureHttpsUrl(asset?.url);
+
+  const androidBridge = options.androidBridge ?? globalThis.window?.MathGlassAndroid;
+  if (asset?.platform === 'android-apk' && typeof androidBridge?.downloadAndInstallApk === 'function') {
+    return await downloadAndInstallViaAndroidBridge(androidBridge, safeUrl, asset.name, expectedSha256, options);
+  }
+
   const fetchFn = options.fetchImpl || globalThis.fetch;
   if (typeof fetchFn !== 'function') throw new Error('Μη διαθέσιμο fetch.');
 
@@ -79,7 +165,9 @@ export async function downloadReleaseAsset(asset, expectedSha256 = null, options
     ? 'Η λήψη ολοκληρώθηκε. Εκτελέστε το installer για αυτόματη αναβάθμιση.'
     : asset.platform === 'desktop-zip'
       ? 'Η λήψη ολοκληρώθηκε. Αποσυμπιέστε το portable αρχείο .zip στον φάκελό σας.'
-      : 'Η λήψη ολοκληρώθηκε. Αποσυμπιέστε το .zip και κάντε Reload στο chrome://extensions.';
+      : asset.platform === 'android-apk'
+        ? 'Η λήψη του .apk ολοκληρώθηκε. Ανοίξτε το αρχείο από τις Λήψεις για να εγκαταστήσετε τη νέα έκδοση.'
+        : 'Η λήψη ολοκληρώθηκε. Αποσυμπιέστε το .zip και κάντε Reload στο chrome://extensions.';
 
   return { ok: true, checksumVerified, instructions };
 }

@@ -19,13 +19,41 @@ import * as updater from './updater/index.js';
 
 const ac = new AbortController();
 
+function isMobileAppContext() {
+  return Boolean(
+    document.documentElement.getAttribute('data-mobile') === 'true' ||
+    (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
+    window.MathGlassAndroid ||
+    location.protocol === 'capacitor:' ||
+    /[?&]mode=mobile\b/.test(location.search)
+  );
+}
+
+function isTouchDevice() {
+  return Boolean(
+    isMobileAppContext() ||
+    document.documentElement.getAttribute('data-touch') === 'true' ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
+  );
+}
+
 function mountStandaloneHeaderIfNeeded() {
   const isDesktop = Boolean(window.mathglassDesktop?.isDesktop);
+  const isMobile = isMobileAppContext();
   if (isDesktop) {
     document.documentElement.setAttribute('data-desktop', 'true');
     if (window.mathglassDesktop?.platform) {
       document.documentElement.setAttribute('data-platform', window.mathglassDesktop.platform);
     }
+  }
+  if (isMobile) {
+    document.documentElement.setAttribute('data-mobile', 'true');
+  }
+  if (isTouchDevice()) {
+    document.documentElement.setAttribute('data-touch', 'true');
+  }
+  if (isDesktop || isMobile) {
     $('#insert-btn')?.remove();
     $('#notepad-insert-btn')?.remove();
   }
@@ -170,12 +198,15 @@ function mountStandaloneHeaderIfNeeded() {
 
     setTimeout(() => {
       try { window.focus(); } catch { }
-      window.__focusActiveEditor?.();
-      if (!document.body.classList.contains('notepad-open')) {
-        try { state.ta.setSelectionRange(state.ta.value.length, state.ta.value.length); } catch { }
+      if (!isTouchDevice()) {
+        window.__focusActiveEditor?.();
+        if (!document.body.classList.contains('notepad-open')) {
+          try { state.ta.setSelectionRange(state.ta.value.length, state.ta.value.length); } catch { }
+        }
       }
     }, 100);
   } catch (e) {
+    document.documentElement.setAttribute('data-syntax', 'false');
     console.error('[LaTeX Editor] Boot failed:', e);
   }
 })();

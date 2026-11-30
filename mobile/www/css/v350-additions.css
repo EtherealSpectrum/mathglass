@@ -1,0 +1,788 @@
+/* ============================================================
+   MathGlass v3.5.3 — Additions CSS
+   (Desktop Corners, Tail Caret, Error Jump, Onboarding, Auto-Update)
+   ============================================================ */
+
+/* 1. Desktop Shadow Kill Switch */
+html[data-desktop="true"] body,
+html[data-desktop="true"] .panel-root,
+html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* 2. Preview Headers & Follow LED Indicator */
+.preview-controls {
+  flex-wrap: wrap;
+}
+
+.notepad-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(4px * var(--preview-ctrl-scale, 1));
+  flex-wrap: wrap;
+}
+
+.preview-controls button.mg-follow-led,
+.notepad-preview-header button.mg-follow-led {
+  background: transparent !important;
+  border: none;
+  min-width: calc(28px * var(--preview-ctrl-scale, 1));
+  width: calc(28px * var(--preview-ctrl-scale, 1));
+  height: calc(28px * var(--preview-ctrl-scale, 1));
+  padding: 0;
+  border-radius: calc(5px * var(--preview-ctrl-scale, 1));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.preview-controls button.mg-follow-led:hover,
+.notepad-preview-header button.mg-follow-led:hover {
+  background: var(--btn-hover) !important;
+}
+
+.preview-controls button.mg-follow-led.active,
+.notepad-preview-header button.mg-follow-led.active {
+  background: transparent !important;
+}
+
+.preview-controls button.mg-follow-led.active:hover,
+.notepad-preview-header button.mg-follow-led.active:hover {
+  background: var(--btn-hover) !important;
+  filter: none;
+}
+
+.preview-controls button.mg-follow-led:active,
+.notepad-preview-header button.mg-follow-led:active {
+  transform: scale(0.94);
+}
+
+.mg-follow-led-dot {
+  width: calc(10px * var(--preview-ctrl-scale, 1));
+  height: calc(10px * var(--preview-ctrl-scale, 1));
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+}
+
+.mg-follow-led.active .mg-follow-led-dot {
+  background: #22c55e;
+  box-shadow: 0 0 7px rgba(34, 197, 94, 0.8), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+}
+
+.mg-katex-caret.mg-tail-caret {
+  display: inline-block;
+  width: 0.11em;
+  min-width: 1.5px;
+  height: 1.08em;
+  vertical-align: -0.18em;
+  background: currentColor;
+  margin: 0 -0.055em;
+}
+
+/* 3. Clickable Inline LaTeX Errors in Editor & Notepad */
+.np-math-error-block {
+  display: block;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  min-width: 100%;
+  width: fit-content;
+  max-width: none;
+  box-sizing: border-box;
+  overflow: visible;
+  background: rgba(242, 139, 130, 0.08);
+  border: 1px dashed rgba(242, 139, 130, 0.38);
+}
+
+.np-math-error-block .preview-partial-math {
+  margin-bottom: 4px;
+}
+
+.preview-error-msg.is-clickable {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: var(--err);
+  font-size: 12px;
+  line-height: 1.4;
+  transition: background 0.14s ease;
+}
+
+.preview-error-msg.is-clickable:hover {
+  background: rgba(242, 139, 130, 0.16);
+}
+
+.preview-error-jump {
+  opacity: 0.78;
+  font-size: 11px;
+  text-decoration: underline;
+}
+
+/* 4. First-Run Font Picker Modal (.mg-font-*) */
+.mg-font-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.mg-font-overlay.active {
+  display: flex;
+}
+
+.mg-font-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--modal-overlay);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-desktop="true"] .mg-font-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mg-font-card {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mg-font-card--dual {
+  width: min(540px, 100%);
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.mg-font-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mg-font-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.mg-font-close {
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.mg-font-close:hover {
+  color: var(--ink);
+  background: var(--panel-hover);
+}
+
+.mg-font-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.mg-font-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.mg-font-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mg-font-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.mg-font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mg-font-list--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .mg-font-list--grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mg-font-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--btn-bg);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mg-font-opt input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mg-font-opt:hover {
+  background: var(--btn-hover);
+}
+
+.mg-font-opt.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mg-font-radio-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-soft);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.mg-font-opt.is-selected .mg-font-radio-dot {
+  border-color: var(--accent);
+}
+
+.mg-font-opt.is-selected .mg-font-radio-dot::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.mg-font-opt-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-font-preview-box {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--renderer-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mg-font-preview-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.mg-font-preview-sample {
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.mg-font-preview-sample--mono {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.mg-font-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* 5. Auto-Update Floating Banner & Settings Status */
+.mg-update-banner {
+  position: fixed;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 9500;
+  width: min(350px, calc(100vw - 28px));
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mg-update-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mg-update-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mg-update-sub {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.mg-update-notes pre,
+.mg-update-notes {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--renderer-bg);
+  font-size: 11.5px;
+  line-height: 1.45;
+  max-height: 110px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  color: var(--ink-soft);
+}
+
+.mg-update-notes {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.mg-update-notes pre {
+  font-family: inherit;
+}
+
+.mg-update-status {
+  font-size: 11.5px;
+  color: var(--accent);
+  line-height: 1.4;
+}
+
+.mg-update-status.is-error {
+  color: var(--err);
+}
+
+.mg-update-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mg-update-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mg-update-btn:hover {
+  background: var(--btn-hover);
+}
+
+.mg-update-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.mg-update-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.updater-status-text {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  margin: 4px 0 6px;
+  min-height: 16px;
+  line-height: 1.35;
+}
+
+.updater-status-text.is-error {
+  color: var(--err);
+}
+
+.updater-status-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* 6. First-Run Welcome Stepper Preview */
+.mg-welcome-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.mg-welcome-step-row {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* 7. Mobile Android (.apk) & Touch UX Responsive Adjustments */
+button,
+.cc-cell,
+.cc-chevron,
+.cc-search-trigger,
+.layout-trigger,
+.phpbb-tb-btn,
+.action,
+.notepad-btn,
+.notepad-clear-safe {
+  touch-action: manipulation;
+}
+
+html[data-touch="true"] .cc-panel.has-more,
+html[data-mobile="true"] .cc-panel.has-more {
+  padding-right: 18px;
+  padding-bottom: 6px;
+}
+
+html[data-touch="true"] .cc-chevron,
+html[data-mobile="true"] .cc-chevron {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px 4px;
+  font-size: 9px;
+  opacity: 0.92;
+  border-radius: 5px;
+  border: 1px solid rgba(var(--mg-accent-rgb), 0.28);
+  background: rgba(var(--mg-accent-rgb), 0.14);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-touch="true"],
+html[data-mobile="true"] {
+  --resizer-size: 18px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --resizer-size: 18px;
+  }
+
+  .cc-panel.has-more {
+    padding-right: 18px;
+    padding-bottom: 6px;
+  }
+
+  .cc-chevron {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 2px 4px;
+    font-size: 9px;
+    opacity: 0.92;
+    border-radius: 5px;
+    border: 1px solid rgba(var(--mg-accent-rgb), 0.28);
+    background: rgba(var(--mg-accent-rgb), 0.14);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .resizer {
+    min-height: 18px;
+    touch-action: none !important;
+  }
+
+  html[data-preview-layout="left"] main > #resizer-middle,
+  html[data-preview-layout="right"] main > #resizer-middle,
+  html[data-preview-layout="left"] .notepad-body > #notepad-resizer,
+  html[data-preview-layout="right"] .notepad-body > #notepad-resizer {
+    min-width: 18px;
+    width: 18px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .standalone-header {
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .standalone-header::-webkit-scrollbar {
+    display: none;
+  }
+
+  .standalone-drag-spacer {
+    flex: 1 0 4px;
+  }
+
+  footer,
+  .notepad-footer {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .panel-popup,
+  #settings-popup.active,
+  #recent-popup.active,
+  .export-menu {
+    max-width: calc(100vw - 16px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mg-oobe-card,
+  .mg-tut-card,
+  .modal-content {
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .export-menu {
+    right: 0;
+    left: auto;
+  }
+
+  .phpbb-toolbar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .phpbb-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phpbb-tb-btn,
+  .phpbb-dropdown-wrap {
+    flex: 0 0 auto;
+  }
+
+  .phpbb-dropdown-wrap > .phpbb-tb-btn {
+    width: auto;
+  }
+}
+
+/* Android Capacitor Native Mode */
+html[data-mobile="true"] #insert-btn,
+html[data-mobile="true"] #notepad-insert-btn,
+html[data-mobile="true"] .transparency-group,
+html[data-mobile="true"] #blur-toggle,
+html[data-mobile="true"] #window-size-select,
+html[data-mobile="true"] #settings-popup .settings-section-label:has(+ #window-size-select) {
+  display: none !important;
+}
+
+/* 8. Mobile Touch Spacebar Cursor Trackpad & History (Undo / Redo) */
+.mg-spacebar-row {
+  display: none;
+  width: 100%;
+  flex: 0 0 100%;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+html[data-touch="true"] .mg-spacebar-row,
+html[data-mobile="true"] .mg-spacebar-row {
+  display: flex;
+}
+
+@media (pointer: coarse) {
+  .mg-spacebar-row {
+    display: flex;
+  }
+}
+
+.mg-history-controls {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mg-history-btn {
+  width: 42px;
+  min-width: 42px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.mg-history-btn:not(:disabled):active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mg-history-btn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+@media (max-width: 480px) {
+  footer .actions,
+  .notepad-footer-actions {
+    gap: 6px;
+  }
+}
+
+.mg-spacebar-trackpad {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink-soft);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.mg-spacebar-trackpad.is-scrubbing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.mg-spacebar-nudge {
+  min-width: 44px;
+  width: 44px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  touch-action: none;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.mg-spacebar-nudge:active,
+.mg-spacebar-trackpad.is-scrub-left .mg-spacebar-nudge-left,
+.mg-spacebar-trackpad.is-scrub-right .mg-spacebar-nudge-right {
+  color: var(--accent);
+  background: rgba(var(--mg-accent-rgb), 0.14);
+}
+
+.mg-spacebar-surface {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.mg-spacebar-grip {
+  width: 34px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.14s ease, width 0.14s ease;
+}
+
+.mg-spacebar-trackpad.is-scrubbing .mg-spacebar-grip {
+  width: 52px;
+  background: var(--accent);
+}
+
+.mg-spacebar-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+

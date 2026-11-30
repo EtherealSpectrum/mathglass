@@ -29,9 +29,10 @@ export async function load() {
     const rawEqFavs = r[KEYS.favoriteEquations] ?? mirrorGet(KEYS.favoriteEquations, 'json');
     state.favoriteEquations = Array.isArray(rawEqFavs) ? rawEqFavs.filter(x => typeof x === 'string' && x.trim()) : [];
 
+    const isMobileApp = document.documentElement.getAttribute('data-mobile') === 'true';
     applyTheme(r[KEYS.theme] ?? mirrorGet(KEYS.theme) ?? DEFAULTS.theme, false);
-    applyTransparency(r[KEYS.transparency] ?? mirrorGet(KEYS.transparency, 'num') ?? DEFAULTS.transparency, false);
-    applyBlur(r[KEYS.blurEnabled] ?? mirrorGet(KEYS.blurEnabled, 'bool') ?? DEFAULTS.blurEnabled, false);
+    applyTransparency(isMobileApp ? 0 : (r[KEYS.transparency] ?? mirrorGet(KEYS.transparency, 'num') ?? DEFAULTS.transparency), false);
+    applyBlur(isMobileApp ? false : (r[KEYS.blurEnabled] ?? mirrorGet(KEYS.blurEnabled, 'bool') ?? DEFAULTS.blurEnabled), false);
     applyToolbarHidden(r[KEYS.toolbarHidden] ?? mirrorGet(KEYS.toolbarHidden, 'bool') ?? DEFAULTS.toolbarHidden, false);
     applyNotepadToolbarHidden(r[KEYS.notepadToolbarHidden] ?? mirrorGet(KEYS.notepadToolbarHidden, 'bool') ?? DEFAULTS.notepadToolbarHidden, false);
     applyPreviewHidden(r[KEYS.previewHidden] ?? mirrorGet(KEYS.previewHidden, 'bool') ?? DEFAULTS.previewHidden, false);

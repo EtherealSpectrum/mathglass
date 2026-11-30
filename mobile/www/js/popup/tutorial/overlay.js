@@ -1,0 +1,135 @@
+import { $, clamp } from '../../core/dom.js';
+
+export function getCombinedVisibleRect(selectors) {
+  if (!selectors || !selectors.length) return null;
+  let minL = Infinity;
+  let minT = Infinity;
+  let maxR = -Infinity;
+  let maxB = -Infinity;
+  let found = 0;
+
+  for (const sel of selectors) {
+    const el = typeof sel === 'string' ? $(sel) : sel;
+    if (!el) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    minL = Math.min(minL, r.left);
+    minT = Math.min(minT, r.top);
+    maxR = Math.max(maxR, r.right);
+    maxB = Math.max(maxB, r.bottom);
+    found++;
+  }
+  if (!found) return null;
+  return { left: minL, top: minT, right: maxR, bottom: maxB, width: maxR - minL, height: maxB - minT };
+}
+
+export function createTutorialOverlay(onClose) {
+  const overlayEl = document.createElement('div');
+  overlayEl.className = 'mg-tut-overlay';
+  overlayEl.id = 'mg-tutorial-overlay';
+  overlayEl.setAttribute('role', 'dialog');
+  overlayEl.setAttribute('aria-modal', 'true');
+  overlayEl.setAttribute('aria-labelledby', 'mg-tut-title');
+
+  const backdropEl = document.createElement('div');
+  backdropEl.className = 'mg-tut-backdrop';
+  const spotlightEl = document.createElement('div');
+  spotlightEl.className = 'mg-tut-spotlight';
+  const cardEl = document.createElement('div');
+  cardEl.className = 'mg-tut-card';
+
+  overlayEl.append(backdropEl, spotlightEl, cardEl);
+  document.body.appendChild(overlayEl);
+  backdropEl.addEventListener('click', onClose);
+  return { overlayEl, backdropEl, spotlightEl, cardEl };
+}
+
+export function positionCardAndSpotlight(els, step) {
+  const { overlayEl, backdropEl, spotlightEl, cardEl } = els;
+  if (!overlayEl || !spotlightEl || !cardEl || !backdropEl) return;
+  const vw = window.innerWidth || document.documentElement.clientWidth || 640;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 520;
+  const rect = getCombinedVisibleRect(step.targets);
+
+  if (rect) {
+    const pad = 5;
+    const sLeft = clamp(rect.left - pad, 4, vw - 12);
+    const sTop = clamp(rect.top - pad, 4, vh - 12);
+    const sRight = clamp(rect.right + pad, sLeft + 8, vw - 4);
+    const sBottom = clamp(rect.bottom + pad, sTop + 8, vh - 4);
+    const sWidth = sRight - sLeft;
+    const sHeight = sBottom - sTop;
+
+    spotlightEl.style.display = 'block';
+    spotlightEl.style.left = `${Math.round(sLeft)}px`;
+    spotlightEl.style.top = `${Math.round(sTop)}px`;
+    spotlightEl.style.width = `${Math.round(sWidth)}px`;
+    spotlightEl.style.height = `${Math.round(sHeight)}px`;
+    backdropEl.classList.remove('mg-tut-backdrop--full');
+
+    cardEl.style.visibility = 'hidden';
+    cardEl.style.display = 'flex';
+    const cardRect = cardEl.getBoundingClientRect();
+    const cw = cardRect.width || Math.min(340, vw - 24);
+    const ch = cardRect.height || 190;
+    const gap = 12;
+    const spaceBelow = vh - sBottom - 12;
+    const spaceAbove = sTop - 12;
+
+    let top;
+    if (spaceBelow >= ch + gap) top = sBottom + gap;
+    else if (spaceAbove >= ch + gap) top = sTop - ch - gap;
+    else if (sHeight > vh * 0.55) top = clamp((vh - ch) / 2, 12, Math.max(12, vh - ch - 12));
+    else top = spaceBelow >= spaceAbove ? clamp(sBottom + gap, 12, Math.max(12, vh - ch - 12)) : clamp(sTop - ch - gap, 12, Math.max(12, vh - ch - 12));
+
+    const left = clamp(sLeft + sWidth / 2 - cw / 2, 12, Math.max(12, vw - cw - 12));
+    cardEl.style.left = `${Math.round(left)}px`;
+    cardEl.style.top = `${Math.round(top)}px`;
+    cardEl.style.visibility = 'visible';
+  } else {
+    spotlightEl.style.display = 'none';
+    backdropEl.classList.add('mg-tut-backdrop--full');
+    cardEl.style.visibility = 'hidden';
+    cardEl.style.display = 'flex';
+    const cardRect = cardEl.getBoundingClientRect();
+    const cw = cardRect.width || Math.min(350, vw - 24);
+    const ch = cardRect.height || 200;
+    cardEl.style.left = `${Math.round(Math.max(12, (vw - cw) / 2))}px`;
+    cardEl.style.top = `${Math.round(Math.max(12, (vh - ch) / 2))}px`;
+    cardEl.style.visibility = 'visible';
+  }
+}
+
+export function renderStepCardHtml(cardEl, step, idx, total, { onClose, onPrev, onNext }) {
+  if (!cardEl) return;
+  const isFirst = idx === 0;
+  const isLast = idx === total - 1;
+  const chipsHtml = (step.shortcuts || []).map(sc => `<span class="mg-tut-kbd">${sc}</span>`).join('');
+
+  cardEl.innerHTML = `
+    <div class="mg-tut-head">
+      <span class="mg-tut-badge">Οδηγός ${idx + 1} / ${total}</span>
+      <button type="button" class="mg-tut-skip-x" id="mg-tut-close-x" title="Παράλειψη οδηγού (Esc)" aria-label="Κλείσιμο οδηγού">&times;</button>
+    </div>
+    <h3 class="mg-tut-title" id="mg-tut-title">${step.title}</h3>
+    <p class="mg-tut-body">${step.body}</p>
+    ${chipsHtml ? `<div class="mg-tut-kbds">${chipsHtml}</div>` : ''}
+    <div class="mg-tut-progress" aria-hidden="true">
+      <div class="mg-tut-progress-bar" style="width:${Math.round(((idx + 1) / total) * 100)}%"></div>
+    </div>
+    <div class="mg-tut-actions">
+      <button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-tut-skip">Παράλειψη</button>
+      <div class="mg-tut-nav-btns">
+        <button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-tut-prev" ${isFirst ? 'disabled' : ''}>Προηγ.</button>
+        <button type="button" class="mg-tut-btn mg-tut-btn-primary" id="mg-tut-next">${isLast ? 'Τέλος' : 'Επόμενο'}</button>
+      </div>
+    </div>
+  `;
+
+  $('#mg-tut-close-x')?.addEventListener('click', onClose);
+  $('#mg-tut-skip')?.addEventListener('click', onClose);
+  $('#mg-tut-prev')?.addEventListener('click', onPrev);
+  $('#mg-tut-next')?.addEventListener('click', () => onNext(isLast));
+}

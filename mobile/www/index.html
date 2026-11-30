@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="el" data-theme="dark" data-transparent="true" data-blur="true" style="color-scheme: normal; --panel-alpha: 0.65;">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#14161b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="description" content="Σύνταξη εξισώσεων LaTeX &amp; σημειωματάριο phpBB με ζωντανή προεπισκόπηση KaTeX, αυτόματα άγκιστρα και εξαγωγή PNG/PDF/SVG.">
+    <link rel="icon" type="image/png" href="icons/icon48.png">
+    <title>MathGlass — Επεξεργαστής LaTeX &amp; phpBB</title>
+    <script src="js/pre-init.js"></script>
+    <link rel="stylesheet" href="lib/katex/katex.min.css">
+    <script src="lib/katex/katex.min.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/notepad-placeholder-fix.css">
+    <link rel="stylesheet" href="css/blur-and-phpbb-patch.css">
+    <link rel="stylesheet" href="js/popup/layout/layout-styles.css">
+    <link rel="stylesheet" href="css/v350-additions.css">
+    <script src="lib/html2canvas.min.js"></script>
+    <script src="lib/jspdf.umd.min.js"></script>
+</head>
+
+<body>
+    <div class="toolbars-container" id="toolbars-container">
+        <div class="toolbar-row" id="toolbar-row-1"></div>
+        <div class="toolbar-row" id="toolbar-row-2"></div>
+    </div>
+    <div class="toolbar-search-wrap" id="toolbar-search-wrap">
+        <div class="toolbar-search-bar" id="toolbar-search-bar" role="search" aria-label="Αναζήτηση συμβόλων KaTeX">
+            <div class="toolbar-search-input-row">
+                <svg class="toolbar-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="toolbar-search-input" class="toolbar-search-input"
+                    placeholder="Αναζήτηση συμβόλου ή εντολής LaTeX (π.χ. κλάσμα, frac, άπειρο)..."
+                    autocomplete="off" spellcheck="false">
+                <button type="button" id="toolbar-search-clear" class="toolbar-search-action" title="Καθαρισμός αναζήτησης" aria-label="Καθαρισμός αναζήτησης">&times;</button>
+                <button type="button" id="toolbar-search-close" class="toolbar-search-action" title="Κλείσιμο αναζήτησης (Esc)" aria-label="Κλείσιμο αναζήτησης">Κλείσιμο</button>
+            </div>
+            <div class="toolbar-search-results" id="toolbar-search-results" role="listbox" aria-label="Αποτελέσματα συμβόλων"></div>
+        </div>
+    </div>
+    <main>
+        <div class="highlight-wrap" id="latex-highlight-wrap">
+            <pre class="highlight-layer" id="latex-highlight" aria-hidden="true"></pre>
+            <textarea id="latex-input" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="enter">x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}</textarea>
+        </div>
+        <div class="resizer" id="resizer-middle" title="Σύρετε για αλλαγή ύψους προεπισκόπησης"></div>
+        <div class="preview-outer">
+            <div class="preview-controls">
+                <button id="preview-inline-btn" type="button" title="Αριστερή στοίχιση (Alt+A)" aria-pressed="false">
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 2v10M5 7h7M9 4l3 3-3 3" />
+                    </svg>
+                </button>
+                <button class="mg-follow-led active" id="follow-led-btn" type="button" aria-pressed="true"
+                    aria-label="Παρακολούθηση Προεπισκόπησης"
+                    title="Παρακολούθηση Προεπισκόπησης: ΑΚΟΛΟΥΘΗΣΗ (Alt+5)">
+                    <span class="mg-follow-led-dot" aria-hidden="true"></span>
+                </button>
+            </div>
+            <div class="preview-wrap" id="preview-wrap" tabindex="-1">
+                <div id="preview"></div>
+            </div>
+        </div>
+    </main>
+    <footer>
+        <div class="toggle-group" id="toggle-group">
+            <div class="toggle-container">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="tex-toggle" checked>
+                    <span class="slider"></span>
+                </label>
+                <label class="toggle-label" for="tex-toggle" title="Περιτύλιξη $ (Alt+1)">Περιτύλιξη $</label>
+            </div>
+            <div class="toggle-container">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="inline-toggle" checked>
+                    <span class="slider"></span>
+                </label>
+                <label class="toggle-label" for="inline-toggle" title="Στοίχιση \textstyle (Alt+2)">Στοίχιση (\textstyle)</label>
+            </div>
+            <div class="toggle-container">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="displaystyle-toggle" checked>
+                    <span class="slider"></span>
+                </label>
+                <label class="toggle-label" for="displaystyle-toggle" title="Μεγάλα \displaystyle (Alt+3)">Μεγάλα (\displaystyle)</label>
+            </div>
+        </div>
+        <div class="actions">
+            <button class="action ghost btn-settings" id="settings-btn" type="button"
+                title="Απόκρυψη/Εμφάνιση ρυθμίσεων (Alt+V)">
+                <svg class="chevron" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+            </button>
+            <button class="notepad-clear-safe editor-clear-safe" id="editor-clear-btn" type="button"
+                title="Εκκαθάριση πεδίου εξίσωσης">Εκκαθάριση</button>
+            <button class="action ghost" id="copy-btn" type="button"
+                title="Αντιγραφή εξίσωσης στο πρόχειρο (Alt+C)">Αντιγραφή</button>
+            <div class="export-dropdown">
+                <button class="action ghost export-more-trigger" id="export-more-btn" type="button"
+                    title="Επιλογές εξαγωγής (Alt+Z)">Εξαγωγή ▾</button>
+                <div class="export-menu" id="export-more-menu">
+                    <button type="button" data-export-fmt="png">Εικόνα PNG (.png)</button>
+                    <button type="button" data-export-fmt="png-transparent">PNG (Διαφανές φόντο)</button>
+                    <button type="button" data-export-fmt="pdf">Έγγραφο PDF (.pdf)</button>
+                    <button type="button" data-export-fmt="svg">Διανυσματικό SVG (.svg)</button>
+                    <button type="button" data-export-fmt="tex">Πηγαίο LaTeX (.tex)</button>
+                    <button type="button" data-export-fmt="html">Ιστοσελίδα HTML (.html)</button>
+                    <button type="button" data-export-fmt="md">Markdown (.md)</button>
+                    <div class="export-menu-divider" role="separator"></div>
+                    <button type="button" data-export-fmt="mathml">Αντιγραφή MathML (MS Word)</button>
+                    <button type="button" data-export-fmt="raw-tex">Αντιγραφή καθαρού LaTeX</button>
+                    <button type="button" data-export-fmt="bbcode">Αντιγραφή BBCode ([latex])</button>
+                </div>
+            </div>
+            <button class="action primary" id="insert-btn" type="button"
+                title="Εισαγωγή εξίσωσης στη σελίδα (Ctrl+Enter)">Εισαγωγή<span class="hide-sm">&nbsp;στη
+                    σελίδα</span></button>
+        </div>
+    </footer>
+
+    <!-- Σημειωματάριο phpBB (mathematica.gr + KaTeX) -->
+    <section class="notepad-view" id="notepad-view" aria-label="Σημειωματάριο phpBB">
+        <!-- Εργαλειοθήκη Μορφοποίησης phpBB (mathematica.gr) -->
+        <div class="phpbb-toolbar" id="phpbb-toolbar">
+            <div class="phpbb-dropdown-wrap">
+                <button type="button" class="phpbb-tb-btn phpbb-tb-wide" id="phpbb-headings-btn"
+                    title="Επικεφαλίδες H1–H7 ([size][b])">H1–H7 ▾</button>
+                <div class="phpbb-dropdown-menu" id="phpbb-headings-menu">
+                    <button type="button" data-phpbb-h="200">H1 (200%)</button>
+                    <button type="button" data-phpbb-h="175">H2 (175%)</button>
+                    <button type="button" data-phpbb-h="150">H3 (150%)</button>
+                    <button type="button" data-phpbb-h="135">H4 (135%)</button>
+                    <button type="button" data-phpbb-h="120">H5 (120%)</button>
+                    <button type="button" data-phpbb-h="110">H6 (110%)</button>
+                    <button type="button" data-phpbb-h="100">H7 (100%)</button>
+                </div>
+            </div>
+            <span class="phpbb-sep"></span>
+            <button type="button" class="phpbb-tb-btn" data-bb-wrap="[b]|[/b]|έντονο"
+                title="Έντονα ([b]...[/b]) (Ctrl+B)"><b>B</b></button>
+            <button type="button" class="phpbb-tb-btn" data-bb-wrap="[i]|[/i]|πλάγιο"
+                title="Πλάγια ([i]...[/i]) (Ctrl+I)"><i>I</i></button>
+            <button type="button" class="phpbb-tb-btn" data-bb-wrap="[u]|[/u]|υπογράμμιση"
+                title="Υπογράμμιση ([u]...[/u]) (Ctrl+U)"><u>U</u></button>
+            <button type="button" class="phpbb-tb-btn" data-bb-wrap="[s]|[/s]|διαγραφή"
+                title="Διακριτή Διαγραφή ([s]...[/s])"><s>S</s></button>
+            <div class="phpbb-dropdown-wrap">
+                <button type="button" class="phpbb-tb-btn phpbb-tb-wide" id="phpbb-size-btn"
+                    title="Μέγεθος ([size=100])">size ▾</button>
+                <div class="phpbb-dropdown-menu" id="phpbb-size-menu">
+                    <button type="button" data-phpbb-size="85">[size=85]</button>
+                    <button type="button" data-phpbb-size="100">[size=100]</button>
+                    <button type="button" data-phpbb-size="120">[size=120]</button>
+                    <button type="button" data-phpbb-size="150">[size=150]</button>
+                    <button type="button" data-phpbb-size="200">[size=200]</button>
+                </div>
+            </div>
+            <div class="phpbb-dropdown-wrap">
+                <button type="button" class="phpbb-tb-btn phpbb-tb-wide" id="phpbb-color-btn"
+                    title="Χρώμα κειμένου ([color])">Χρώμα ▾</button>
+                <div class="phpbb-dropdown-menu phpbb-color-menu" id="phpbb-color-menu">
+                    <div class="phpbb-color-grid">
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#ef4444" title="Κόκκινο (#ef4444)" style="--swatch:#ef4444"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#f97316" title="Πορτοκαλί (#f97316)" style="--swatch:#f97316"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#eab308" title="Κίτρινο (#eab308)" style="--swatch:#eab308"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#22c55e" title="Πράσινο (#22c55e)" style="--swatch:#22c55e"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#06b6d4" title="Κυανό (#06b6d4)" style="--swatch:#06b6d4"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#3b82f6" title="Μπλε (#3b82f6)" style="--swatch:#3b82f6"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#8b5cf6" title="Βιολετί (#8b5cf6)" style="--swatch:#8b5cf6"></button>
+                        <button type="button" class="phpbb-color-swatch" data-phpbb-color="#ec4899" title="Ροζ (#ec4899)" style="--swatch:#ec4899"></button>
+                    </div>
+                    <div class="phpbb-color-custom-row">
+                        <input type="color" id="phpbb-color-custom-input" value="#8b7bff" title="Προσαρμοσμένο χρώμα">
+                        <button type="button" id="phpbb-color-custom-apply" class="phpbb-color-apply-btn">Εφαρμογή</button>
+                    </div>
+                </div>
+            </div>
+            <span class="phpbb-sep"></span>
+            <button type="button" class="phpbb-tb-btn" id="phpbb-list-ul"
+                title="Λίστα με κουκκίδες ([list][*]...[/list])">•≡</button>
+            <button type="button" class="phpbb-tb-btn" id="phpbb-list-ol"
+                title="Αριθμημένη λίστα ([list=1][*]...[/list])">1.</button>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-mono" data-bb-wrap="[*] ||στοιχείο"
+                title="Στοιχείο λίστας ([*])">[*]</button>
+            <span class="phpbb-sep"></span>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-wide" id="phpbb-url-btn"
+                title="Σύνδεσμος ([url]) (Ctrl+K)">URL</button>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-wide" id="phpbb-img-btn"
+                title="Εικόνα ([img])">IMG</button>
+            <span class="phpbb-sep"></span>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-wide" data-bb-wrap="[quote]|[/quote]|Παράθεση..."
+                title="Παράθεση ([quote])">Quote</button>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-wide" data-bb-wrap="[code]|[/code]|κώδικας"
+                title="Κώδικας ([code])">Code</button>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-accent" data-bb-wrap="[tex]|[/tex]|x^2+y^2=r^2"
+                title="Εξίσωση phpBB ([tex]) (Alt+X)">[tex]</button>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-mono" id="phpbb-ggb-btn"
+                title="GeoGebra ([ggb])">[ggb]</button>
+            <button type="button" class="phpbb-tb-btn phpbb-tb-mono" data-bb-wrap="[hide]|[/hide]|Κρυφή λύση..."
+                title="Απόκρυψη / Spoiler ([hide])">[hide]</button>
+        </div>
+
+        <div class="notepad-body">
+            <div class="highlight-wrap" id="notepad-highlight-wrap">
+                <pre class="highlight-layer notepad-font" id="notepad-highlight" aria-hidden="true"></pre>
+                <div class="highlight-layer notepad-font np-caret-mirror" id="notepad-caret-mirror" aria-hidden="true"></div>
+                <textarea id="notepad-input" spellcheck="true" enterkeyhint="enter"
+                    placeholder="Γράψτε πεζό κείμενο phpBB ([b], [list], [quote], [hide], [ggb]) και εξισώσεις με [tex]...[/tex], $...$ ή $$...$$…"></textarea>
+                <span class="np-editor-caret" id="notepad-editor-caret" aria-hidden="true"></span>
+                <div class="notepad-counter" id="notepad-counter" aria-live="polite">0 λέξεις · 0 χαρακτήρες</div>
+            </div>
+            <div class="resizer" id="notepad-resizer" title="Σύρετε για αλλαγή πλάτους προεπισκόπησης"></div>
+            <div class="notepad-preview-outer" id="notepad-preview-outer">
+                <div class="notepad-preview-header">
+                    <button class="mg-follow-led active" id="notepad-follow-led-btn" type="button" aria-pressed="true"
+                        aria-label="Παρακολούθηση Προεπισκόπησης"
+                        title="Παρακολούθηση Προεπισκόπησης: ΑΚΟΛΟΥΘΗΣΗ (Alt+5)">
+                        <span class="mg-follow-led-dot" aria-hidden="true"></span>
+                    </button>
+                    <button type="button" class="notepad-reader-btn" id="notepad-reader-btn" aria-pressed="false"
+                        aria-label="Λειτουργία Ανάγνωσης" title="Ανάγνωση (Alt+F)">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="notepad-preview-wrap" id="notepad-preview-wrap" tabindex="-1">
+                    <div id="notepad-preview" class="phpbb-preview-body"></div>
+                </div>
+            </div>
+        </div>
+        <div class="notepad-footer">
+            <div class="notepad-footer-tools">
+                <button class="notepad-btn active" id="notepad-toolbar-toggle-btn" type="button" aria-pressed="true"
+                    title="Εμφάνιση/Απόκρυψη εργαλειοθήκης σημειωματάριου phpBB (Alt+G)">Εργαλειοθήκη ▾</button>
+                <button class="notepad-btn accent" id="notepad-pull-btn" type="button"
+                    title="Επικόλληση της τρέχουσας έκφρασης από τον Editor (Alt+E)">+ Έκφραση</button>
+            </div>
+            <div class="notepad-footer-actions">
+                <button class="notepad-clear-safe" id="notepad-clear-btn" type="button"
+                    title="Εκκαθάριση σημειωματάριου">Εκκαθάριση</button>
+                <button class="action ghost" id="notepad-copy-btn" type="button"
+                    title="Αντιγραφή κειμένου σημειωματάριου (Alt+C)">Αντιγραφή</button>
+                <div class="export-dropdown">
+                    <button class="action ghost export-more-trigger" id="notepad-export-btn" type="button"
+                        title="Επιλογές εξαγωγής σημειωματάριου (Alt+Z)">Εξαγωγή ▾</button>
+                    <div class="export-menu" id="notepad-export-menu">
+                        <button type="button" data-export-fmt="png">Εικόνα PNG (.png)</button>
+                        <button type="button" data-export-fmt="png-transparent">PNG (Διαφανές φόντο)</button>
+                        <button type="button" data-export-fmt="pdf">Έγγραφο PDF (.pdf)</button>
+                        <button type="button" data-export-fmt="svg">Διανυσματικό SVG (.svg)</button>
+                        <button type="button" data-export-fmt="tex">Πηγαίο LaTeX (.tex)</button>
+                        <button type="button" data-export-fmt="html">Ιστοσελίδα HTML (.html)</button>
+                        <button type="button" data-export-fmt="md">Markdown (.md)</button>
+                        <div class="export-menu-divider" role="separator"></div>
+                        <button type="button" data-export-fmt="bbcode-tex">Αντιγραφή BBCode ([tex])</button>
+                        <button type="button" data-export-fmt="bbcode">Αντιγραφή BBCode ([latex])</button>
+                    </div>
+                </div>
+                <button class="action primary" id="notepad-insert-btn" type="button"
+                    title="Εισαγωγή κειμένου σημειωματάριου στη σελίδα (Ctrl+Enter)">Εισαγωγή<span class="hide-sm">&nbsp;στη
+                        σελίδα</span></button>
+            </div>
+        </div>
+    </section>
+
+    <div class="error-toast" id="error-toast" role="alert"></div>
+
+    <!-- Ρυθμίσεις -->
+    <div class="panel-popup" id="settings-popup">
+        <div class="settings-group-title">Εργαλειοθήκη &amp; Μεγέθη</div>
+        <div class="settings-section-label">Σετ Εργαλειοθήκης</div>
+        <select id="toolbar-dataset-select" class="settings-select">
+            <option value="basic">Επίπεδο 1 · Βασικά Μαθηματικά</option>
+            <option value="advanced" selected>Επίπεδο 2 · Προχωρημένα Μαθηματικά</option>
+            <option value="stem">Επίπεδο 3 · Επιστήμες / Μηχανική</option>
+        </select>
+        <div class="settings-section-label settings-section-label--spaced">Μέγεθος Συμβόλων</div>
+        <div class="toolbar-size-control" role="group">
+            <button class="auto-badge active" id="toolbar-auto-badge" type="button" aria-pressed="true">AUTO</button>
+            <button id="toolbar-size-down" type="button">A−</button>
+            <input type="number" id="toolbar-size-label" min="70" max="240" step="10" value="100">
+            <button id="toolbar-size-up" type="button">A+</button>
+        </div>
+        <div class="settings-section-label settings-section-label--spaced">Κουμπιά Κεφαλίδας</div>
+        <div class="toolbar-size-control" role="group" aria-label="Μέγεθος κουμπιών κεφαλίδας">
+            <button class="auto-badge active" id="header-btn-auto-badge" type="button" aria-pressed="true">AUTO</button>
+            <button id="header-btn-size-down" type="button">A−</button>
+            <input type="number" id="header-btn-size-label" min="80" max="220" step="10" value="100">
+            <button id="header-btn-size-up" type="button">A+</button>
+        </div>
+        <div class="settings-section-label settings-section-label--spaced">Μέγεθος Κειμένου</div>
+        <div class="toolbar-size-control" role="group" aria-label="Μέγεθος Κειμένου (Editor &amp; Σημειωματάριο)">
+            <button class="auto-badge active" id="text-size-auto-badge" type="button" aria-pressed="true" title="Αυτόματο μέγεθος κειμένου (Alt+Shift+0)">AUTO</button>
+            <button id="text-size-down" type="button" title="Μικρότερο κείμενο (Alt+Shift+-)">A−</button>
+            <input type="number" id="text-size-label" min="70" max="300" step="10" value="100" title="Μέγεθος κειμένου (%)">
+            <button id="text-size-up" type="button" title="Μεγαλύτερο κείμενο (Alt+Shift+=)">A+</button>
+        </div>
+        <div class="settings-section-label settings-section-label--spaced">Μέγεθος Προεπισκόπησης</div>
+        <div class="toolbar-size-control" role="group" aria-label="Μέγεθος Προεπισκόπησης (Editor &amp; Σημειωματάριο)">
+            <button class="auto-badge active" id="preview-size-auto-badge" type="button" aria-pressed="true" title="Αυτόματο μέγεθος προεπισκόπησης (Alt+0)">AUTO</button>
+            <button id="preview-size-down" type="button" title="Μικρότερη προεπισκόπηση (Alt+-)">A−</button>
+            <input type="number" id="preview-size-label" min="50" max="350" step="10" value="100" title="Μέγεθος προεπισκόπησης (%)">
+            <button id="preview-size-up" type="button" title="Μεγαλύτερη προεπισκόπηση (Alt+=)">A+</button>
+        </div>
+        <div class="settings-group-title">Γραμματοσειρές &amp; Παράθυρο</div>
+        <div class="settings-section-label">Γραμματοσειρά Προεπισκόπησης &amp; Κειμένου</div>
+        <select id="sans-font-select" class="settings-select" aria-label="Γραμματοσειρά Προεπισκόπησης">
+            <option value="default">Προεπιλογή συστήματος</option>
+            <option value="segoe">Segoe UI (Καθαρή)</option>
+            <option value="arial">Arial (Ευανάγνωστη)</option>
+            <option value="verdana">Verdana (Ευρεία)</option>
+            <option value="tahoma">Tahoma (Συμπαγής)</option>
+            <option value="georgia">Georgia (Serif / Βιβλίου)</option>
+        </select>
+        <div class="settings-section-label settings-section-label--spaced">Γραμματοσειρά Κώδικα (LaTeX / phpBB)</div>
+        <select id="mono-font-select" class="settings-select" aria-label="Γραμματοσειρά Κώδικα">
+            <option value="default">Consolas (Προεπιλογή)</option>
+            <option value="fira">Fira Code</option>
+            <option value="courier">Courier New</option>
+        </select>
+        <div class="settings-section-label settings-section-label--spaced">Μέγεθος Παραθύρου</div>
+        <select id="window-size-select" class="settings-select" aria-label="Μέγεθος Παραθύρου">
+            <option value="default">Προεπιλογή (920 × 700)</option>
+            <option value="compact">Συμπαγές (660 × 540)</option>
+            <option value="normal">Κανονικό (920 × 700)</option>
+            <option value="wide">Ευρύ (1120 × 780)</option>
+            <option value="xlarge">Πολύ Μεγάλο (1320 × 880)</option>
+            <option value="maximize">Πλήρες / Μεγιστοποίηση</option>
+        </select>
+        <div class="settings-group-title">Λειτουργίες &amp; Βοηθήματα</div>
+        <button class="syntax-toggle-btn active" id="syntax-highlight-toggle" type="button"
+            aria-pressed="true" title="Ενεργοποίηση/Απενεργοποίηση χρωματισμού σύνταξης (Alt+H)">Χρωματισμός Σύνταξης: ΕΝΕΡΓΟΣ</button>
+        <button class="syntax-toggle-btn active" id="preview-caret-toggle" type="button"
+            aria-pressed="true" title="Εμφάνιση/Απόκρυψη παλλόμενου κέρσορα μέσα στη ζωντανή προεπισκόπηση (Alt+9)">Κέρσορας Προεπισκόπησης: ΕΜΦΑΝΗΣ</button>
+
+        <div class="settings-group-title">Ενημερώσεις (Auto-Update)</div>
+        <button class="syntax-toggle-btn active" id="updater-enabled-toggle" type="button"
+            aria-pressed="true" title="Αυτόματος έλεγχος για νέες εκδόσεις MathGlass κάθε 24 ώρες">Αυτόματες Ενημερώσεις: ΕΝΕΡΓΕΣ</button>
+        <button class="syntax-toggle-btn" id="updater-check-now-btn" type="button"
+            title="Άμεσος έλεγχος στο GitHub Releases για διαθέσιμη αναβάθμιση">Έλεγχος για Ενημερώσεις</button>
+        <div class="updater-status-text" id="updater-status-text" aria-live="polite"></div>
+
+        <div class="settings-group-title">Βοήθεια &amp; Επαναφορά</div>
+        <button class="syntax-toggle-btn" id="tutorial-replay-btn" type="button"
+            title="Άνοιγμα του διαδραστικού οδηγού χρήσης βήμα-βήμα">Επανάληψη Οδηγού Χρήσης (?)</button>
+        <button class="settings-reset-btn" id="reset-defaults-btn" type="button"
+            title="Επαναφορά όλων των ρυθμίσεων, γραμματοσειρών, κλιμάκωσης, διάταξης &amp; παραθύρου στις αρχικές προεπιλογές (διατηρεί το κείμενό σας)">Επαναφορά Προεπιλογών</button>
+
+        <div class="settings-donate-wrap">
+            <div class="settings-donate-card active" id="settings-donate-card">
+                <div class="settings-donate-title">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                        <line x1="6" y1="1" x2="6" y2="4"></line>
+                        <line x1="10" y1="1" x2="10" y2="4"></line>
+                        <line x1="14" y1="1" x2="14" y2="4"></line>
+                    </svg>
+                    <span>Στήριξη ανάπτυξης</span>
+                </div>
+                <div>Αν σας βοηθάει καθημερινά το MathGlass, μπορείτε να στηρίξετε την ανάπτυξή του.</div>
+                <button class="settings-donate-copy" id="settings-donate-copy" type="button">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                        <line x1="6" y1="1" x2="6" y2="4"></line>
+                        <line x1="10" y1="1" x2="10" y2="4"></line>
+                        <line x1="14" y1="1" x2="14" y2="4"></line>
+                    </svg>
+                    <span>Κεράστε έναν καφέ</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel-popup" id="recent-popup"></div>
+    <div class="panel-popup" id="panel-popup"></div>
+
+    <!-- Modal Πίνακα LaTeX -->
+    <div class="modal-overlay" id="matrix-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Προσαρμοσμένος Πίνακας</h2>
+                <button class="modal-close" id="close-matrix" type="button" title="Κλείσιμο (Esc)">&times;</button>
+            </div>
+            <div class="matrix-types">
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="matrix" checked><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{matrix} a & b \\ c & d \end{matrix}"></div><span
+                        class="matrix-name">Απλός</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="pmatrix"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{pmatrix} a & b \\ c & d \end{pmatrix}"></div><span
+                        class="matrix-name">Παρενθέσεις</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="bmatrix"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{bmatrix} a & b \\ c & d \end{bmatrix}"></div><span
+                        class="matrix-name">Αγκύλες</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="vmatrix"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{vmatrix} a & b \\ c & d \end{vmatrix}"></div><span
+                        class="matrix-name">Ορίζουσα</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="Vmatrix"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{Vmatrix} a & b \\ c & d \end{Vmatrix}"></div><span
+                        class="matrix-name">Νόρμα</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="Bmatrix"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{Bmatrix} a & b \\ c & d \end{Bmatrix}"></div><span
+                        class="matrix-name">Άγκιστρα</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="cases"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{cases} a & b \\ c & d \end{cases}"></div><span
+                        class="matrix-name">Περιπτώσεις</span>
+                </label>
+                <label class="matrix-type-label"><input type="radio" name="matrix-type" value="aligned"><span
+                        class="matrix-check"></span>
+                    <div class="matrix-preview" data-latex="\begin{aligned} x &= a \\ y &= b \end{aligned}"></div><span
+                        class="matrix-name">Στοιχισμένες</span>
+                </label>
+            </div>
+            <div class="matrix-inputs">
+                <div><label for="matrix-rows">Γραμμές:</label><input type="number" id="matrix-rows" value="3" min="1"
+                        max="10"></div>
+                <div><label for="matrix-cols">Στήλες:</label><input type="number" id="matrix-cols" value="3" min="1"
+                        max="10"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancel" id="cancel-matrix" type="button" title="Κλείσιμο (Esc)">Κλείσιμο</button>
+                <button class="btn-apply" id="apply-matrix" type="button">Εφαρμογή</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Συνδέσμου / Εικόνας / GeoGebra -->
+    <div class="modal-overlay" id="phpbb-media-modal">
+        <div class="modal-content phpbb-media-dialog">
+            <div class="modal-header">
+                <h2 id="phpbb-media-title">Εισαγωγή Συνδέσμου</h2>
+                <button class="modal-close" id="close-phpbb-media" title="Κλείσιμο (Esc)">&times;</button>
+            </div>
+            <div class="phpbb-media-form">
+                <div>
+                    <label id="phpbb-media-url-label" class="phpbb-media-label" for="phpbb-media-url">Διεύθυνση URL:</label>
+                    <input type="text" id="phpbb-media-url" class="phpbb-media-input" placeholder="https://...">
+                </div>
+                <div id="phpbb-media-text-wrap">
+                    <label class="phpbb-media-label" for="phpbb-media-text">Κείμενο συνδέσμου (προαιρετικό):</label>
+                    <input type="text" id="phpbb-media-text" class="phpbb-media-input" placeholder="Κείμενο...">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancel" id="cancel-phpbb-media" type="button" title="Ακύρωση (Esc)">Ακύρωση</button>
+                <button class="btn-apply" id="apply-phpbb-media" type="button">Εισαγωγή</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="latex-ac-popup" id="latex-ac-popup" role="listbox" aria-label="Προτάσεις εντολών LaTeX"></div>
+
+    <script src="js/ui-init.js"></script>
+    <script src="js/data/basic-math.js"></script>
+    <script src="js/data/advanced-math.js"></script>
+    <script src="js/data/stem-science.js"></script>
+    <script type="module" src="js/popup/main.js"></script>
+</body>
+
+</html>

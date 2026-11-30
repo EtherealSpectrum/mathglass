@@ -192,7 +192,7 @@ main > .preview-outer,
 html[data-preview-layout="left"] main {
   display: grid;
   grid-template-areas: "preview resizer editor";
-  grid-template-columns: minmax(140px, var(--preview-width, 46%)) 10px minmax(140px, 1fr);
+  grid-template-columns: minmax(140px, var(--preview-width, 46%)) var(--resizer-size, 10px) minmax(140px, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
@@ -200,7 +200,7 @@ html[data-preview-layout="left"] main {
 html[data-preview-layout="left"] .notepad-body {
   display: grid;
   grid-template-areas: "preview resizer editor";
-  grid-template-columns: minmax(140px, var(--notepad-preview-width, 50%)) 10px minmax(140px, 1fr);
+  grid-template-columns: minmax(140px, var(--notepad-preview-width, 50%)) var(--resizer-size, 10px) minmax(140px, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
@@ -209,7 +209,7 @@ html[data-preview-layout="left"] .notepad-body {
 html[data-preview-layout="right"] main {
   display: grid;
   grid-template-areas: "editor resizer preview";
-  grid-template-columns: minmax(140px, 1fr) 10px minmax(140px, var(--preview-width, 46%));
+  grid-template-columns: minmax(140px, 1fr) var(--resizer-size, 10px) minmax(140px, var(--preview-width, 46%));
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
@@ -217,7 +217,7 @@ html[data-preview-layout="right"] main {
 html[data-preview-layout="right"] .notepad-body {
   display: grid;
   grid-template-areas: "editor resizer preview";
-  grid-template-columns: minmax(140px, 1fr) 10px minmax(140px, var(--notepad-preview-width, 50%));
+  grid-template-columns: minmax(140px, 1fr) var(--resizer-size, 10px) minmax(140px, var(--notepad-preview-width, 50%));
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
@@ -227,7 +227,7 @@ html[data-preview-layout="top"] main {
   display: grid;
   grid-template-areas: "preview" "resizer" "editor";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(80px, var(--preview-height, 170px)) 10px minmax(80px, 1fr);
+  grid-template-rows: minmax(80px, var(--preview-height, 170px)) var(--resizer-size, 10px) minmax(80px, 1fr);
   overflow: hidden;
 }
 
@@ -235,7 +235,7 @@ html[data-preview-layout="top"] .notepad-body {
   display: grid;
   grid-template-areas: "preview" "resizer" "editor";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(110px, var(--notepad-bottom-height, 45%)) 10px minmax(100px, 1fr);
+  grid-template-rows: minmax(110px, var(--notepad-bottom-height, 45%)) var(--resizer-size, 10px) minmax(100px, 1fr);
   overflow: hidden;
 }
 
@@ -244,7 +244,7 @@ html[data-preview-layout="bottom"] main {
   display: grid;
   grid-template-areas: "editor" "resizer" "preview";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(80px, 1fr) 10px minmax(80px, var(--preview-height, 170px));
+  grid-template-rows: minmax(80px, 1fr) var(--resizer-size, 10px) minmax(80px, var(--preview-height, 170px));
   overflow: hidden;
 }
 
@@ -252,7 +252,7 @@ html[data-preview-layout="bottom"] .notepad-body {
   display: grid;
   grid-template-areas: "editor" "resizer" "preview";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(100px, 1fr) 10px minmax(110px, var(--notepad-bottom-height, 45%));
+  grid-template-rows: minmax(100px, 1fr) var(--resizer-size, 10px) minmax(110px, var(--notepad-bottom-height, 45%));
   overflow: hidden;
 }
 
@@ -261,9 +261,9 @@ html[data-preview-layout="left"] main > #resizer-middle,
 html[data-preview-layout="right"] main > #resizer-middle,
 html[data-preview-layout="left"] .notepad-body > #notepad-resizer,
 html[data-preview-layout="right"] .notepad-body > #notepad-resizer {
-  width: 10px;
+  width: var(--resizer-size, 10px);
   height: auto;
-  min-width: 10px;
+  min-width: var(--resizer-size, 10px);
   min-height: 0;
   align-self: stretch;
   justify-self: stretch;
@@ -289,9 +289,9 @@ html[data-preview-layout="bottom"] main > #resizer-middle,
 html[data-preview-layout="top"] .notepad-body > #notepad-resizer,
 html[data-preview-layout="bottom"] .notepad-body > #notepad-resizer {
   width: 100%;
-  height: 10px;
+  height: var(--resizer-size, 10px);
   min-width: 0;
-  min-height: 10px;
+  min-height: var(--resizer-size, 10px);
   align-self: stretch;
   justify-self: stretch;
   cursor: ns-resize;

@@ -1,0 +1,80 @@
+// ============================================================
+//  UI Init — εφαρμόζει άμεσα τις αρχικές κλάσεις πριν το main.js
+// ============================================================
+(function() {
+    try {
+        const tg = document.getElementById('toggle-group');
+        const sb = document.getElementById('settings-btn');
+        if (tg && sb && localStorage.getItem('latex_settings_collapsed') === 'true') {
+            tg.classList.add('hidden');
+            sb.classList.add('active');
+        }
+
+        const applyToggle = (id, key) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const v = localStorage.getItem(key);
+            if (v !== null) el.checked = (v === 'true');
+        };
+        applyToggle('tex-toggle', 'latex_tex_toggle');
+        applyToggle('inline-toggle', 'latex_inline_toggle');
+        applyToggle('displaystyle-toggle', 'latex_displaystyle_toggle');
+
+        const tb = document.getElementById('toolbars-container');
+        if (tb && localStorage.getItem('latex_toolbar_hidden') === 'true') {
+            tb.classList.add('hidden');
+        }
+
+        const npTb = document.getElementById('phpbb-toolbar');
+        const npTbBtn = document.getElementById('notepad-toolbar-toggle-btn');
+        const npTbHidden = localStorage.getItem('latex_notepad_toolbar_hidden') === 'true';
+        if (npTb && npTbHidden) {
+            npTb.classList.add('hidden');
+        }
+        if (npTbBtn) {
+            npTbBtn.classList.toggle('active', !npTbHidden);
+            npTbBtn.setAttribute('aria-pressed', !npTbHidden ? 'true' : 'false');
+        }
+
+        const VALID_LAYOUTS = ['left', 'right', 'top', 'bottom'];
+        const storedLay = localStorage.getItem('latex_preview_layout');
+        const legacyLay = localStorage.getItem('latex_notepad_layout');
+        const lay = VALID_LAYOUTS.includes(storedLay)
+            ? storedLay
+            : (legacyLay === 'right' || legacyLay === 'bottom' ? legacyLay : 'bottom');
+        const npBody = document.querySelector('.notepad-body');
+        if (npBody) {
+            npBody.setAttribute('data-preview-layout', lay);
+            npBody.setAttribute('data-notepad-layout', lay === 'left' || lay === 'right' ? lay : 'bottom');
+        }
+
+        if (localStorage.getItem('latex_preview_hidden') === 'true') {
+            const po = document.querySelector('.preview-outer');
+            const rz = document.getElementById('resizer-middle');
+            const npPo = document.getElementById('notepad-preview-outer');
+            const npRz = document.getElementById('notepad-resizer');
+            if (po) po.classList.add('hidden');
+            if (rz) rz.classList.add('hidden');
+            if (npPo) npPo.classList.add('hidden');
+            if (npRz) npRz.classList.add('hidden');
+        }
+
+        const autoBadges = [
+            ['text-size-auto-badge', 'latex_editor_font_auto'],
+            ['preview-size-auto-badge', 'latex_preview_zoom_auto'],
+            ['toolbar-auto-badge', 'latex_toolbar_scale_auto'],
+            ['header-btn-auto-badge', 'latex_header_btn_scale_auto']
+        ];
+
+        for (let i = 0; i < autoBadges.length; i++) {
+            const badgeId = autoBadges[i][0];
+            const key = autoBadges[i][1];
+            const el = document.getElementById(badgeId);
+            if (!el) continue;
+            const v = localStorage.getItem(key);
+            const active = (v === null) ? true : (v === 'true');
+            el.classList.toggle('active', active);
+            el.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+    } catch (e) { /* ignore */ }
+})();

@@ -1,6 +1,7 @@
 import { KEYS } from '../../core/constants.js';
 import { $, on, clamp } from '../../core/dom.js';
 import { get, set, mirrorGet, mirrorSet } from '../../core/storage.js';
+import { replaceRangePreservingUndo } from '../../core/latex-nav.js';
 import { state } from '../settings.js';
 import { wrappedCode, copyText, insertTextToPage } from '../actions.js';
 import { npState } from './state.js';
@@ -23,11 +24,9 @@ export function wrapInNotepad(before, after, fallback = '', renderFn) {
   const sel = ta.value.slice(s, e);
   const inner = sel || fallback;
   const text = before + inner + after;
-  let ok = false;
-  try { ok = document.execCommand('insertText', false, text); } catch { }
-  if (!ok) ta.setRangeText(text, s, e, 'preserve');
-  if (!sel && after) ta.setSelectionRange(s + before.length, s + before.length + fallback.length);
-  else ta.setSelectionRange(s + text.length, s + text.length);
+  const newStart = (!sel && after) ? s + before.length : s + text.length;
+  const newEnd = (!sel && after) ? s + before.length + fallback.length : newStart;
+  replaceRangePreservingUndo(ta, s, e, text, newStart, newEnd);
 
   const follow = Boolean(state.previewFollowEnabled);
   if (follow) state.notepadUserScrolled = false;
@@ -185,6 +184,7 @@ export function initNotepadActions(ac, { renderHybridPreview }) {
   get([KEYS.notepadText, KEYS.notepadWidth, KEYS.notepadBottomHeight]).then(r => {
     if (typeof r[KEYS.notepadText] === 'string' && !ta.value) {
       ta.value = r[KEYS.notepadText];
+      window.__resetTextareaHistory?.(ta);
       renderHybridPreview(true, false);
       window.__refreshSyntaxHighlight?.();
       window.__refreshNotepadCaret?.();
@@ -245,8 +245,7 @@ export function initNotepadActions(ac, { renderHybridPreview }) {
       if (clearBtn.dataset.confirm !== '1') { clearBtn.dataset.confirm = '1'; clearBtn.classList.add('confirming'); clearBtn.textContent = 'Σίγουρα;'; clearTimer = setTimeout(resetClear, 3000); return; }
       resetClear();
       try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
-      ta.select();
-      try { document.execCommand('insertText', false, ''); } catch { ta.value = ''; }
+      replaceRangePreservingUndo(ta, 0, ta.value.length, '', 0, 0);
       const follow = Boolean(state.previewFollowEnabled);
       if (follow) state.notepadUserScrolled = false;
       renderHybridPreview(true, follow);

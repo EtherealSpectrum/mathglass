@@ -102,31 +102,7 @@ function bindPreviewResizer(sig) {
     document.documentElement.style.setProperty('--preview-height', clamped + 'px');
   };
 
-  on(rz, 'pointerdown', e => {
-    e.preventDefault();
-    const axis = getPreviewSplitAxis();
-    const isHoriz = axis === 'left' || axis === 'right';
-    const mainEl = document.querySelector('main');
-    const maxW = Math.max(140, (mainEl?.clientWidth || innerWidth) - 140);
-    const maxH = Math.max(minHGetter(), (mainEl?.clientHeight || innerHeight) - 62);
-    const curW = state.previewWrap.parentElement?.offsetWidth || state.previewWrap.offsetWidth;
-    const curH = state.previewWrap.offsetHeight;
-    start = {
-      axis,
-      isHoriz,
-      x: e.clientX,
-      y: e.clientY,
-      w: curW,
-      h: curH,
-      max: isHoriz ? maxW : maxH,
-      val: isHoriz ? curW : curH,
-    };
-    rz.classList.add('active');
-    document.body.classList.add('is-resizing');
-    rz.setPointerCapture(e.pointerId);
-  }, false, sig);
-
-  on(rz, 'pointermove', e => {
+  const onMove = e => {
     if (!start) return;
     if (start.isHoriz) {
       const delta = start.axis === 'left' ? (e.clientX - start.x) : (start.x - e.clientX);
@@ -141,19 +117,48 @@ function bindPreviewResizer(sig) {
       mirrorSet(KEYS.previewHeight, v);
     }
     window.__reportNaturalSize?.(50);
-  }, false, sig);
+  };
 
   const endRz = e => {
     if (!start) return;
-    const { isHoriz, val } = start;
+    const { isHoriz, val, pointerId } = start;
     start = null;
-    try { rz.releasePointerCapture(e.pointerId); } catch { }
+    try { rz.releasePointerCapture(e?.pointerId ?? pointerId); } catch { }
     rz.classList.remove('active');
     document.body.classList.remove('is-resizing');
     if (!isHoriz && typeof val === 'number') set(KEYS.previewHeight, val);
   };
-  on(rz, 'pointerup', endRz, false, sig);
-  on(rz, 'pointercancel', endRz, false, sig);
+
+  on(rz, 'pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    const axis = getPreviewSplitAxis();
+    const isHoriz = axis === 'left' || axis === 'right';
+    const mainEl = document.querySelector('main');
+    const maxW = Math.max(140, (mainEl?.clientWidth || innerWidth) - 140);
+    const maxH = Math.max(minHGetter(), (mainEl?.clientHeight || innerHeight) - 62);
+    const curW = state.previewWrap.parentElement?.offsetWidth || state.previewWrap.offsetWidth;
+    const curH = state.previewWrap.offsetHeight;
+    start = {
+      axis,
+      isHoriz,
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      w: curW,
+      h: curH,
+      max: isHoriz ? maxW : maxH,
+      val: isHoriz ? curW : curH,
+    };
+    rz.classList.add('active');
+    document.body.classList.add('is-resizing');
+    try { rz.setPointerCapture(e.pointerId); } catch { }
+  }, { passive: false }, sig);
+
+  on(window, 'pointermove', onMove, false, sig);
+  on(window, 'pointerup', endRz, false, sig);
+  on(window, 'pointercancel', endRz, false, sig);
+  on(window, 'blur', endRz, false, sig);
 
   const cachedH = mirrorGet(KEYS.previewHeight, 'num');
   if (cachedH > 0) applySavedHeight(cachedH);

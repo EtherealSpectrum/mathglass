@@ -1,11 +1,18 @@
 import { KEYS } from '../../core/constants.js';
 import { $, on, rafThrottle } from '../../core/dom.js';
-import { computeCtrlArrowTarget, replaceRangePreservingUndo } from '../../core/latex-nav.js';
+import {
+  computeCtrlArrowTarget,
+  replaceRangePreservingUndo,
+  applyPlainTextPasteEvent,
+} from '../../core/latex-nav.js';
+import { bindTextareaHistory, runWithHistoryCapture } from '../../core/text-history.js';
 import { set } from '../../core/storage.js';
 import { state } from '../settings.js';
 import { isAutoDollarWrapEnabled } from '../notepad/state.js';
 import { isCursorInsideKaTeX } from '../notepad/tokenizer.js';
-import { wireAutocomplete } from './autocomplete.js';
+import { wireAutocomplete, updateLatexAutocompleteFor } from './autocomplete.js';
+import { ensureTextareaOffsetVisible } from '../preview.js';
+import { initMobileSpacebar } from './mobile-spacebar.js';
 
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
@@ -26,12 +33,17 @@ export function initEditorHandlers(ac) {
   const sig = ac.signal;
   let pendingScroll = false;
   let pendingClickFocus = null;
+  let recentPointerAt = 0;
+  let lastSelSig = '';
   let saveTimer = null;
 
   const scheduleDraftSave = () => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => set(KEYS.draft, state.ta.value), 200);
+    saveTimer = setTimeout(() => {
+      if (state.ta) set(KEYS.draft, state.ta.value);
+    }, 200);
   };
+  sig?.addEventListener('abort', () => clearTimeout(saveTimer), { once: true });
 
   const flushPreview = rafThrottle(() => {
     const shouldScroll = pendingScroll && Boolean(state.previewFollowEnabled);
@@ -45,6 +57,7 @@ export function initEditorHandlers(ac) {
   });
 
   on(state.ta, 'pointerdown', () => {
+    recentPointerAt = performance.now();
     state.previewNavActive = false;
     if (!(state.ta.value || '').trim()) window.__renderPreview?.(false);
     pendingClickFocus = document.activeElement !== state.ta
@@ -52,7 +65,95 @@ export function initEditorHandlers(ac) {
       : null;
   }, true, sig);
 
-  on(state.ta, 'input', () => {
+  let isApplyingAutoEdit = false;
+  let suppressNextInputChar = '';
+  let pendingBeforeInput = null;
+
+  const afterEditorMutation = () => {
+    window.__draftUserEdited = true;
+    const follow = Boolean(state.previewFollowEnabled);
+    if (follow) state.userScrolled = false;
+    pendingScroll = follow;
+    flushPreview();
+    window.__refreshSyntaxHighlight?.();
+    updateLatexAutocompleteFor(state.ta);
+    scheduleDraftSave();
+  };
+
+  const runEditorAutoChar = (ch, preSnap = null) => {
+    if (!state.autoBracesEnabled) return false;
+    if (ch !== '{' && ch !== '}' && ch !== '^' && ch !== '_') return false;
+
+    const val = preSnap ? preSnap.value : (state.ta.value || '');
+    const s = preSnap ? preSnap.s : (state.ta.selectionStart ?? val.length);
+    const en = preSnap ? preSnap.en : (state.ta.selectionEnd ?? s);
+    const sel = val.slice(s, en);
+
+    const applyReplaced = (replacement, ns, ne) => {
+      isApplyingAutoEdit = true;
+      try {
+        if (preSnap) {
+          runWithHistoryCapture(state.ta, () => {
+            state.ta.value = val;
+            replaceRangePreservingUndo(state.ta, s, en, replacement, ns, ne);
+          }, 'programmatic');
+        } else {
+          replaceRangePreservingUndo(state.ta, s, en, replacement, ns, ne);
+        }
+      } finally {
+        isApplyingAutoEdit = false;
+      }
+      afterEditorMutation();
+    };
+
+    if (ch === '{' && !isEscapedAt(val, s)) {
+      applyReplaced(`{${sel}}`, s + 1, s + 1 + sel.length);
+      return true;
+    }
+    if (ch === '}' && s === en && val[s] === '}' && !isEscapedAt(val, s)) {
+      isApplyingAutoEdit = true;
+      try {
+        if (preSnap) state.ta.value = val;
+        state.ta.setSelectionRange(s + 1, s + 1);
+      } finally {
+        isApplyingAutoEdit = false;
+      }
+      if (preSnap) window.__refreshSyntaxHighlight?.();
+      if (state.previewFollowEnabled) pendingScroll = true;
+      flushPreview();
+      return true;
+    }
+    if ((ch === '^' || ch === '_') && !isEscapedAt(val, s) && (sel.length > 0 || val[s] !== '{')) {
+      applyReplaced(`${ch}{${sel}}`, s + 2, s + 2 + sel.length);
+      return true;
+    }
+    return false;
+  };
+
+  on(state.ta, 'input', e => {
+    const typed = typeof e?.data === 'string' ? e.data : '';
+    const isImeInsert = e?.inputType === 'insertText' || e?.inputType === 'insertCompositionText';
+    if (!isApplyingAutoEdit && isImeInsert && typed.length === 1) {
+      if (suppressNextInputChar === typed) {
+        suppressNextInputChar = '';
+        e.__mgAutoPairHandled = true;
+      } else if (typed === '{' || typed === '}' || typed === '^' || typed === '_') {
+        const curVal = state.ta.value || '';
+        const pos = state.ta.selectionStart ?? curVal.length;
+        const snap = pendingBeforeInput && pendingBeforeInput.data === typed
+          ? pendingBeforeInput
+          : (pos > 0 && curVal[pos - 1] === typed
+            ? { value: curVal.slice(0, pos - 1) + curVal.slice(pos), s: pos - 1, en: pos - 1 }
+            : null);
+        pendingBeforeInput = null;
+        if (snap && runEditorAutoChar(typed, snap)) {
+          e.__mgAutoPairHandled = true;
+          return;
+        }
+      }
+    }
+    pendingBeforeInput = null;
+    suppressNextInputChar = '';
     window.__draftUserEdited = true;
     const follow = Boolean(state.previewFollowEnabled);
     if (follow) state.userScrolled = false;
@@ -60,6 +161,13 @@ export function initEditorHandlers(ac) {
     flushPreview();
     scheduleDraftSave();
   }, false, sig);
+
+  bindTextareaHistory(state.ta, {
+    signal: sig,
+    onRestore: () => {
+      afterEditorMutation();
+    },
+  });
 
   const syncCursor = () => flushPreview();
   for (const ev of ['keyup', 'mouseup', 'click', 'select']) {
@@ -78,8 +186,60 @@ export function initEditorHandlers(ac) {
     }
     syncCursor();
   }, false, sig);
+
+  on(state.ta, 'paste', e => {
+    if (applyPlainTextPasteEvent(e, state.ta)) afterEditorMutation();
+  }, false, sig);
+
+  on(state.ta, 'beforeinput', e => {
+    if (isApplyingAutoEdit) return;
+    if (e.inputType === 'insertFromPaste') {
+      if (applyPlainTextPasteEvent(e, state.ta)) afterEditorMutation();
+      return;
+    }
+    const data = typeof e.data === 'string' ? e.data : '';
+    if ((e.inputType === 'insertText' || e.inputType === 'insertCompositionText') && data.length === 1) {
+      if (data === '{' || data === '}' || data === '^' || data === '_') {
+        const val = state.ta.value || '';
+        const s = state.ta.selectionStart ?? val.length;
+        const en = state.ta.selectionEnd ?? s;
+        pendingBeforeInput = { value: val, s, en, data };
+        if (e.cancelable !== false && e.inputType === 'insertText' && runEditorAutoChar(data)) {
+          e.preventDefault();
+          suppressNextInputChar = data;
+          queueMicrotask(() => { if (suppressNextInputChar === data) suppressNextInputChar = ''; });
+          pendingBeforeInput = null;
+        }
+        return;
+      }
+    }
+    pendingBeforeInput = null;
+  }, false, sig);
+
+  const flushSelSideEffects = rafThrottle(() => {
+    if (document.activeElement !== state.ta) return;
+    const s = state.ta.selectionStart ?? 0;
+    const en = state.ta.selectionEnd ?? s;
+    if (performance.now() - recentPointerAt > 180 && !state.previewNavActive) {
+      try { ensureTextareaOffsetVisible(state.ta, state.ta.selectionDirection === 'backward' ? s : en); } catch { }
+    }
+    updateLatexAutocompleteFor(state.ta);
+  });
+
   on(document, 'selectionchange', () => {
-    if (document.activeElement === state.ta) syncCursor();
+    if (document.activeElement !== state.ta) return;
+    const s = state.ta.selectionStart ?? 0;
+    const en = state.ta.selectionEnd ?? s;
+    const sigNow = `${s}:${en}:${(state.ta.value || '').length}`;
+    if (sigNow !== lastSelSig) {
+      lastSelSig = sigNow;
+      if (performance.now() - recentPointerAt > 180 && !state.previewNavActive && state.previewFollowEnabled) {
+        state.userScrolled = false;
+        pendingScroll = true;
+      }
+      flushSelSideEffects();
+    }
+    syncCursor();
   }, false, sig);
 
   on(state.ta, 'keydown', e => {
@@ -87,6 +247,7 @@ export function initEditorHandlers(ac) {
       state.userScrolled = false;
       pendingScroll = true;
     }
+    if (e.isComposing || e.keyCode === 229) return;
 
     const isAltGr = e.ctrlKey && e.altKey && !e.metaKey;
     const noMod = !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -95,43 +256,22 @@ export function initEditorHandlers(ac) {
       const val = state.ta.value || '';
       const s = state.ta.selectionStart ?? val.length;
       const en = state.ta.selectionEnd ?? s;
-      const sel = val.slice(s, en);
 
-      if (e.key === '{' && !isEscapedAt(val, s)) {
-        e.preventDefault();
-        replaceRangePreservingUndo(state.ta, s, en, `{${sel}}`, s + 1, s + 1 + sel.length);
-        window.__draftUserEdited = true;
-        pendingScroll = Boolean(state.previewFollowEnabled);
-        flushPreview();
-        window.__refreshSyntaxHighlight?.();
-        scheduleDraftSave();
-        return;
-      }
-      if (e.key === '}' && s === en && val[s] === '}' && !isEscapedAt(val, s)) {
-        e.preventDefault();
-        state.ta.setSelectionRange(s + 1, s + 1);
-        if (state.previewFollowEnabled) pendingScroll = true;
-        flushPreview();
-        return;
+      if (e.key === '{' || e.key === '}' || e.key === '^' || e.key === '_') {
+        if (runEditorAutoChar(e.key)) {
+          e.preventDefault();
+          return;
+        }
       }
       if (noMod && e.key === 'Backspace' && s === en && s > 0 && val[s - 1] === '{' && val[s] === '}' && !isEscapedAt(val, s - 1)) {
         e.preventDefault();
-        replaceRangePreservingUndo(state.ta, s - 1, s + 1, '', s - 1, s - 1);
-        window.__draftUserEdited = true;
-        pendingScroll = Boolean(state.previewFollowEnabled);
-        flushPreview();
-        window.__refreshSyntaxHighlight?.();
-        scheduleDraftSave();
-        return;
-      }
-      if ((e.key === '^' || e.key === '_') && !isEscapedAt(val, s) && (sel.length > 0 || val[s] !== '{')) {
-        e.preventDefault();
-        replaceRangePreservingUndo(state.ta, s, en, `${e.key}{${sel}}`, s + 2, s + 2 + sel.length);
-        window.__draftUserEdited = true;
-        pendingScroll = Boolean(state.previewFollowEnabled);
-        flushPreview();
-        window.__refreshSyntaxHighlight?.();
-        scheduleDraftSave();
+        isApplyingAutoEdit = true;
+        try {
+          replaceRangePreservingUndo(state.ta, s - 1, s + 1, '', s - 1, s - 1);
+        } finally {
+          isApplyingAutoEdit = false;
+        }
+        afterEditorMutation();
         return;
       }
     }
@@ -162,6 +302,7 @@ export function initEditorHandlers(ac) {
 
   wireAutocomplete(state.ta, sig);
   wireAutocomplete($('#notepad-input'), sig);
+  initMobileSpacebar(ac);
 }
 
 /**
@@ -188,16 +329,9 @@ export function insertSnippet(before, after) {
   const actualAfter = shouldWrapDollar ? after + '$' : after;
   const text = actualBefore + sel + actualAfter;
 
-  let ok = false;
-  try { ok = document.execCommand('insertText', false, text); } catch { }
-  if (!ok) {
-    target.setRangeText(text, s, e, 'preserve');
-    target.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-
   let pos = s + actualBefore.length + sel.length + (shouldWrapDollar ? actualAfter.length : 0);
   if (!sel.length && actualAfter.length) pos = s + actualBefore.length;
-  target.setSelectionRange(pos, pos);
+  replaceRangePreservingUndo(target, s, e, text, pos, pos);
 
   const follow = Boolean(state.previewFollowEnabled);
   if (npTa) {

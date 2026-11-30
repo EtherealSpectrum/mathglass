@@ -1,0 +1,15 @@
+{
+  "appId": "com.etherealspectrum.mathglass",
+  "appName": "MathGlass",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#14161b",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

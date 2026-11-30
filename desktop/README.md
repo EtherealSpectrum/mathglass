@@ -33,4 +33,4 @@ npm run pack
 ```
 
 Τα τελικά αρχεία Release παράγονται στον φάκελο `desktop/dist/`.
-*(Προαιρετικά: για προσαρμοσμένο εικονίδιο installer στα Windows, τοποθέτησε ένα αρχείο `icon.ico` τουλάχιστον 256×256 στον φάκελο `desktop/build/`.)*
+*(Το εικονίδιο της εφαρμογής ενσωματώνεται αυτόματα στα `.exe` και στον installer από τα `desktop/build/icon.ico` & `desktop/build/icon.png`.)*

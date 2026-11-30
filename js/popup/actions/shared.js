@@ -25,6 +25,29 @@ export function showErrorToast(msg) {
 }
 
 export function triggerDownload(blob, filename) {
+  if (typeof window !== 'undefined' && window.MathGlassAndroid && typeof window.MathGlassAndroid.saveBase64File === 'function') {
+    blobToDataUrl(blob).then(dataUrl => {
+      if (!dataUrl) throw new Error('empty-data-url');
+      const commaIdx = dataUrl.indexOf(',');
+      const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+      const mimeType = blob.type || 'application/octet-stream';
+      const saved = window.MathGlassAndroid.saveBase64File(base64, mimeType, filename);
+      if (!saved) showErrorToast('Αποτυχία αποθήκευσης αρχείου στη συσκευή.');
+    }).catch(() => showErrorToast('Αποτυχία αποθήκευσης αρχείου στη συσκευή.'));
+    return;
+  }
+
+  const isMobileTouch = typeof document !== 'undefined' && document.documentElement?.getAttribute('data-mobile') === 'true';
+  if (isMobileTouch && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: filename }).catch(() => {});
+        return;
+      }
+    } catch { }
+  }
+
   const u = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = u;

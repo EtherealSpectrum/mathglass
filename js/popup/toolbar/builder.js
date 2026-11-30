@@ -13,8 +13,19 @@ export const TOOLBAR_DATASETS = {
 let openPanelId = null;
 let hoverTimer = null;
 let anchor = null;
+let openTriggerBtn = null;
+let openedByTap = false;
+let lastTouchAt = 0;
 const popupGridCache = new Map();
 let hooks = { onCloseAll: null, onRefreshRecent: null, onToggleSearch: null };
+
+function markTouchInteraction() {
+  lastTouchAt = Date.now();
+}
+
+function isRecentTouchInteraction() {
+  return Date.now() - lastTouchAt < 700;
+}
 
 /**
  * Registers cross-module UI hooks for popup closing, recent refresh, and search trigger.
@@ -42,18 +53,23 @@ function addToRecent(item) {
 }
 
 /**
- * Closes the active hover symbol-group popup (`#panel-popup`).
+ * Closes the active symbol-group popup (`#panel-popup`) and resets expanded states.
  * @returns {void}
  */
 export function closePopup() {
+  clearTimeout(hoverTimer);
   const p = $('#panel-popup');
-  if (!p) return;
-  p.classList.remove('active');
+  if (p) p.classList.remove('active');
+  if (anchor?.classList) anchor.classList.remove('popup-open');
+  if (openTriggerBtn?.setAttribute) openTriggerBtn.setAttribute('aria-expanded', 'false');
   openPanelId = null;
   anchor = null;
+  openTriggerBtn = null;
+  openedByTap = false;
 }
 
 const scheduleClose = () => {
+  if (openedByTap || isRecentTouchInteraction()) return;
   clearTimeout(hoverTimer);
   hoverTimer = setTimeout(closePopup, 180);
 };
@@ -106,11 +122,26 @@ export function makeCell(item, clickable) {
   return c;
 }
 
-function openGroupPopup(group, panelEl, items) {
+export function openGroupPopup(group, panelEl, items, options = {}) {
+  const { viaTap = false, triggerEl = null } = options;
   const popup = $('#panel-popup');
-  if (!popup) return;
-  if (openPanelId === group.id && popup.classList.contains('active')) return;
+  if (!popup) return false;
+  const isAlreadyOpen = openPanelId === group.id && popup.classList.contains('active');
+  if (isAlreadyOpen) {
+    if (viaTap) {
+      closePopup();
+      return false;
+    }
+    return true;
+  }
+
+  if (anchor && anchor !== panelEl && anchor.classList) anchor.classList.remove('popup-open');
+  if (openTriggerBtn && openTriggerBtn !== triggerEl && openTriggerBtn.setAttribute) {
+    openTriggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
   openPanelId = group.id;
+  openedByTap = Boolean(viaTap);
   const cols = Math.max(3, Math.round(Math.max(4, Math.min(8, group.previewCols * 2)) / Math.max(1, state.toolbarScale)));
   const cacheKey = `${state.dataset}:${group.id}:${cols}:${state.toolbarScale}`;
   let grid = popupGridCache.get(cacheKey);
@@ -125,12 +156,16 @@ function openGroupPopup(group, panelEl, items) {
   }
   popup.replaceChildren(grid);
   anchor = panelEl;
+  openTriggerBtn = triggerEl || panelEl?.querySelector?.('.cc-chevron') || null;
+  if (panelEl?.classList) panelEl.classList.add('popup-open');
+  if (openTriggerBtn?.setAttribute) openTriggerBtn.setAttribute('aria-expanded', 'true');
   positionPopup(popup, panelEl);
   popup.onmouseenter = () => clearTimeout(hoverTimer);
   popup.onmouseleave = scheduleClose;
+  return true;
 }
 
-function createPanel(group) {
+export function createPanel(group) {
   const panel = document.createElement('div');
   panel.className = 'cc-panel';
   panel.title = group.title;
@@ -141,15 +176,49 @@ function createPanel(group) {
   const rest = group.items.slice(limit);
   group.items.slice(0, limit).forEach(it => prev.appendChild(makeCell(it, true)));
   panel.appendChild(prev);
+
+  let chevronBtn = null;
   if (rest.length) {
-    const ch = document.createElement('span');
-    ch.className = 'cc-chevron';
-    ch.textContent = '▼';
-    panel.appendChild(ch);
+    panel.classList.add('has-more');
+    chevronBtn = document.createElement('button');
+    chevronBtn.type = 'button';
+    chevronBtn.className = 'cc-chevron';
+    chevronBtn.textContent = '▼';
+    chevronBtn.setAttribute('aria-haspopup', 'true');
+    chevronBtn.setAttribute('aria-expanded', 'false');
+    chevronBtn.setAttribute('aria-label', `Περισσότερα σύμβολα: ${group.title}`);
+    chevronBtn.title = `Άνοιγμα υποκατηγορίας (${group.title})`;
+    on(chevronBtn, 'mousedown', e => e.preventDefault());
+    on(chevronBtn, 'pointerdown', e => {
+      if (e.pointerType === 'touch') markTouchInteraction();
+    });
+    on(chevronBtn, 'click', e => {
+      e.stopPropagation();
+      clearTimeout(hoverTimer);
+      openGroupPopup(group, panel, rest, { viaTap: true, triggerEl: chevronBtn });
+    });
+    panel.appendChild(chevronBtn);
   }
-  on(panel, 'mouseenter', () => {
+
+  on(panel, 'pointerdown', e => {
+    if (e.pointerType === 'touch') markTouchInteraction();
+  });
+  on(panel, 'touchstart', markTouchInteraction, { passive: true });
+  on(panel, 'click', e => {
+    if (!rest.length) return;
+    if (e.target.closest?.('.cc-cell') || e.target.closest?.('.cc-chevron')) return;
+    e.stopPropagation();
     clearTimeout(hoverTimer);
-    rest.length ? openGroupPopup(group, panel, rest) : closePopup();
+    openGroupPopup(group, panel, rest, { viaTap: true, triggerEl: chevronBtn });
+  });
+  on(panel, 'mouseenter', () => {
+    if (isRecentTouchInteraction()) return;
+    clearTimeout(hoverTimer);
+    if (rest.length) {
+      openGroupPopup(group, panel, rest, { viaTap: false, triggerEl: chevronBtn });
+    } else if (!openedByTap) {
+      closePopup();
+    }
   });
   on(panel, 'mouseleave', scheduleClose);
   return panel;

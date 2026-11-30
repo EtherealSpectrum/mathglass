@@ -773,6 +773,39 @@ test('createWinDwm hides matching-monitor Windows taskbar during fullscreen and 
   assert.equal(dwm.restoreTaskbar(), false);
 });
 
+test('desktop build configuration embeds valid multi-size icon.ico and 256x256 icon.png for electron-builder', async () => {
+  const fs = await import('node:fs');
+  const pkgRaw = fs.readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8');
+  const pkg = JSON.parse(pkgRaw);
 
+  assert.equal(pkg.build.icon, 'build/icon.png');
+  assert.equal(pkg.build.directories.buildResources, 'build');
+  assert.equal(pkg.build.win.icon, 'build/icon.ico');
+  assert.equal(pkg.build.nsis.installerIcon, 'build/icon.ico');
+  assert.equal(pkg.build.nsis.uninstallerIcon, 'build/icon.ico');
+  assert.equal(pkg.build.nsis.installerHeaderIcon, 'build/icon.ico');
+  assert.equal(pkg.build.mac.icon, 'build/icon.png');
+  assert.equal(pkg.build.linux.icon, 'build/icon.png');
 
+  const icoBuf = fs.readFileSync(new URL('../desktop/build/icon.ico', import.meta.url));
+  assert.equal(icoBuf.readUInt16LE(0), 0);
+  assert.equal(icoBuf.readUInt16LE(2), 1);
+  const iconCount = icoBuf.readUInt16LE(4);
+  assert.ok(iconCount >= 4);
 
+  const dims = [];
+  for (let i = 0; i < iconCount; i++) {
+    const base = 6 + i * 16;
+    const w = icoBuf.readUInt8(base) || 256;
+    const h = icoBuf.readUInt8(base + 1) || 256;
+    dims.push(`${w}x${h}`);
+  }
+  assert.ok(dims.includes('256x256'));
+  assert.ok(dims.includes('48x48'));
+  assert.ok(dims.includes('16x16'));
+
+  const pngBuf = fs.readFileSync(new URL('../desktop/build/icon.png', import.meta.url));
+  assert.equal(pngBuf.readUInt32BE(16), 256);
+  assert.equal(pngBuf.readUInt32BE(20), 256);
+  assert.equal(pngBuf[25], 6); // 8-bit RGBA
+});

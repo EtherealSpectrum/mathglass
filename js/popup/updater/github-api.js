@@ -18,12 +18,15 @@ export function ensureHttpsUrl(rawUrl) {
 /**
  * Detects the active runtime platform bucket for selecting GitHub release assets.
  *
- * @param {{ isDesktop?: boolean, isPortable?: boolean }} [env]
- * @returns {'desktop-exe' | 'desktop-zip' | 'extension-zip'}
+ * @param {{ isDesktop?: boolean, isPortable?: boolean, isMobile?: boolean, isAndroid?: boolean }} [env]
+ * @returns {'desktop-exe' | 'desktop-zip' | 'android-apk' | 'extension-zip'}
  */
 export function detectRuntimePlatform(env = {}) {
   if (env.isDesktop) {
     return env.isPortable ? 'desktop-zip' : 'desktop-exe';
+  }
+  if (env.isMobile || env.isAndroid) {
+    return 'android-apk';
   }
   return 'extension-zip';
 }
@@ -32,15 +35,33 @@ export function detectRuntimePlatform(env = {}) {
  * Selects the matching HTTPS release asset for the active MathGlass platform.
  *
  * @param {{ assets?: Array<{ name: string, browser_download_url: string, size?: number }> }} release
- * @param {'desktop-exe' | 'desktop-zip' | 'extension-zip'} [platform]
+ * @param {'desktop-exe' | 'desktop-zip' | 'android-apk' | 'extension-zip'} [platform]
  * @returns {{ name: string, url: string, size: number, platform: string } | null}
  */
 export function selectReleaseAsset(release, platform = 'extension-zip') {
   const assets = Array.isArray(release?.assets) ? release.assets : [];
   const patterns = {
-    'desktop-exe': [/^MathGlass-Desktop-.*-win-x64\.exe$/i, /^MathGlass-Desktop-.*-win-x64\.zip$/i],
-    'desktop-zip': [/^MathGlass-Desktop-.*-win-x64\.zip$/i, /^MathGlass-Desktop-.*-win-x64\.exe$/i],
-    'extension-zip': [/^MathGlass-Web-Extension-.*\.zip$/i],
+    'desktop-exe': [
+      /^MathGlass-Desktop-.*-win-x64\.exe$/i,
+      /Desktop.*\.exe$/i,
+      /^MathGlass-Desktop-.*-win-x64\.zip$/i,
+      /Desktop.*\.zip$/i,
+    ],
+    'desktop-zip': [
+      /^MathGlass-Desktop-.*-win-x64\.zip$/i,
+      /Desktop.*\.zip$/i,
+      /^MathGlass-Desktop-.*-win-x64\.exe$/i,
+      /Desktop.*\.exe$/i,
+    ],
+    'android-apk': [
+      /^MathGlass-Android-.*-universal\.apk$/i,
+      /^MathGlass-Android-.*\.apk$/i,
+      /Android.*\.apk$/i,
+    ],
+    'extension-zip': [
+      /^MathGlass-Web-Extension-.*\.zip$/i,
+      /Web-Extension.*\.zip$/i,
+    ],
   };
 
   const candidates = patterns[platform] || patterns['extension-zip'];

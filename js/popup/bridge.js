@@ -184,6 +184,7 @@ export function init(ac) {
   get([KEYS.draft]).then(r => {
     if (typeof r[KEYS.draft] === 'string' && !window.__draftUserEdited) {
       state.ta.value = r[KEYS.draft];
+      window.__resetTextareaHistory?.(state.ta);
       window.__renderPreview?.();
       window.__refreshSyntaxHighlight?.();
       window.__syncHighlightFont?.('latex-input');

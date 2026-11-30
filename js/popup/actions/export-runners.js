@@ -46,7 +46,11 @@ export async function runExport(mode, format, btn) {
         format: [Math.max(120, cw + 48), Math.max(80, ch + 48)],
       });
       doc.addImage(canvas.toDataURL('image/png'), 'PNG', 24, 24, cw, ch);
-      doc.save(`${baseName}.pdf`);
+      if (window.MathGlassAndroid?.saveBase64File || document.documentElement?.getAttribute('data-mobile') === 'true') {
+        triggerDownload(doc.output('blob'), `${baseName}.pdf`);
+      } else {
+        doc.save(`${baseName}.pdf`);
+      }
       if (btn) feedback(btn, 'Έτοιμο!', '#4caf50');
     } else if (format === 'bbcode-tex' || format === 'bbcode') {
       const tag = format === 'bbcode-tex' ? 'tex' : 'latex';

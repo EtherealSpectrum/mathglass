@@ -3,6 +3,10 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#14161b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="description" content="Σύνταξη εξισώσεων LaTeX &amp; σημειωματάριο phpBB με ζωντανή προεπισκόπηση KaTeX, αυτόματα άγκιστρα και εξαγωγή PNG/PDF/SVG.">
     <link rel="icon" type="image/png" href="icons/icon48.png">
     <title>MathGlass — Επεξεργαστής LaTeX &amp; phpBB</title>
@@ -42,7 +46,7 @@
     <main>
         <div class="highlight-wrap" id="latex-highlight-wrap">
             <pre class="highlight-layer" id="latex-highlight" aria-hidden="true"></pre>
-            <textarea id="latex-input" spellcheck="false">x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}</textarea>
+            <textarea id="latex-input" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="enter">x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}</textarea>
         </div>
         <div class="resizer" id="resizer-middle" title="Σύρετε για αλλαγή ύψους προεπισκόπησης"></div>
         <div class="preview-outer">
@@ -96,6 +100,8 @@
                     <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
             </button>
+            <button class="notepad-clear-safe editor-clear-safe" id="editor-clear-btn" type="button"
+                title="Εκκαθάριση πεδίου εξίσωσης">Εκκαθάριση</button>
             <button class="action ghost" id="copy-btn" type="button"
                 title="Αντιγραφή εξίσωσης στο πρόχειρο (Alt+C)">Αντιγραφή</button>
             <div class="export-dropdown">
@@ -207,7 +213,7 @@
             <div class="highlight-wrap" id="notepad-highlight-wrap">
                 <pre class="highlight-layer notepad-font" id="notepad-highlight" aria-hidden="true"></pre>
                 <div class="highlight-layer notepad-font np-caret-mirror" id="notepad-caret-mirror" aria-hidden="true"></div>
-                <textarea id="notepad-input" spellcheck="true"
+                <textarea id="notepad-input" spellcheck="true" enterkeyhint="enter"
                     placeholder="Γράψτε πεζό κείμενο phpBB ([b], [list], [quote], [hide], [ggb]) και εξισώσεις με [tex]...[/tex], $...$ ή $$...$$…"></textarea>
                 <span class="np-editor-caret" id="notepad-editor-caret" aria-hidden="true"></span>
                 <div class="notepad-counter" id="notepad-counter" aria-live="polite">0 λέξεις · 0 χαρακτήρες</div>

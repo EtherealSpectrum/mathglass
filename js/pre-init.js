@@ -17,18 +17,35 @@
     var root = document.documentElement;
     var isDesktop = Boolean((window.mathglassDesktop && window.mathglassDesktop.isDesktop) || /[?&]mode=desktop\b/.test(location.search));
     var isExtension = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
+    var isCapacitorNative = Boolean(
+      (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
+      window.MathGlassAndroid ||
+      location.protocol === 'capacitor:' ||
+      /[?&]mode=mobile\b/.test(location.search)
+    );
+    var isTouch = Boolean(
+      isCapacitorNative ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
+    );
     if (isDesktop) {
       root.setAttribute('data-desktop', 'true');
     } else if (!isExtension) {
       root.setAttribute('data-web-standalone', 'true');
+    }
+    if (isCapacitorNative) {
+      root.setAttribute('data-mobile', 'true');
+    }
+    if (isTouch) {
+      root.setAttribute('data-touch', 'true');
     }
     var t = localStorage.getItem('latex_theme');
     root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
 
     var tr = localStorage.getItem('latex_transparency_level');
     var parsedTr = tr !== null ? parseFloat(tr) : NaN;
-    var level = !Number.isNaN(parsedTr) ? parsedTr : 35;
-    if (!(level > 0) && tr === null && localStorage.getItem('latex_transparent') === 'true') {
+    var level = isCapacitorNative ? 0 : (!Number.isNaN(parsedTr) ? parsedTr : 35);
+    if (!isCapacitorNative && !(level > 0) && tr === null && localStorage.getItem('latex_transparent') === 'true') {
       level = 50;
     }
 
@@ -47,7 +64,7 @@
     }
 
     var bl = localStorage.getItem('latex_blur_enabled');
-    var blurOn = bl !== 'false';
+    var blurOn = isCapacitorNative ? false : (bl !== 'false');
     root.setAttribute('data-blur', blurOn ? 'true' : 'false');
     if (isDesktop && window.mathglassDesktop && typeof window.mathglassDesktop.setBlur === 'function') {
       try { window.mathglassDesktop.setBlur({ blur: blurOn, transparent: level > 0 }); } catch (e) {}

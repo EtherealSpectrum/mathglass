@@ -6,7 +6,10 @@
 //   3. init() — δένει όλα τα event listeners
 
 // ─── Imports για το init() ──────────────────────────────────────────────────
+import { KEYS } from '../../core/constants.js';
 import { $, on } from '../../core/dom.js';
+import { replaceRangePreservingUndo } from '../../core/latex-nav.js';
+import { set } from '../../core/storage.js';
 import { state, recordEquationHistory } from '../settings.js';
 import { wrappedCode } from './wrap.js';
 import { copyText } from './clipboard.js';
@@ -52,6 +55,37 @@ export {
 // ─── init() — δένει όλα τα event listeners ──────────────────────────────────
 export function init(ac) {
   const sig = ac.signal;
+
+  const editorClearBtn = $('#editor-clear-btn');
+  if (editorClearBtn) {
+    let clearTimer = null;
+    const resetClear = () => {
+      clearTimeout(clearTimer);
+      editorClearBtn.dataset.confirm = '';
+      editorClearBtn.classList.remove('confirming');
+      editorClearBtn.textContent = 'Εκκαθάριση';
+    };
+    sig?.addEventListener('abort', () => clearTimeout(clearTimer), { once: true });
+    on(editorClearBtn, 'click', () => {
+      const ta = state.ta;
+      if (!ta || !ta.value) return;
+      if (editorClearBtn.dataset.confirm !== '1') {
+        editorClearBtn.dataset.confirm = '1';
+        editorClearBtn.classList.add('confirming');
+        editorClearBtn.textContent = 'Σίγουρα;';
+        clearTimer = setTimeout(resetClear, 3000);
+        return;
+      }
+      resetClear();
+      try { ta.focus({ preventScroll: true }); } catch { try { ta.focus(); } catch { } }
+      replaceRangePreservingUndo(ta, 0, ta.value.length, '', 0, 0);
+      window.__draftUserEdited = true;
+      window.__closeLatexAutocomplete?.();
+      window.__renderPreview?.(false);
+      window.__refreshSyntaxHighlight?.();
+      set(KEYS.draft, '');
+    }, false, sig);
+  }
 
   on($('#copy-btn'), 'click', function () {
     if (state.ta?.value?.trim()) recordEquationHistory(state.ta.value);

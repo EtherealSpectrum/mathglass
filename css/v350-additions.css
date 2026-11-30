@@ -347,7 +347,7 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
 .mg-update-banner {
   position: fixed;
   right: 14px;
-  bottom: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   z-index: 9500;
   width: min(350px, calc(100vw - 28px));
   background: var(--panel);
@@ -477,3 +477,312 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   line-height: 1.45;
   color: var(--ink);
 }
+
+/* 7. Mobile Android (.apk) & Touch UX Responsive Adjustments */
+button,
+.cc-cell,
+.cc-chevron,
+.cc-search-trigger,
+.layout-trigger,
+.phpbb-tb-btn,
+.action,
+.notepad-btn,
+.notepad-clear-safe {
+  touch-action: manipulation;
+}
+
+html[data-touch="true"] .cc-panel.has-more,
+html[data-mobile="true"] .cc-panel.has-more {
+  padding-right: 18px;
+  padding-bottom: 6px;
+}
+
+html[data-touch="true"] .cc-chevron,
+html[data-mobile="true"] .cc-chevron {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px 4px;
+  font-size: 9px;
+  opacity: 0.92;
+  border-radius: 5px;
+  border: 1px solid rgba(var(--mg-accent-rgb), 0.28);
+  background: rgba(var(--mg-accent-rgb), 0.14);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-touch="true"],
+html[data-mobile="true"] {
+  --resizer-size: 18px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --resizer-size: 18px;
+  }
+
+  .cc-panel.has-more {
+    padding-right: 18px;
+    padding-bottom: 6px;
+  }
+
+  .cc-chevron {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 2px 4px;
+    font-size: 9px;
+    opacity: 0.92;
+    border-radius: 5px;
+    border: 1px solid rgba(var(--mg-accent-rgb), 0.28);
+    background: rgba(var(--mg-accent-rgb), 0.14);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .resizer {
+    min-height: 18px;
+    touch-action: none !important;
+  }
+
+  html[data-preview-layout="left"] main > #resizer-middle,
+  html[data-preview-layout="right"] main > #resizer-middle,
+  html[data-preview-layout="left"] .notepad-body > #notepad-resizer,
+  html[data-preview-layout="right"] .notepad-body > #notepad-resizer {
+    min-width: 18px;
+    width: 18px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .standalone-header {
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .standalone-header::-webkit-scrollbar {
+    display: none;
+  }
+
+  .standalone-drag-spacer {
+    flex: 1 0 4px;
+  }
+
+  footer,
+  .notepad-footer {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .panel-popup,
+  #settings-popup.active,
+  #recent-popup.active,
+  .export-menu {
+    max-width: calc(100vw - 16px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mg-oobe-card,
+  .mg-tut-card,
+  .modal-content {
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .export-menu {
+    right: 0;
+    left: auto;
+  }
+
+  .phpbb-toolbar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .phpbb-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phpbb-tb-btn,
+  .phpbb-dropdown-wrap {
+    flex: 0 0 auto;
+  }
+
+  .phpbb-dropdown-wrap > .phpbb-tb-btn {
+    width: auto;
+  }
+}
+
+/* Android Capacitor Native Mode */
+html[data-mobile="true"] #insert-btn,
+html[data-mobile="true"] #notepad-insert-btn,
+html[data-mobile="true"] .transparency-group,
+html[data-mobile="true"] #blur-toggle,
+html[data-mobile="true"] #window-size-select,
+html[data-mobile="true"] #settings-popup .settings-section-label:has(+ #window-size-select) {
+  display: none !important;
+}
+
+/* 8. Mobile Touch Spacebar Cursor Trackpad & History (Undo / Redo) */
+.mg-spacebar-row {
+  display: none;
+  width: 100%;
+  flex: 0 0 100%;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+html[data-touch="true"] .mg-spacebar-row,
+html[data-mobile="true"] .mg-spacebar-row {
+  display: flex;
+}
+
+@media (pointer: coarse) {
+  .mg-spacebar-row {
+    display: flex;
+  }
+}
+
+.mg-history-controls {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mg-history-btn {
+  width: 42px;
+  min-width: 42px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.mg-history-btn:not(:disabled):active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mg-history-btn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+@media (max-width: 480px) {
+  footer .actions,
+  .notepad-footer-actions {
+    gap: 6px;
+  }
+}
+
+.mg-spacebar-trackpad {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink-soft);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.mg-spacebar-trackpad.is-scrubbing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.mg-spacebar-nudge {
+  min-width: 44px;
+  width: 44px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  touch-action: none;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.mg-spacebar-nudge:active,
+.mg-spacebar-trackpad.is-scrub-left .mg-spacebar-nudge-left,
+.mg-spacebar-trackpad.is-scrub-right .mg-spacebar-nudge-right {
+  color: var(--accent);
+  background: rgba(var(--mg-accent-rgb), 0.14);
+}
+
+.mg-spacebar-surface {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.mg-spacebar-grip {
+  width: 34px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.14s ease, width 0.14s ease;
+}
+
+.mg-spacebar-trackpad.is-scrubbing .mg-spacebar-grip {
+  width: 52px;
+  background: var(--accent);
+}
+
+.mg-spacebar-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+

@@ -82,7 +82,7 @@ export function shouldAutoCheck({ enabled = true, lastCheck = 0, now = Date.now(
   return (now - ts) >= intervalMs;
 }
 
-function setSettingsStatus(text, isError = false, downloadUrl = null) {
+function setSettingsStatus(text, isError = false, downloadUrl = null, onDownloadClick = null) {
   const el = $('#updater-status-text');
   if (!el) return;
   el.classList.toggle('is-error', Boolean(isError));
@@ -104,6 +104,11 @@ function setSettingsStatus(text, isError = false, downloadUrl = null) {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.addEventListener('click', e => {
+    if (typeof onDownloadClick === 'function') {
+      e.preventDefault();
+      onDownloadClick();
+      return;
+    }
     if (window.mathglassDesktop?.openExternal) {
       e.preventDefault();
       window.mathglassDesktop.openExternal(downloadUrl);
@@ -143,11 +148,63 @@ export async function checkForUpdates(options = {}) {
       return { status: 'skipped', version: statusInfo.remote };
     }
 
-    const platform = detectRuntimePlatform({ isDesktop: Boolean(window.mathglassDesktop?.isDesktop) });
+    const isMobile = Boolean(
+      document.documentElement.getAttribute('data-mobile') === 'true' ||
+      window.MathGlassAndroid ||
+      (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
+      location.protocol === 'capacitor:'
+    );
+    const platform = detectRuntimePlatform({
+      isDesktop: Boolean(window.mathglassDesktop?.isDesktop),
+      isMobile,
+    });
     const asset = selectReleaseAsset(release, platform);
     const expectedSha = asset ? extractSha256ForAsset(release.notes, asset.name) : null;
 
-    if (manual) setSettingsStatus(statusInfo.message, false, asset?.url || release.htmlUrl);
+    const triggerConsentedDownload = async (onProgressMsg) => {
+      if (!asset) {
+        if (window.mathglassDesktop?.openExternal) {
+          window.mathglassDesktop.openExternal(release.htmlUrl);
+        } else {
+          const a = document.createElement('a');
+          a.href = release.htmlUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.click();
+        }
+        onProgressMsg?.('Άνοιξε η σελίδα έκδοσης στο GitHub.');
+        return;
+      }
+      const res = await downloadReleaseAsset(asset, expectedSha, {
+        consentGranted: true,
+        onProgress: msg => {
+          if (msg) onProgressMsg?.(msg);
+        },
+      });
+      onProgressMsg?.(res.instructions);
+    };
+
+    const canNativeAndroidDownload = Boolean(
+      asset?.platform === 'android-apk' &&
+      typeof window.MathGlassAndroid?.downloadAndInstallApk === 'function'
+    );
+
+    if (manual) {
+      setSettingsStatus(
+        statusInfo.message,
+        false,
+        asset?.url || release.htmlUrl,
+        canNativeAndroidDownload
+          ? () => {
+              setSettingsStatus('Γίνεται λήψη & έλεγχος ακεραιότητας...');
+              triggerConsentedDownload(msg => setSettingsStatus(msg)).catch(err => {
+                setSettingsStatus(err?.message || 'Σφάλμα λήψης ενημέρωσης.', true);
+              });
+            }
+          : null
+      );
+    }
+
     showUpdateBanner({
       version: statusInfo.remote,
       currentVersion: CURRENT_VERSION,
@@ -156,21 +213,7 @@ export async function checkForUpdates(options = {}) {
     }, {
       onLater: () => set(KEYS.updaterSkippedVersion, statusInfo.remote),
       onDownload: async setBannerStatus => {
-        if (!asset) {
-          if (window.mathglassDesktop?.openExternal) {
-            window.mathglassDesktop.openExternal(release.htmlUrl);
-          } else {
-            const a = document.createElement('a');
-            a.href = release.htmlUrl;
-            a.target = '_blank';
-            a.rel = 'noopener noreferrer';
-            a.click();
-          }
-          setBannerStatus('Άνοιξε η σελίδα έκδοσης στο GitHub.');
-          return;
-        }
-        const res = await downloadReleaseAsset(asset, expectedSha, { consentGranted: true });
-        setBannerStatus(res.instructions);
+        await triggerConsentedDownload(msg => setBannerStatus(msg));
       },
     });
 

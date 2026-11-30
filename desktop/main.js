@@ -196,8 +196,9 @@ function clampToNearestDisplay(bounds) {
 }
 
 function createWindow() {
-  const iconCandidate = resolveWebAsset('icons', 'icon128.png');
-  const iconPath = fs.existsSync(iconCandidate) ? iconCandidate : undefined;
+  const iconPath = ['icon256.png', 'icon128.png']
+    .map(name => resolveWebAsset('icons', name))
+    .find(p => fs.existsSync(p));
   const wa = screen.getPrimaryDisplay()?.workArea || { x: 0, y: 0, width: 1280, height: 800 };
   const initW = Math.min(wa.width, Math.max(580, Math.min(920, wa.width - 24)));
   const initH = Math.min(wa.height, Math.max(420, Math.min(700, wa.height - 24)));

@@ -202,5 +202,6 @@ export function wireAutocomplete(ta, sig) {
 if (typeof window !== 'undefined') {
   window.__isLatexAutocompleteOpen = () => acState.open;
   window.__closeLatexAutocomplete = closeLatexAutocomplete;
+  window.__updateLatexAutocompleteFor = updateLatexAutocompleteFor;
   window.__invalidateAutocompleteCatalog = invalidateAutocompleteCatalog;
 }

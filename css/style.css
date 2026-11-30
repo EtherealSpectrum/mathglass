@@ -637,13 +637,32 @@ body.is-resizing .resizer {
 
 .cc-chevron {
   position: absolute;
-  bottom: 0;
+  bottom: 1px;
   right: 1px;
-  font-size: 6px;
+  padding: 2px 3px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 7px;
   color: var(--ink-soft);
-  opacity: 0.55;
+  opacity: 0.7;
   line-height: 1;
-  pointer-events: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: background 0.12s, color 0.12s, opacity 0.12s;
+}
+
+.cc-chevron:hover,
+.cc-panel.popup-open .cc-chevron {
+  opacity: 1;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cc-panel.popup-open {
+  background: var(--panel-hover);
+  outline: 1px solid var(--accent);
 }
 
 .cc-vline {
@@ -790,6 +809,9 @@ textarea#latex-input {
   word-break: break-word;
   overflow-wrap: break-word;
   text-shadow: none;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
 }
 
 textarea#latex-input:focus {
@@ -1799,6 +1821,9 @@ textarea#notepad-input {
   word-break: break-word;
   overflow-wrap: break-word;
   text-shadow: none;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
 }
 
 textarea#notepad-input:focus {
@@ -2465,7 +2490,8 @@ textarea#notepad-input {
 :root[data-theme="dark"] footer button.action,
 :root[data-theme="dark"] .notepad-footer button.action,
 :root[data-theme="dark"] .notepad-footer .notepad-btn,
-:root[data-theme="dark"] .notepad-footer .notepad-clear-safe {
+:root[data-theme="dark"] .notepad-footer .notepad-clear-safe,
+:root[data-theme="dark"] footer .notepad-clear-safe {
   --panel: #1c1f26;
   --btn-bg: #252832;
   --btn-hover: #303441;
@@ -2482,7 +2508,8 @@ textarea#notepad-input {
 :root[data-theme="light"] footer button.action,
 :root[data-theme="light"] .notepad-footer button.action,
 :root[data-theme="light"] .notepad-footer .notepad-btn,
-:root[data-theme="light"] .notepad-footer .notepad-clear-safe {
+:root[data-theme="light"] .notepad-footer .notepad-clear-safe,
+:root[data-theme="light"] footer .notepad-clear-safe {
   --panel: #f5f6f8;
   --btn-bg: #e1e4e9;
   --btn-hover: #d3d7de;
@@ -2498,7 +2525,8 @@ textarea#notepad-input {
 
 :root[data-transparent="true"] footer button.ghost,
 :root[data-transparent="true"] .notepad-footer button.ghost,
-:root[data-transparent="true"] .notepad-footer .notepad-clear-safe {
+:root[data-transparent="true"] .notepad-footer .notepad-clear-safe,
+:root[data-transparent="true"] footer .notepad-clear-safe {
   background: var(--panel) !important;
   background-color: var(--panel) !important;
   border-color: var(--line) !important;
@@ -2536,7 +2564,9 @@ footer button.ghost:hover,
 .notepad-footer .notepad-btn:hover,
 :root[data-transparent="true"] .notepad-footer .notepad-btn:hover,
 .notepad-footer .notepad-clear-safe:not(.confirming):hover,
-:root[data-transparent="true"] .notepad-footer .notepad-clear-safe:not(.confirming):hover {
+:root[data-transparent="true"] .notepad-footer .notepad-clear-safe:not(.confirming):hover,
+footer .notepad-clear-safe:not(.confirming):hover,
+:root[data-transparent="true"] footer .notepad-clear-safe:not(.confirming):hover {
   background: var(--accent-soft) !important;
   background-color: var(--accent-soft) !important;
   border-color: var(--accent) !important;
@@ -2618,6 +2648,10 @@ footer button.ghost:hover,
   flex: 0 0 auto;
   white-space: nowrap;
   transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.editor-clear-safe {
+  margin-right: 0;
 }
 
 @media (max-width: 620px) {

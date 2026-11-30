@@ -17,3 +17,9 @@ export { formatLatexSource, formatNotepadMathBlocks, formatActiveDocument } from
 export { LATEX_AC_ITEMS, getAcRecentList, recordAcRecent, getAutocompleteCatalog, invalidateAutocompleteCatalog } from './autocomplete-data.js';
 export { closeLatexAutocomplete, acceptLatexAutocomplete, updateLatexAutocompleteFor, wireAutocomplete } from './autocomplete.js';
 export { initEditorHandlers as init, insertSnippet } from './input-handlers.js';
+export {
+  initMobileSpacebar,
+  stepCursorIndex,
+  computeSwipeSteps,
+  moveTextareaCursor,
+} from './mobile-spacebar.js';

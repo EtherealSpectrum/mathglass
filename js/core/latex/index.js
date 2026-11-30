@@ -6,7 +6,11 @@
 export { extractAllMathRangesForNav } from './ranges.js';
 export { computeCtrlArrowTarget } from './ctrl-arrows.js';
 export { computeTabJumpTarget } from './tab-jump.js';
-export { replaceRangePreservingUndo } from './replace-undo.js';
+export {
+  replaceRangePreservingUndo,
+  extractPlainClipboardText,
+  applyPlainTextPasteEvent,
+} from './replace-undo.js';
 export { findPrecedingFractionOperandStart } from './fraction.js';
 export { collectLatexCaretStops, computeSmartLatexArrowTarget } from './smart-arrows.js';
 export { parseMathStructures } from './structures.js';
