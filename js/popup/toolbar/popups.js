@@ -1,4 +1,4 @@
-import { KEYS } from '../../core/constants.js';
+import { KEYS, normalizeDatasetKey } from '../../core/constants.js';
 import { $, on } from '../../core/dom.js';
 import { set } from '../../core/storage.js';
 import { state } from '../settings.js';
@@ -197,8 +197,10 @@ export function bind(ac) {
   if (ds) {
     ds.value = state.dataset;
     on(ds, 'change', () => {
-      state.dataset = ds.value;
-      set(KEYS.dataset, ds.value);
+      const nextDataset = normalizeDatasetKey(ds.value);
+      state.dataset = nextDataset;
+      ds.value = nextDataset;
+      set(KEYS.dataset, nextDataset);
       clearSearchIndexCache();
       build(clearSearchIndexCache);
     }, false, sig);

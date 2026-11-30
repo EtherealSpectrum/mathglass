@@ -21,7 +21,13 @@ export async function load() {
   try {
     const r = await get(Object.values(KEYS));
     state.alignLeft = r[KEYS.alignLeft] ?? mirrorGet(KEYS.alignLeft, 'bool') ?? DEFAULTS.alignLeft;
-    state.dataset = normalizeDatasetKey(r[KEYS.dataset] || DEFAULTS.dataset);
+    const savedDataset = r[KEYS.dataset] ?? mirrorGet(KEYS.dataset);
+    state.dataset = normalizeDatasetKey(savedDataset ?? DEFAULTS.dataset);
+    const dsSel = $('#toolbar-dataset-select');
+    if (dsSel) dsSel.value = state.dataset;
+    if (savedDataset !== undefined && (r[KEYS.dataset] === undefined || mirrorGet(KEYS.dataset) !== state.dataset)) {
+      persist(KEYS.dataset, state.dataset);
+    }
     state.firstRun = r[KEYS.firstRun] ?? mirrorGet(KEYS.firstRun, 'bool') ?? DEFAULTS.firstRun;
     state.recent = Array.isArray(r[KEYS.recent]) ? r[KEYS.recent] : (mirrorGet(KEYS.recent, 'json') || []);
     const rawEqHist = r[KEYS.equationHistory] ?? mirrorGet(KEYS.equationHistory, 'json');
@@ -192,6 +198,15 @@ export function bindControls(ac) {
     if (c[KEYS.previewFollow]) applyPreviewFollow(c[KEYS.previewFollow].newValue, false);
     if (c[KEYS.previewCaret]) applyPreviewCaret(c[KEYS.previewCaret].newValue, false);
     if (c[KEYS.updaterEnabled]) applyUpdaterEnabled(c[KEYS.updaterEnabled].newValue, false);
+    if (c[KEYS.dataset]) {
+      const nextDataset = normalizeDatasetKey(c[KEYS.dataset].newValue ?? DEFAULTS.dataset);
+      if (state.dataset !== nextDataset) {
+        state.dataset = nextDataset;
+        const dsSel = $('#toolbar-dataset-select');
+        if (dsSel) dsSel.value = nextDataset;
+        window.__rebuildToolbar?.();
+      }
+    }
     if (c[KEYS.equationHistory] && Array.isArray(c[KEYS.equationHistory].newValue)) state.equationHistory = c[KEYS.equationHistory].newValue;
     if (c[KEYS.favoriteEquations] && Array.isArray(c[KEYS.favoriteEquations].newValue)) state.favoriteEquations = c[KEYS.favoriteEquations].newValue;
   });

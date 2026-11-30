@@ -345,4 +345,113 @@ test('v3.5.4 version parity is aligned across Extension, Desktop, Android APK, U
   assert.equal(/3\.5\.3/.test(readme), false);
 });
 
+test('toolbar dataset persists across sessions on Desktop/APK (localStorage), Chrome callbacks, and Firefox Promises', async () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLocal = globalThis.localStorage;
+  const prevChrome = globalThis.chrome;
+  const prevBrowser = globalThis.browser;
+  const prevRaf = globalThis.requestAnimationFrame;
+
+  const storeMap = new Map();
+  const makeLocalStorage = () => ({
+    getItem: k => (storeMap.has(k) ? storeMap.get(k) : null),
+    setItem: (k, v) => storeMap.set(k, String(v)),
+    removeItem: k => storeMap.delete(k),
+  });
+
+  const dsSelect = { value: 'advanced' };
+  const docAttrs = new Map();
+  const docStyles = new Map();
+  globalThis.localStorage = makeLocalStorage();
+  globalThis.window = { innerWidth: 920, innerHeight: 700 };
+  globalThis.requestAnimationFrame = () => {};
+  globalThis.document = {
+    documentElement: {
+      getAttribute: k => docAttrs.get(k) ?? null,
+      setAttribute: (k, v) => docAttrs.set(k, String(v)),
+      style: {
+        setProperty: (k, v) => docStyles.set(k, String(v)),
+        getPropertyValue: k => docStyles.get(k) ?? '',
+        removeProperty: k => docStyles.delete(k),
+      },
+    },
+    querySelector: sel => (sel === '#toolbar-dataset-select' ? dsSelect : null),
+  };
+
+  try {
+    delete globalThis.chrome;
+    delete globalThis.browser;
+
+    const storage = await import('../js/core/storage.js');
+    const { state, load } = await import('../js/popup/settings.js');
+
+    // 1. Desktop / Android APK (no chrome.storage / browser.storage): save 'basic' -> reload -> must stay 'basic'
+    storage.set(KEYS.dataset, 'basic');
+    state.dataset = DEFAULTS.dataset;
+    dsSelect.value = DEFAULTS.dataset;
+    await load();
+    assert.equal(state.dataset, 'basic');
+    assert.equal(dsSelect.value, 'basic');
+
+    // 2. Desktop / Android APK: save 'stem' -> reload -> must stay 'stem'
+    storage.set(KEYS.dataset, 'stem');
+    state.dataset = DEFAULTS.dataset;
+    dsSelect.value = DEFAULTS.dataset;
+    await load();
+    assert.equal(state.dataset, 'stem');
+    assert.equal(dsSelect.value, 'stem');
+
+    // 3. Web Extension (Chrome callback API): missing chrome.storage entry heals from localStorage mirror
+    const chromeSaved = new Map();
+    globalThis.chrome = {
+      storage: {
+        local: {
+          get: (_keys, cb) => cb({}),
+          set: obj => { for (const [k, v] of Object.entries(obj)) chromeSaved.set(k, v); },
+          remove: () => {},
+        },
+        onChanged: { addListener: () => {}, removeListener: () => {} },
+      },
+    };
+    state.dataset = DEFAULTS.dataset;
+    await load();
+    assert.equal(state.dataset, 'stem');
+    assert.equal(chromeSaved.get(KEYS.dataset), 'stem');
+
+    // 4. Web Extension (Chrome callback API): stored 'basic' overrides default even if localStorage empty
+    storeMap.clear();
+    globalThis.chrome.storage.local.get = (_keys, cb) => cb({ [KEYS.dataset]: 'basic' });
+    state.dataset = DEFAULTS.dataset;
+    dsSelect.value = DEFAULTS.dataset;
+    await load();
+    assert.equal(state.dataset, 'basic');
+    assert.equal(dsSelect.value, 'basic');
+    assert.equal(storeMap.get(KEYS.dataset), 'basic');
+
+    // 5. Firefox Promise-based browser.storage.local API resolves cleanly in storage.get()
+    delete globalThis.chrome;
+    globalThis.browser = {
+      storage: {
+        local: {
+          get: async () => ({ [KEYS.dataset]: 'stem' }),
+          set: async () => {},
+          remove: async () => {},
+        },
+        onChanged: { addListener: () => {}, removeListener: () => {} },
+      },
+    };
+    state.dataset = DEFAULTS.dataset;
+    await load();
+    assert.equal(state.dataset, 'stem');
+    assert.equal(dsSelect.value, 'stem');
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+    globalThis.localStorage = prevLocal;
+    globalThis.chrome = prevChrome;
+    globalThis.browser = prevBrowser;
+    globalThis.requestAnimationFrame = prevRaf;
+  }
+});
 
