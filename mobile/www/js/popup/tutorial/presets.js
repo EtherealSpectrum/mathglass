@@ -115,7 +115,7 @@ export function buildDatasetChooserHtml(oobeSlideIdx, oobeAutoPlaying) {
   `).join('');
 
   return `
-    <div class="mg-oobe-backdrop" data-oobe-dismiss="true"></div>
+    <div class="mg-oobe-backdrop"></div>
     <div class="mg-oobe-card">
       <div class="mg-oobe-header">
         <div class="mg-oobe-eyebrow">Βήμα 2 από 3 · Εργαλειοθήκη</div>

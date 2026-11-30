@@ -113,86 +113,185 @@ export function initNotepadInputs(ac) {
   let suppressNextInputChar = '';
   let pendingBeforeInput = null;
 
-  const runNotepadAutoChar = (ch, preSnap = null) => {
-    if (ch !== '$' && ch !== '{' && ch !== '}' && ch !== '^' && ch !== '_') return false;
-    const val = preSnap ? preSnap.value : (ta.value || '');
-    const s = preSnap ? preSnap.s : (ta.selectionStart ?? val.length);
-    const en = preSnap ? preSnap.en : (ta.selectionEnd ?? s);
+  const classifyNotepadAutoChar = (ch, val, s, en, caretPos) => {
+    if (ch !== '$' && ch !== '{' && ch !== '}' && ch !== '^' && ch !== '_') return null;
     const selText = val.slice(s, en);
-    const caretPos = preSnap ? en : getActiveCursorPos(ta);
-
-    const applyReplaced = (start, end, replacement, ns, ne, immediate = false) => {
-      isApplyingAutoEdit = true;
-      try {
-        if (preSnap) {
-          runWithHistoryCapture(ta, () => {
-            ta.value = val;
-            replaceRangePreservingUndo(ta, start, end, replacement, ns, ne);
-          }, 'programmatic');
-        } else {
-          replaceRangePreservingUndo(ta, start, end, replacement, ns, ne);
-        }
-      } finally {
-        isApplyingAutoEdit = false;
-      }
-      applyEditChange(immediate);
-    };
-
-    const stepOver = nextPos => {
-      isApplyingAutoEdit = true;
-      try {
-        if (preSnap) ta.value = val;
-        ta.setSelectionRange(nextPos, nextPos);
-      } finally {
-        isApplyingAutoEdit = false;
-      }
-      if (state.previewFollowEnabled) { state.notepadUserScrolled = false; pendingNavScroll = true; }
-      npState.lastCursorPos = -1;
-      syncCursorMove();
-      if (preSnap) window.__refreshSyntaxHighlight?.();
-      window.__refreshNotepadCaret?.();
-    };
 
     if (ch === '$' && !isEscapedAt(val, s) && !findCodeTokenAt(val, s)) {
       const mathAtS = findMathTokenAt(val, s);
       if (s === en && mathAtS) {
         if (mathAtS.emptyInline && s === mathAtS.contentStart) {
-          applyReplaced(mathAtS.start, mathAtS.end, '$$$$', mathAtS.start + 2, mathAtS.start + 2, true);
-          return true;
+          return {
+            kind: 'append',
+            suffix: '$',
+            replaceStart: mathAtS.start,
+            replaceEnd: mathAtS.end,
+            replacement: '$$$$',
+            ns: mathAtS.start + 2,
+            ne: mathAtS.start + 2,
+            immediate: true,
+          };
         }
         if (val[s] === '$') {
           const step = (mathAtS.closeDelim === '$$' && val[s + 1] === '$') ? 2 : 1;
-          stepOver(s + step);
-          return true;
+          return { kind: 'stepOver', nextPos: s + step };
         }
       } else if (!mathAtS) {
         if (en > s) {
           const delim = (selText.includes('\n') || /\\begin\{|\\\\/.test(selText)) ? '$$' : '$';
-          applyReplaced(s, en, `${delim}${selText}${delim}`, s + delim.length, s + delim.length + selText.length, true);
-        } else {
-          applyReplaced(s, s, '$$', s + 1, s + 1, true);
+          return {
+            kind: 'wrap',
+            replaceStart: s,
+            replaceEnd: en,
+            replacement: `${delim}${selText}${delim}`,
+            ns: s + delim.length,
+            ne: s + delim.length + selText.length,
+            immediate: true,
+          };
         }
-        return true;
+        return {
+          kind: 'append',
+          suffix: '$',
+          replaceStart: s,
+          replaceEnd: s,
+          replacement: '$$',
+          ns: s + 1,
+          ne: s + 1,
+          immediate: true,
+        };
       }
-      return false;
+      return null;
     }
 
     const inMath = isCursorInsideKaTeX(val, caretPos);
     if (state.autoBracesEnabled && inMath) {
       if ((ch === '^' || ch === '_') && !isEscapedAt(val, s) && (selText.length > 0 || val[s] !== '{')) {
-        applyReplaced(s, en, `${ch}{${selText}}`, s + 2, s + 2 + selText.length, false);
-        return true;
+        if (en > s) {
+          return {
+            kind: 'wrap',
+            replaceStart: s,
+            replaceEnd: en,
+            replacement: `${ch}{${selText}}`,
+            ns: s + 2,
+            ne: s + 2 + selText.length,
+            immediate: false,
+          };
+        }
+        return {
+          kind: 'append',
+          suffix: '{}',
+          replaceStart: s,
+          replaceEnd: s,
+          replacement: `${ch}{}`,
+          ns: s + 2,
+          ne: s + 2,
+          immediate: false,
+        };
       }
       if (ch === '{' && !isEscapedAt(val, s)) {
-        applyReplaced(s, en, `{${selText}}`, s + 1, s + 1 + selText.length, false);
-        return true;
+        if (en > s) {
+          return {
+            kind: 'wrap',
+            replaceStart: s,
+            replaceEnd: en,
+            replacement: `{${selText}}`,
+            ns: s + 1,
+            ne: s + 1 + selText.length,
+            immediate: false,
+          };
+        }
+        return {
+          kind: 'append',
+          suffix: '}',
+          replaceStart: s,
+          replaceEnd: s,
+          replacement: '{}',
+          ns: s + 1,
+          ne: s + 1,
+          immediate: false,
+        };
       }
       if (ch === '}' && s === en && val[s] === '}' && !isEscapedAt(val, s)) {
-        stepOver(s + 1);
-        return true;
+        return { kind: 'stepOver', nextPos: s + 1 };
       }
     }
-    return false;
+    return null;
+  };
+
+  const applyReplacedAction = (action, preVal = null) => {
+    isApplyingAutoEdit = true;
+    try {
+      if (preVal !== null) {
+        runWithHistoryCapture(ta, () => {
+          ta.value = preVal;
+          replaceRangePreservingUndo(ta, action.replaceStart, action.replaceEnd, action.replacement, action.ns, action.ne);
+        }, 'programmatic');
+      } else {
+        replaceRangePreservingUndo(ta, action.replaceStart, action.replaceEnd, action.replacement, action.ns, action.ne);
+      }
+    } finally {
+      isApplyingAutoEdit = false;
+    }
+    applyEditChange(action.immediate);
+  };
+
+  const applySuffixInsert = (pos, suffix, caretPos, immediate = false) => {
+    isApplyingAutoEdit = true;
+    try {
+      runWithHistoryCapture(ta, () => {
+        const cur = ta.value || '';
+        const p = Math.max(0, Math.min(cur.length, pos));
+        if (typeof ta.setRangeText === 'function') {
+          ta.setRangeText(suffix, p, p, 'start');
+        } else {
+          ta.value = cur.slice(0, p) + suffix + cur.slice(p);
+        }
+        const c = Math.max(0, Math.min((ta.value || '').length, caretPos));
+        try { ta.setSelectionRange(c, c); } catch { }
+      }, 'programmatic');
+    } finally {
+      isApplyingAutoEdit = false;
+    }
+    applyEditChange(immediate);
+  };
+
+  const stepOver = (nextPos, preVal = null, removeRange = null) => {
+    isApplyingAutoEdit = true;
+    try {
+      if (removeRange) {
+        if (typeof ta.setRangeText === 'function') {
+          ta.setRangeText('', removeRange.start, removeRange.end, 'end');
+        } else {
+          const cur = ta.value || '';
+          ta.value = cur.slice(0, removeRange.start) + cur.slice(removeRange.end);
+        }
+      } else if (preVal !== null) {
+        ta.value = preVal;
+      }
+      try { ta.setSelectionRange(nextPos, nextPos); } catch { }
+    } finally {
+      isApplyingAutoEdit = false;
+    }
+    if (state.previewFollowEnabled) { state.notepadUserScrolled = false; pendingNavScroll = true; }
+    npState.lastCursorPos = -1;
+    syncCursorMove();
+    if (preVal !== null || removeRange) window.__refreshSyntaxHighlight?.();
+    window.__refreshNotepadCaret?.();
+  };
+
+  const runNotepadAutoChar = (ch, preSnap = null) => {
+    const val = preSnap ? preSnap.value : (ta.value || '');
+    const s = preSnap ? preSnap.s : (ta.selectionStart ?? val.length);
+    const en = preSnap ? preSnap.en : (ta.selectionEnd ?? s);
+    const caretPos = preSnap ? en : getActiveCursorPos(ta);
+    const action = classifyNotepadAutoChar(ch, val, s, en, caretPos);
+    if (!action) return false;
+    if (action.kind === 'stepOver') {
+      stepOver(action.nextPos, preSnap ? val : null);
+      return true;
+    }
+    applyReplacedAction(action, preSnap ? val : null);
+    return true;
   };
 
   on(ta, 'input', e => {
@@ -205,13 +304,30 @@ export function initNotepadInputs(ac) {
       } else if (typed === '$' || typed === '{' || typed === '}' || typed === '^' || typed === '_') {
         const curVal = ta.value || '';
         const pos = ta.selectionStart ?? curVal.length;
-        const snap = pendingBeforeInput && pendingBeforeInput.data === typed
-          ? pendingBeforeInput
-          : (pos > 0 && curVal[pos - 1] === typed
-            ? { value: curVal.slice(0, pos - 1) + curVal.slice(pos), s: pos - 1, en: pos - 1 }
-            : null);
+        const selEnd = ta.selectionEnd ?? pos;
+        const savedBefore = pendingBeforeInput && pendingBeforeInput.data === typed ? pendingBeforeInput : null;
         pendingBeforeInput = null;
-        if (snap && runNotepadAutoChar(typed, snap)) {
+
+        if (savedBefore && savedBefore.en > savedBefore.s) {
+          if (runNotepadAutoChar(typed, savedBefore)) {
+            e.__mgAutoPairHandled = true;
+            return;
+          }
+        } else if (pos === selEnd && pos > 0 && curVal[pos - 1] === typed) {
+          const preVal = curVal.slice(0, pos - 1) + curVal.slice(pos);
+          const preS = pos - 1;
+          const action = classifyNotepadAutoChar(typed, preVal, preS, preS, preS);
+          if (action?.kind === 'append') {
+            applySuffixInsert(pos, action.suffix, action.ns, action.immediate);
+            e.__mgAutoPairHandled = true;
+            return;
+          }
+          if (action?.kind === 'stepOver') {
+            stepOver(action.nextPos, null, { start: pos - 1, end: pos });
+            e.__mgAutoPairHandled = true;
+            return;
+          }
+        } else if (savedBefore && runNotepadAutoChar(typed, savedBefore)) {
           e.__mgAutoPairHandled = true;
           return;
         }
@@ -315,6 +431,7 @@ export function initNotepadInputs(ac) {
 
   on(ta, 'beforeinput', e => {
     if (isApplyingAutoEdit) return;
+    suppressNextInputChar = '';
     if (e.inputType === 'insertFromPaste') {
       if (applyPlainTextPasteEvent(e, ta)) applyEditChange(true);
       return;
@@ -326,7 +443,10 @@ export function initNotepadInputs(ac) {
         const s = ta.selectionStart ?? val.length;
         const en = ta.selectionEnd ?? s;
         pendingBeforeInput = { value: val, s, en, data };
-        if (e.cancelable !== false && e.inputType === 'insertText' && runNotepadAutoChar(data)) {
+        const action = classifyNotepadAutoChar(data, val, s, en, getActiveCursorPos(ta));
+        if (e.cancelable !== false && e.inputType === 'insertText' && action && action.kind !== 'append') {
+          if (action.kind === 'stepOver') stepOver(action.nextPos);
+          else applyReplacedAction(action);
           e.preventDefault();
           suppressNextInputChar = data;
           queueMicrotask(() => { if (suppressNextInputChar === data) suppressNextInputChar = ''; });

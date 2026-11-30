@@ -191,17 +191,17 @@ test('shouldAutoCheck respects enabled toggle and 24-hour cache interval', () =>
 });
 
 test('CURRENT_VERSION and formatUpdateStatus report accurate relation against GitHub tag', () => {
-  assert.equal(CURRENT_VERSION, '3.5.3');
+  assert.equal(CURRENT_VERSION, '3.5.4');
 
-  const ahead = formatUpdateStatus('3.5.3', { tagName: 'v3.4.0' });
+  const ahead = formatUpdateStatus('3.5.4', { tagName: 'v3.4.0' });
   assert.equal(ahead.relation, 'ahead');
-  assert.equal(ahead.message, 'Τρέχουσα έκδοση: v3.5.3 (νέα βρίσκεται υπό ανάπτυξη)');
+  assert.equal(ahead.message, 'Τρέχουσα έκδοση: v3.5.4 (νέα βρίσκεται υπό ανάπτυξη)');
 
-  const current = formatUpdateStatus('3.5.3', { tagName: 'v3.5.3' });
+  const current = formatUpdateStatus('3.5.4', { tagName: 'v3.5.4' });
   assert.equal(current.relation, 'current');
-  assert.equal(current.message, 'Έχετε την πιο πρόσφατη έκδοση (v3.5.3)');
+  assert.equal(current.message, 'Έχετε την πιο πρόσφατη έκδοση (v3.5.4)');
 
-  const behind = formatUpdateStatus('3.5.3', { tagName: 'v3.6.0' });
+  const behind = formatUpdateStatus('3.5.4', { tagName: 'v3.6.0' });
   assert.equal(behind.relation, 'behind');
   assert.equal(behind.message, 'Νέα έκδοση v3.6.0 διαθέσιμη: Λήψη');
 });

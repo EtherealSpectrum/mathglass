@@ -137,6 +137,8 @@ function syncCursorSideEffects(ta, pos) {
   try { ensureTextareaOffsetVisible(ta, pos); } catch { }
   if (state.previewFollowEnabled) state.userScrolled = false;
   window.__renderPreview?.(Boolean(state.previewFollowEnabled));
+  window.__ensureLatexCaretVisible?.();
+  window.__refreshLatexCaret?.(true);
   window.__updateLatexAutocompleteFor?.(ta);
 }
 
@@ -164,12 +166,25 @@ function insertSpaceIntoTextarea(ta) {
     try { ensureTextareaOffsetVisible(ta, s + 1); } catch { }
     window.__renderPreview?.(follow);
     window.__refreshSyntaxHighlight?.();
+    window.__refreshLatexCaret?.(true);
     window.__updateLatexAutocompleteFor?.(ta);
     set(KEYS.draft, ta.value);
   }
 }
 
-function buildSpacebarRow(mode) {
+function buildUtilityBar(mode) {
+  const bar = document.createElement('div');
+  bar.className = 'mg-utility-bar';
+  bar.id = mode === 'notepad' ? 'notepad-utility-bar' : 'editor-utility-bar';
+  bar.dataset.utilityMode = mode;
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute(
+    'aria-label',
+    mode === 'notepad'
+      ? 'Μπάρα εργαλείων σημειωματάριου (Undo, Redo, Spacebar)'
+      : 'Μπάρα εργαλείων επεξεργαστή (Undo, Redo, Spacebar)'
+  );
+
   const row = document.createElement('div');
   row.className = 'mg-spacebar-row';
   row.dataset.spacebarMode = mode;
@@ -229,7 +244,8 @@ function buildSpacebarRow(mode) {
 
   trackpad.append(leftBtn, surface, rightBtn);
   row.append(historyGroup, trackpad);
-  return { row, trackpad, undoBtn, redoBtn, labelEl: surface.querySelector('.mg-spacebar-label') };
+  bar.append(row);
+  return { bar, row, trackpad, undoBtn, redoBtn, labelEl: surface.querySelector('.mg-spacebar-label') };
 }
 
 function wireHistoryButtons({ undoBtn, redoBtn }, getTargetTextarea, sig) {
@@ -361,9 +377,19 @@ function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
   on(window, 'blur', endDrag, false, sig);
 }
 
+function mountUtilityBarBefore(footerEl, barEl) {
+  if (!footerEl || !barEl) return;
+  if (footerEl.parentNode) {
+    footerEl.parentNode.insertBefore(barEl, footerEl);
+  } else {
+    footerEl.insertBefore(barEl, footerEl.firstChild);
+  }
+}
+
 /**
- * Mounts the mobile/touch Spacebar Cursor Trackpad into both the main Editor footer
- * and the Notepad footer so horizontal swiping moves the active cursor left/right.
+ * Mounts the separate mobile/touch Utility Bar (Undo, Redo & Spacebar Cursor Trackpad)
+ * immediately above both the Editor footer and the Notepad footer so it stays visible
+ * even when the main Action Bar is hidden.
  *
  * @param {AbortController} ac
  * @returns {void}
@@ -373,17 +399,17 @@ export function initMobileSpacebar(ac) {
   const editorFooter = $('footer');
   const notepadFooter = $('.notepad-footer');
 
-  if (editorFooter && !editorFooter.querySelector('.mg-spacebar-row')) {
-    const ui = buildSpacebarRow('editor');
-    editorFooter.insertBefore(ui.row, editorFooter.firstChild);
+  if (editorFooter && !$('#editor-utility-bar') && !editorFooter.querySelector('.mg-spacebar-row')) {
+    const ui = buildUtilityBar('editor');
+    mountUtilityBarBefore(editorFooter, ui.bar);
     const getEditorTa = () => state.ta || $('#latex-input');
     wireHistoryButtons(ui, getEditorTa, sig);
     wireSpacebarTrackpad(ui, getEditorTa, sig);
   }
 
-  if (notepadFooter && !notepadFooter.querySelector('.mg-spacebar-row')) {
-    const ui = buildSpacebarRow('notepad');
-    notepadFooter.insertBefore(ui.row, notepadFooter.firstChild);
+  if (notepadFooter && !$('#notepad-utility-bar') && !notepadFooter.querySelector('.mg-spacebar-row')) {
+    const ui = buildUtilityBar('notepad');
+    mountUtilityBarBefore(notepadFooter, ui.bar);
     const getNpTa = () => $('#notepad-input');
     wireHistoryButtons(ui, getNpTa, sig);
     wireSpacebarTrackpad(ui, getNpTa, sig);

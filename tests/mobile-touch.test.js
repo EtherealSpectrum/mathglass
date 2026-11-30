@@ -27,6 +27,8 @@ import { state } from '../js/popup/settings.js';
 import { initEditorHandlers } from '../js/popup/editor/input-handlers.js';
 import { initNotepadInputs } from '../js/popup/notepad/input-handlers.js';
 import { init as initActions } from '../js/popup/actions/index.js';
+import { applyActionsHidden } from '../js/popup/settings/visuals.js';
+import { getAllStepDefinitions } from '../js/popup/tutorial/steps.js';
 
 function createMockElement(tagName = 'div') {
   const listeners = new Map();
@@ -259,12 +261,12 @@ test('Android export bridge and updater asset selection support Android .apk run
   assert.equal(detectRuntimePlatform({ isMobile: true }), 'android-apk');
   const release = {
     assets: [
-      { name: 'MathGlass-Web-Extension-3.5.3.zip', browser_download_url: 'https://github.com/a/ext.zip' },
-      { name: 'MathGlass-Android-3.5.3-universal.apk', browser_download_url: 'https://github.com/a/app.apk', size: 12345 },
+      { name: 'MathGlass-Web-Extension-3.5.4.zip', browser_download_url: 'https://github.com/a/ext.zip' },
+      { name: 'MathGlass-Android-3.5.4-universal.apk', browser_download_url: 'https://github.com/a/app.apk', size: 12345 },
     ],
   };
   const asset = selectReleaseAsset(release, 'android-apk');
-  assert.equal(asset?.name, 'MathGlass-Android-3.5.3-universal.apk');
+  assert.equal(asset?.name, 'MathGlass-Android-3.5.4-universal.apk');
   assert.equal(asset?.platform, 'android-apk');
 });
 
@@ -450,9 +452,13 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
     return el;
   };
 
+  const mockBody = enhanceEl(createMockElement('body'));
+  const mockNotepadView = enhanceEl(createMockElement('div'));
   const editorFooter = enhanceEl(createMockElement('footer'));
   const notepadFooter = enhanceEl(createMockElement('div'));
   notepadFooter.classList.add('notepad-footer');
+  mockBody.appendChild(editorFooter);
+  mockNotepadView.appendChild(notepadFooter);
   const ta = makeMockTa('x=\\frac{a}{b}', 4, 4);
   const npTa = makeMockTa('text $x$', 2, 2);
   npTa.id = 'notepad-input';
@@ -497,6 +503,8 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
     querySelector(sel) {
       if (sel === 'footer') return editorFooter;
       if (sel === '.notepad-footer') return notepadFooter;
+      if (sel === '#editor-utility-bar') return mockBody.querySelector('#editor-utility-bar');
+      if (sel === '#notepad-utility-bar') return mockNotepadView.querySelector('#notepad-utility-bar');
       if (sel === '#latex-input') return ta;
       if (sel === '#notepad-input') return npTa;
       return null;
@@ -510,9 +518,18 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
   const ac = new AbortController();
   try {
     initMobileSpacebar(ac);
-    const trackpad = editorFooter.querySelector('.mg-spacebar-trackpad');
-    assert.ok(trackpad, 'Expected .mg-spacebar-trackpad inside footer');
-    assert.ok(notepadFooter.querySelector('.mg-spacebar-trackpad'), 'Expected .mg-spacebar-trackpad inside .notepad-footer');
+    const edUtilityBar = mockBody.querySelector('#editor-utility-bar');
+    const npUtilityBar = mockNotepadView.querySelector('#notepad-utility-bar');
+    assert.ok(edUtilityBar, 'Expected #editor-utility-bar mounted above footer');
+    assert.ok(npUtilityBar, 'Expected #notepad-utility-bar mounted above .notepad-footer');
+    assert.equal(mockBody.children.indexOf(edUtilityBar), mockBody.children.indexOf(editorFooter) - 1);
+    assert.equal(mockNotepadView.children.indexOf(npUtilityBar), mockNotepadView.children.indexOf(notepadFooter) - 1);
+    assert.equal(editorFooter.querySelector('.mg-spacebar-trackpad'), null);
+    assert.equal(notepadFooter.querySelector('.mg-spacebar-trackpad'), null);
+
+    const trackpad = edUtilityBar.querySelector('.mg-spacebar-trackpad');
+    assert.ok(trackpad, 'Expected .mg-spacebar-trackpad inside #editor-utility-bar');
+    assert.ok(npUtilityBar.querySelector('.mg-spacebar-trackpad'), 'Expected .mg-spacebar-trackpad inside #notepad-utility-bar');
 
     const surface = trackpad.querySelector('.mg-spacebar-surface');
     const leftBtn = trackpad.querySelector('.mg-spacebar-nudge-left');
@@ -656,9 +673,13 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
   const prevChrome = globalThis.chrome;
   const prevTa = state.ta;
 
+  const mockBody = enhanceEl(createMockElement('body'));
+  const mockNotepadView = enhanceEl(createMockElement('div'));
   const editorFooter = enhanceEl(createMockElement('footer'));
   const notepadFooter = enhanceEl(createMockElement('div'));
   notepadFooter.classList.add('notepad-footer');
+  mockBody.appendChild(editorFooter);
+  mockNotepadView.appendChild(notepadFooter);
   const ta = makeTa('latex-input', '');
   const npTa = makeTa('notepad-input', '');
   state.ta = ta;
@@ -695,6 +716,8 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
     querySelector(sel) {
       if (sel === 'footer') return editorFooter;
       if (sel === '.notepad-footer') return notepadFooter;
+      if (sel === '#editor-utility-bar') return mockBody.querySelector('#editor-utility-bar');
+      if (sel === '#notepad-utility-bar') return mockNotepadView.querySelector('#notepad-utility-bar');
       if (sel === '#latex-input') return ta;
       if (sel === '#notepad-input') return npTa;
       return null;
@@ -707,14 +730,24 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
     bindTextareaHistory(npTa, { signal: ac.signal });
     initMobileSpacebar(ac);
 
-    const edUndo = editorFooter.querySelector('.mg-history-undo');
-    const edRedo = editorFooter.querySelector('.mg-history-redo');
-    const npUndo = notepadFooter.querySelector('.mg-history-undo');
-    const npRedo = notepadFooter.querySelector('.mg-history-redo');
+    const edUtilityBar = mockBody.querySelector('#editor-utility-bar');
+    const npUtilityBar = mockNotepadView.querySelector('#notepad-utility-bar');
+    const edUndo = edUtilityBar?.querySelector('.mg-history-undo');
+    const edRedo = edUtilityBar?.querySelector('.mg-history-redo');
+    const npUndo = npUtilityBar?.querySelector('.mg-history-undo');
+    const npRedo = npUtilityBar?.querySelector('.mg-history-redo');
 
-    assert.ok(edUndo && edRedo && npUndo && npRedo, 'Expected Undo/Redo buttons in both Editor and Notepad footers');
+    assert.ok(edUndo && edRedo && npUndo && npRedo, 'Expected Undo/Redo buttons in both #editor-utility-bar and #notepad-utility-bar');
     assert.equal(edUndo.disabled, true);
     assert.equal(edRedo.disabled, true);
+
+    // Visibility independence: hiding main Action Bar does not hide or nest Utility Bar
+    applyActionsHidden(true, false);
+    assert.equal(editorFooter.classList.contains('hidden'), true);
+    assert.equal(notepadFooter.classList.contains('hidden'), true);
+    assert.equal(edUtilityBar.classList.contains('hidden'), false);
+    assert.equal(npUtilityBar.classList.contains('hidden'), false);
+    applyActionsHidden(false, false);
 
     // Prevent soft-keyboard blur on touch/mouse press
     let mousedownPrevented = false;
@@ -912,6 +945,41 @@ test('Android IME Auto-Insertion ($ and {): works identically to Desktop in Note
     assert.equal(edTa.selectionStart, 1);
     assert.equal(undoTextarea(edTa), true);
     assert.equal(edTa.value, '');
+
+    // 7. Cancelable Android IME '$': commits natively (no beforeinput.preventDefault or execCommand)
+    // and allows native cursor swipe/selection right past the closing '$' to index 2
+    npTa.value = '';
+    npTa.setSelectionRange(0, 0);
+    resetTextareaHistory(npTa);
+    let execCalls = 0;
+    const prevExec = globalThis.document.execCommand;
+    globalThis.document.execCommand = () => { execCalls++; return true; };
+    try {
+      let preventedOnOpenDollar = false;
+      npTa.dispatch('keydown', { key: 'Unidentified', keyCode: 229, isComposing: false });
+      npTa.dispatch('beforeinput', {
+        inputType: 'insertText',
+        data: '$',
+        cancelable: true,
+        preventDefault() { preventedOnOpenDollar = true; },
+      });
+      assert.equal(preventedOnOpenDollar, false);
+      npTa.value = '$';
+      npTa.setSelectionRange(1, 1);
+      npTa.dispatch('input', { inputType: 'insertText', data: '$' });
+      assert.equal(execCalls, 0);
+      assert.equal(npTa.value, '$$');
+      assert.equal(npTa.selectionStart, 1);
+
+      // Native Gboard spacebar swipe / DPAD_RIGHT moves cursor past auto-inserted closing '$'
+      npTa.dispatch('keydown', { key: 'ArrowRight', keyCode: 39, isComposing: false });
+      npTa.setSelectionRange(2, 2);
+      npTa.dispatch('keyup', { key: 'ArrowRight', keyCode: 39, isComposing: false });
+      assert.equal(npTa.selectionStart, 2);
+      assert.equal(npTa.selectionEnd, 2);
+    } finally {
+      globalThis.document.execCommand = prevExec;
+    }
   } finally {
     ac.abort();
     state.ta = prevTa;
@@ -997,3 +1065,37 @@ test('Editor Clear Button: two-step confirmation clears editor draft and preserv
     globalThis.chrome = prevChrome;
   }
 });
+
+test('Mobile Utility Bar CSS, single-line Notepad Action Bar, Android tutorial step, and README Play Protect docs', () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+  const addCss = fs.readFileSync(path.join(root, 'css/v350-additions.css'), 'utf8');
+  assert.match(addCss, /\.mg-utility-bar\s*\{[^}]*display:\s*none/);
+  assert.match(addCss, /html\[data-mobile="true"\]\s+\.mg-utility-bar[^}]*display:\s*flex/);
+  assert.match(addCss, /\.mg-utility-bar:has\(\+\s*footer\.hidden\)/);
+  assert.match(addCss, /\.mg-utility-bar:has\(\+\s*\.notepad-footer\.hidden\)/);
+  assert.match(addCss, /html\[data-mobile="true"\]\s+\.notepad-footer[^}]*flex-wrap:\s*nowrap/s);
+  assert.match(addCss, /@media\s*\(pointer:\s*coarse\)\s*\{[^}]*\.notepad-footer\s*\{[^}]*flex-wrap:\s*nowrap/s);
+  assert.match(addCss, /@media\s*\(max-height:\s*480px\)/);
+
+  const npFixCss = fs.readFileSync(path.join(root, 'css/notepad-placeholder-fix.css'), 'utf8');
+  assert.match(npFixCss, /\.mg-utility-bar/);
+
+  const mobileSteps = getAllStepDefinitions({ isDesktop: false, isMobile: true });
+  const utilityStep = mobileSteps.find(s => s.id === 'utility-bar');
+  assert.ok(utilityStep, 'Expected utility-bar tutorial step on mobile');
+  assert.deepEqual(utilityStep.targets, ['#editor-utility-bar']);
+  assert.match(utilityStep.body, /Undo\s*\/\s*Redo/);
+  assert.match(utilityStep.body, /Spacebar/);
+  assert.match(utilityStep.body, /πάντα ορατή/);
+
+  const desktopSteps = getAllStepDefinitions({ isDesktop: true, isMobile: false });
+  assert.equal(desktopSteps.some(s => s.id === 'utility-bar'), false);
+
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  assert.match(readme, /Google Play Protect/);
+  assert.match(readme, /Περισσότερες λεπτομέρειες/);
+  assert.match(readme, /Εγκατάσταση ούτως ή άλλως/);
+  assert.equal(/\bcd mobile\b|\bnpm run apk\b|Android SDK/.test(readme), false);
+});
+

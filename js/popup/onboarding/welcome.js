@@ -51,7 +51,7 @@ export function closeWelcome(proceed = true) {
 function renderWelcomeModal() {
   if (!modalEl) return;
   modalEl.innerHTML = `
-    <div class="mg-font-backdrop" data-welcome-dismiss="true"></div>
+    <div class="mg-font-backdrop"></div>
     <div class="mg-font-card" role="dialog" aria-modal="true" aria-labelledby="mg-welcome-title">
       <div class="mg-font-header">
         <span class="mg-font-eyebrow">Βήμα 1 από 3 · Καλωσόρισμα</span>
@@ -78,7 +78,6 @@ function renderWelcomeModal() {
   $('#mg-welcome-next')?.addEventListener('click', () => closeWelcome(true));
   $('#mg-welcome-skip')?.addEventListener('click', () => closeWelcome(false));
   $('#mg-welcome-close-x')?.addEventListener('click', () => closeWelcome(false));
-  modalEl.querySelector('[data-welcome-dismiss="true"]')?.addEventListener('click', () => closeWelcome(false));
 }
 
 /**

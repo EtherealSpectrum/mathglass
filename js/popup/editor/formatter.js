@@ -106,6 +106,7 @@ export function formatActiveDocument() {
     window.__draftUserEdited = true;
     window.__renderPreview?.(false);
     window.__refreshSyntaxHighlight?.();
+    window.__refreshLatexCaret?.(true);
     set(KEYS.draft, ta.value);
   }
   return true;

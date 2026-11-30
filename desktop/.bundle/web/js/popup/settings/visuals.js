@@ -76,7 +76,7 @@ export function applyNotepadToolbarHidden(hidden, shouldPersist = true) {
   }
   const btn = $('#notepad-toolbar-toggle-btn');
   if (btn) { btn.classList.toggle('active', !h); btn.setAttribute('aria-pressed', String(!h)); btn.title = (h ? 'Εμφάνιση' : 'Απόκρυψη') + ' εργαλειοθήκης σημειωματάριου phpBB (Alt+G)'; }
-  requestAnimationFrame(() => window.__refreshNotepadCaret?.());
+  requestAnimationFrame(() => { window.__refreshNotepadCaret?.(); window.__refreshLatexCaret?.(); });
   if (shouldPersist) persist(KEYS.notepadToolbarHidden, h);
   else mirrorSet(KEYS.notepadToolbarHidden, h);
 }
@@ -146,7 +146,7 @@ export function applySansFont(preset, shouldPersist = true) {
   const sel = $('#sans-font-select');
   if (sel && sel.value !== key) sel.value = key;
   window.__invalidateNotepadMetricsCache?.();
-  requestAnimationFrame(() => { window.__renderPreview?.(false); window.__renderHybridPreview?.(true, false); window.__refreshNotepadCaret?.(false); });
+  requestAnimationFrame(() => { window.__renderPreview?.(false); window.__renderHybridPreview?.(true, false); window.__refreshNotepadCaret?.(false); window.__refreshLatexCaret?.(false); });
   if (shouldPersist || preset === 'jetbrains') persist(KEYS.sansFont, key);
   else mirrorSet(KEYS.sansFont, key);
 }
@@ -161,7 +161,7 @@ export function applyMonoFont(preset, shouldPersist = true) {
   window.__invalidateNotepadMetricsCache?.();
   window.__syncHighlightFont?.('latex-input');
   window.__syncHighlightFont?.('notepad-input');
-  requestAnimationFrame(() => window.__refreshNotepadCaret?.(false));
+  requestAnimationFrame(() => { window.__refreshNotepadCaret?.(false); window.__refreshLatexCaret?.(false); });
   if (shouldPersist || preset === 'jetbrains' || preset === 'consolas') persist(KEYS.monoFont, key);
   else mirrorSet(KEYS.monoFont, key);
 }
@@ -262,6 +262,7 @@ export function applyVisuals() {
     ]) { const el = $(sel); if (el) el.value = Math.round(val * 100); }
     window.__invalidateNotepadMetricsCache?.();
     window.__refreshNotepadCaret?.();
+    window.__refreshLatexCaret?.();
     syncDesktopVisualState();
   } catch { }
 }

@@ -1,5 +1,5 @@
 /* ============================================================
-   MathGlass v3.5.3 — Additions CSS
+   MathGlass v3.5.4 — Additions CSS
    (Desktop Corners, Tail Caret, Error Jump, Onboarding, Auto-Update)
    ============================================================ */
 
@@ -635,24 +635,54 @@ html[data-mobile="true"] #settings-popup .settings-section-label:has(+ #window-s
   display: none !important;
 }
 
-/* 8. Mobile Touch Spacebar Cursor Trackpad & History (Undo / Redo) */
-.mg-spacebar-row {
+/* 8. Mobile Touch Utility Bar (Undo / Redo & Spacebar Cursor Trackpad) & Single-Line Action Bar */
+.mg-utility-bar {
   display: none;
   width: 100%;
-  flex: 0 0 100%;
-  align-items: stretch;
-  gap: 6px;
-  margin-bottom: 2px;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  position: relative;
+  z-index: 245;
 }
 
-html[data-touch="true"] .mg-spacebar-row,
-html[data-mobile="true"] .mg-spacebar-row {
+body.notepad-open .mg-utility-bar[data-utility-mode="editor"] {
+  display: none !important;
+}
+
+.mg-spacebar-row {
+  display: flex;
+  width: 100%;
+  flex: 1 1 100%;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+html[data-touch="true"] .mg-utility-bar,
+html[data-mobile="true"] .mg-utility-bar {
   display: flex;
 }
 
+html[data-touch="true"] .mg-utility-bar:has(+ footer.hidden),
+html[data-mobile="true"] .mg-utility-bar:has(+ footer.hidden),
+html[data-touch="true"] .mg-utility-bar:has(+ .notepad-footer.hidden),
+html[data-mobile="true"] .mg-utility-bar:has(+ .notepad-footer.hidden) {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
 @media (pointer: coarse) {
-  .mg-spacebar-row {
+  .mg-utility-bar {
     display: flex;
+  }
+
+  .mg-utility-bar:has(+ footer.hidden),
+  .mg-utility-bar:has(+ .notepad-footer.hidden) {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
 
@@ -694,10 +724,169 @@ html[data-mobile="true"] .mg-spacebar-row {
   cursor: default;
 }
 
-@media (max-width: 480px) {
-  footer .actions,
+/* Action Bar: strict single-line layout in Portrait & Landscape on Mobile/APK */
+html[data-mobile="true"] .notepad-footer,
+html[data-touch="true"] .notepad-footer {
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(3px, 0.9vw, 8px);
+  padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+}
+
+html[data-mobile="true"] .notepad-footer-tools,
+html[data-mobile="true"] .notepad-footer-actions,
+html[data-touch="true"] .notepad-footer-tools,
+html[data-touch="true"] .notepad-footer-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: clamp(3px, 0.9vw, 8px);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+html[data-mobile="true"] .notepad-footer-actions,
+html[data-touch="true"] .notepad-footer-actions {
+  margin-left: auto;
+}
+
+html[data-mobile="true"] .notepad-footer .notepad-btn,
+html[data-mobile="true"] .notepad-footer .notepad-clear-safe,
+html[data-mobile="true"] .notepad-footer button.action,
+html[data-touch="true"] .notepad-footer .notepad-btn,
+html[data-touch="true"] .notepad-footer .notepad-clear-safe,
+html[data-touch="true"] .notepad-footer button.action {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  margin-right: 0;
+  padding: 7px clamp(4px, 1.3vw, 12px);
+  font-size: clamp(9px, 2.45vw, 13px);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+html[data-mobile="true"] .notepad-footer .export-dropdown,
+html[data-touch="true"] .notepad-footer .export-dropdown {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+html[data-mobile="true"] .notepad-footer .export-dropdown > button.action,
+html[data-touch="true"] .notepad-footer .export-dropdown > button.action {
+  width: 100%;
+}
+
+html[data-mobile="true"] footer,
+html[data-touch="true"] footer {
+  padding-top: 8px;
+}
+
+@media (pointer: coarse) {
+  .notepad-footer {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: clamp(3px, 0.9vw, 8px);
+    padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+
+  .notepad-footer-tools,
   .notepad-footer-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: clamp(3px, 0.9vw, 8px);
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .notepad-footer-actions {
+    margin-left: auto;
+  }
+
+  .notepad-footer .notepad-btn,
+  .notepad-footer .notepad-clear-safe,
+  .notepad-footer button.action {
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+    margin-right: 0;
+    padding: 7px clamp(4px, 1.3vw, 12px);
+    font-size: clamp(9px, 2.45vw, 13px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .notepad-footer .export-dropdown {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .notepad-footer .export-dropdown > button.action {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  footer .actions {
     gap: 6px;
+  }
+
+  .notepad-footer {
+    flex-wrap: nowrap;
+    gap: clamp(3px, 0.9vw, 6px);
+    padding-left: max(6px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+  }
+
+  .notepad-footer-tools,
+  .notepad-footer-actions {
+    flex-wrap: nowrap;
+    gap: clamp(3px, 0.9vw, 6px);
+    min-width: 0;
+  }
+
+  .notepad-footer .notepad-btn,
+  .notepad-footer .notepad-clear-safe,
+  .notepad-footer button.action {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-right: 0;
+    padding: 7px clamp(4px, 1.3vw, 9px);
+    font-size: clamp(9px, 2.45vw, 12px);
+    line-height: 1.15;
+  }
+}
+
+@media (max-height: 480px) {
+  html[data-mobile="true"] .mg-utility-bar,
+  html[data-touch="true"] .mg-utility-bar {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  html[data-mobile="true"] .mg-history-btn,
+  html[data-touch="true"] .mg-history-btn {
+    height: 36px;
+    min-height: 36px;
+    width: 38px;
+    min-width: 38px;
+  }
+
+  html[data-mobile="true"] .mg-spacebar-trackpad,
+  html[data-touch="true"] .mg-spacebar-trackpad {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  html[data-mobile="true"] .notepad-footer,
+  html[data-touch="true"] .notepad-footer {
+    padding-top: 4px;
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
   }
 }
 

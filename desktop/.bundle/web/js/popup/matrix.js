@@ -39,7 +39,6 @@ export function init(ac) {
   const close = () => modal().classList.remove('active');
   on($('#close-matrix'), 'click', close, false, sig);
   on($('#cancel-matrix'), 'click', close, false, sig);
-  on(modal(), 'click', e => { if (e.target === modal()) close(); }, false, sig);
   document.querySelectorAll('input[name="matrix-type"]').forEach(r =>
     on(r, 'change', () => colsVisibility(r.value), false, sig));
   on($('#apply-matrix'), 'click', () => {
@@ -54,7 +53,10 @@ export function init(ac) {
     }
     const res = window.__insertSnippet(latex, '');
     const firstPos = res.start + (res.wrappedDollar ? 1 : 0) + latex.indexOf('\n') + 1;
-    (res.target || state.ta)?.setSelectionRange(firstPos, firstPos);
+    const targetEl = res.target || state.ta;
+    targetEl?.setSelectionRange(firstPos, firstPos);
+    if (targetEl?.id === 'notepad-input') window.__refreshNotepadCaret?.(true);
+    else window.__refreshLatexCaret?.(true);
     close();
   }, false, sig);
 }

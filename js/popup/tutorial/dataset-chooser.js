@@ -99,7 +99,6 @@ function renderOobeModal() {
   $('#mg-oobe-confirm')?.addEventListener('click', () => closeDatasetChooser(true, true));
   $('#mg-oobe-skip')?.addEventListener('click', () => closeDatasetChooser(false, true));
   $('#mg-oobe-close-x')?.addEventListener('click', () => closeDatasetChooser(false, true));
-  oobeOverlayEl.querySelector('[data-oobe-dismiss="true"]')?.addEventListener('click', () => closeDatasetChooser(false, true));
 }
 
 /**

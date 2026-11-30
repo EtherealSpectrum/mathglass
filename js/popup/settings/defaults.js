@@ -96,4 +96,5 @@ export function resetAllDefaults() {
   window.__renderHybridPreview?.(true, false);
   window.__refreshSyntaxHighlight?.();
   window.__refreshNotepadCaret?.();
+  window.__refreshLatexCaret?.();
 }

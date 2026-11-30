@@ -211,3 +211,138 @@ test('revealTargetsForStep temporarily unhides hidden action bars during tutoria
   }
 });
 
+test('Onboarding, Tutorial, and Matrix modals ignore backdrop click-outside and close exclusively via Skip/X/Action buttons', async () => {
+  const fs = await import('node:fs');
+  const welcomeSrc = fs.readFileSync(new URL('../js/popup/onboarding/welcome.js', import.meta.url), 'utf8');
+  const fontSrc = fs.readFileSync(new URL('../js/popup/onboarding/font-picker.js', import.meta.url), 'utf8');
+  const chooserSrc = fs.readFileSync(new URL('../js/popup/tutorial/dataset-chooser.js', import.meta.url), 'utf8');
+  const presetsSrc = fs.readFileSync(new URL('../js/popup/tutorial/presets.js', import.meta.url), 'utf8');
+  const overlaySrc = fs.readFileSync(new URL('../js/popup/tutorial/overlay.js', import.meta.url), 'utf8');
+  const matrixSrc = fs.readFileSync(new URL('../js/popup/matrix.js', import.meta.url), 'utf8');
+
+  assert.equal(/data-welcome-dismiss/.test(welcomeSrc), false);
+  assert.equal(/data-font-dismiss/.test(fontSrc), false);
+  assert.equal(/data-oobe-dismiss/.test(chooserSrc), false);
+  assert.equal(/data-oobe-dismiss/.test(presetsSrc), false);
+  assert.equal(/backdropEl\.addEventListener\(\s*['"]click['"]/.test(overlaySrc), false);
+  assert.equal(/e\.target\s*===\s*modal\(\)/.test(matrixSrc), false);
+
+  assert.match(welcomeSrc, /#mg-welcome-skip/);
+  assert.match(welcomeSrc, /#mg-welcome-close-x/);
+  assert.match(fontSrc, /#mg-font-later/);
+  assert.match(fontSrc, /#mg-font-close-x/);
+  assert.match(chooserSrc, /#mg-oobe-skip/);
+  assert.match(chooserSrc, /#mg-oobe-close-x/);
+  assert.match(overlaySrc, /#mg-tut-close-x/);
+  assert.match(overlaySrc, /#mg-tut-skip/);
+
+  const makeMockNode = () => {
+    const listeners = new Map();
+    const classes = new Set();
+    const attrs = new Map();
+    const el = {
+      id: '',
+      className: '',
+      innerHTML: '',
+      style: {},
+      children: [],
+      classList: {
+        add: (...c) => c.forEach(x => classes.add(x)),
+        remove: (...c) => c.forEach(x => classes.delete(x)),
+        contains: c => classes.has(c),
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      append: (...nodes) => el.children.push(...nodes),
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      dispatch: t => {
+        for (const fn of (listeners.get(t) || [])) fn({ type: t, target: el, preventDefault() {} });
+      },
+      remove: () => {},
+    };
+    return el;
+  };
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const { createTutorialOverlay, renderStepCardHtml } = await import('../js/popup/tutorial/overlay.js');
+  const created = [];
+  const cardButtons = new Map();
+
+  globalThis.window = prevWin || {};
+  globalThis.document = {
+    createElement: () => {
+      const node = makeMockNode();
+      created.push(node);
+      return node;
+    },
+    body: { appendChild: () => {} },
+    querySelector: sel => cardButtons.get(sel) || null,
+  };
+
+  try {
+    let closedCount = 0;
+    const { backdropEl, cardEl } = createTutorialOverlay();
+    backdropEl.dispatch('click');
+    assert.equal(closedCount, 0, 'Clicking tutorial backdrop must not close tutorial');
+
+    for (const sel of ['#mg-tut-close-x', '#mg-tut-skip', '#mg-tut-prev', '#mg-tut-next']) {
+      cardButtons.set(sel, makeMockNode());
+    }
+    renderStepCardHtml(cardEl, { title: 'Test', body: 'Body', shortcuts: [] }, 0, 2, {
+      onClose: () => { closedCount += 1; },
+      onPrev: () => {},
+      onNext: () => {},
+    });
+    cardButtons.get('#mg-tut-skip').dispatch('click');
+    assert.equal(closedCount, 1);
+    cardButtons.get('#mg-tut-close-x').dispatch('click');
+    assert.equal(closedCount, 2);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('Editor shares identical custom violet blinking caret markup, CSS, and overlay controller with Notepad', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  const caretJs = fs.readFileSync(new URL('../js/popup/notepad/caret-overlay.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="latex-highlight-wrap"[\s\S]*?id="latex-caret-mirror"[\s\S]*?id="latex-input"[\s\S]*?class="np-editor-caret" id="latex-editor-caret"/);
+  assert.match(css, /textarea#latex-input,\s*\n?textarea#notepad-input\s*\{\s*caret-color:\s*var\(--accent\)\s*!important;/);
+  assert.match(css, /#latex-highlight-wrap\.np-custom-caret-active textarea#latex-input[\s\S]*?caret-color:\s*transparent\s*!important;/);
+  assert.equal(/caret-color:\s*var\(--ink\)/.test(css), false, 'Editor must not use white var(--ink) caret-color');
+  assert.match(caretJs, /wrapId:\s*'#latex-highlight-wrap'/);
+  assert.match(caretJs, /caretId:\s*'#latex-editor-caret'/);
+  assert.match(caretJs, /window\.__refreshLatexCaret/);
+});
+
+test('v3.5.4 version parity is aligned across Extension, Desktop, Android APK, Updater, and README', async () => {
+  const fs = await import('node:fs');
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  const desktopPkg = JSON.parse(fs.readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8'));
+  const mobilePkg = JSON.parse(fs.readFileSync(new URL('../mobile/package.json', import.meta.url), 'utf8'));
+  const gradle = fs.readFileSync(new URL('../mobile/android/app/build.gradle', import.meta.url), 'utf8');
+  const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const { CURRENT_VERSION } = await import('../js/popup/updater/index.js');
+
+  assert.equal(pkg.version, '3.5.4');
+  assert.equal(manifest.version, '3.5.4');
+  assert.equal(desktopPkg.version, '3.5.4');
+  assert.equal(mobilePkg.version, '3.5.4');
+  assert.equal(CURRENT_VERSION, '3.5.4');
+  assert.match(gradle, /versionCode\s+354/);
+  assert.match(gradle, /versionName\s+'3\.5\.4'/);
+  assert.match(readme, /^# MathGlass \(v3\.5\.4\)/);
+  assert.match(readme, /MathGlass-Web-Extension-3\.5\.4\.zip/);
+  assert.match(readme, /MathGlass-Desktop-3\.5\.4-win-x64\.exe/);
+  assert.match(readme, /MathGlass-Android-3\.5\.4-universal\.apk/);
+  assert.equal(/3\.5\.3/.test(readme), false);
+});
+
+

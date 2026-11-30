@@ -1,9 +1,16 @@
 /**
  * Builds the step-by-step MathGlass v3.5.3 guided tutorial definitions.
- * @param {boolean} isDesktop
+ * @param {boolean | { isDesktop?: boolean, isMobile?: boolean }} [isDesktopOrOpts=false]
+ * @param {boolean} [isMobileArg=false]
  * @returns {Array<object>}
  */
-export function getAllStepDefinitions(isDesktop) {
+export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = false) {
+  const opts = typeof isDesktopOrOpts === 'object' && isDesktopOrOpts !== null
+    ? isDesktopOrOpts
+    : { isDesktop: Boolean(isDesktopOrOpts), isMobile: Boolean(isMobileArg) };
+  const isDesktop = Boolean(opts.isDesktop);
+  const isMobile = Boolean(opts.isMobile);
+
   return [
     {
       id: 'welcome',
@@ -50,17 +57,34 @@ export function getAllStepDefinitions(isDesktop) {
       shortcuts: ['Alt+L Διάταξη', 'Alt+5 Παρακολούθηση (LED)', 'Alt+A Στοίχιση', 'Ctrl+Ροδέλα Zoom'],
       targets: ['.preview-controls'],
     },
+    ...(isMobile
+      ? [
+          {
+            id: 'utility-bar',
+            mode: 'editor',
+            title: 'Μπάρα Εργαλείων: Undo, Redo & Spacebar',
+            body:
+              'Ακριβώς πάνω από τη μπάρα δράσης (στον Editor και στο Σημειωματάριο) βρίσκονται τα κουμπιά Undo / Redo για αναίρεση και επανάληψη ενεργειών, καθώς και το ειδικό Spacebar: σύρετε οριζόντια επάνω του για ακριβή μετακίνηση του κέρσορα, πατήστε ◀ / ▶ για βήμα ανά χαρακτήρα ή πατήστε στο κέντρο για κενό. Αυτή η μπάρα παραμένει πάντα ορατή, ακόμη κι όταν αποκρύπτετε την κύρια μπάρα δράσης.',
+            shortcuts: ['Undo / Redo', 'Spacebar ↔ Σύρσιμο κέρσορα', 'Πάντα ορατή'],
+            targets: ['#editor-utility-bar'],
+          },
+        ]
+      : []),
     {
       id: 'footer-controls',
       mode: 'editor',
       title: 'Μορφοποίηση Εξαγωγής & Κάτω Μπάρα',
       body:
-        isDesktop
-          ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Κρύψτε τη μπάρα με Alt+Shift+A.'
-          : 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε, εξάγετε ή εισαγάγετε κατευθείαν στη σελίδα. Κρύψτε τη μπάρα με Alt+Shift+A.',
-      shortcuts: isDesktop
-        ? ['Alt+1/2/3 Διακόπτες', 'Alt+Shift+A Μπάρα', 'Alt+C Αντιγραφή', 'Alt+Z Εξαγωγή']
-        : ['Alt+1/2/3', 'Alt+Shift+A Μπάρα', 'Alt+C Αντιγραφή', 'Ctrl+Enter Εισαγωγή'],
+        isMobile
+          ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, καθαρίστε, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Αν αποκρύψετε αυτή τη μπάρα δράσης από την κορυφή για περισσότερο χώρο, η μπάρα Undo / Redo / Spacebar από πάνω της παραμένει πάντα ορατή.'
+          : isDesktop
+            ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Κρύψτε τη μπάρα με Alt+Shift+A.'
+            : 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε, εξάγετε ή εισαγάγετε κατευθείαν στη σελίδα. Κρύψτε τη μπάρα με Alt+Shift+A.',
+      shortcuts: isMobile
+        ? ['Περιτύλιξη $', 'Εκκαθάριση', 'Αντιγραφή', 'Εξαγωγή']
+        : isDesktop
+          ? ['Alt+1/2/3 Διακόπτες', 'Alt+Shift+A Μπάρα', 'Alt+C Αντιγραφή', 'Alt+Z Εξαγωγή']
+          : ['Alt+1/2/3', 'Alt+Shift+A Μπάρα', 'Alt+C Αντιγραφή', 'Ctrl+Enter Εισαγωγή'],
       targets: ['footer'],
     },
     {
@@ -117,8 +141,12 @@ export function getAllStepDefinitions(isDesktop) {
       mode: 'notepad',
       title: 'Μπάρα Δράσης: Εργαλεία, Εισαγωγή & Εξαγωγή',
       body:
-        'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα κλικ την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 κλικ, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode. Κρύψτε τη μπάρα δράσης με Alt+Shift+A.',
-      shortcuts: ['Alt+G Εργαλειοθήκη', 'Alt+E + Έκφραση', 'Alt+Shift+A Μπάρα', 'Alt+Z Εξαγωγή'],
+        isMobile
+          ? 'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα πάτημα την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 πατημάτων, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode — όλα σε μία γραμμή. Κι αν κρύψετε τη μπάρα δράσης, η μπάρα Undo / Redo / Spacebar από πάνω της παραμένει πάντα ορατή.'
+          : 'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα κλικ την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 κλικ, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode. Κρύψτε τη μπάρα δράσης με Alt+Shift+A.',
+      shortcuts: isMobile
+        ? ['Εργαλειοθήκη ▾', '+ Έκφραση', 'Εκκαθάριση', 'Αντιγραφή', 'Εξαγωγή ▾']
+        : ['Alt+G Εργαλειοθήκη', 'Alt+E + Έκφραση', 'Alt+Shift+A Μπάρα', 'Alt+Z Εξαγωγή'],
       targets: ['.notepad-footer'],
     },
     {

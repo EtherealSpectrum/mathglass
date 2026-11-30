@@ -63,6 +63,7 @@ export function applyDomTheme(theme) {
   window.__renderPreview?.(false);
   window.__renderHybridPreview?.(true, false);
   window.__refreshNotepadCaret?.();
+  window.__refreshLatexCaret?.();
 }
 
 /**

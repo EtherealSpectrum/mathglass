@@ -25,7 +25,7 @@ export function getCombinedVisibleRect(selectors) {
   return { left: minL, top: minT, right: maxR, bottom: maxB, width: maxR - minL, height: maxB - minT };
 }
 
-export function createTutorialOverlay(onClose) {
+export function createTutorialOverlay() {
   const overlayEl = document.createElement('div');
   overlayEl.className = 'mg-tut-overlay';
   overlayEl.id = 'mg-tutorial-overlay';
@@ -42,7 +42,6 @@ export function createTutorialOverlay(onClose) {
 
   overlayEl.append(backdropEl, spotlightEl, cardEl);
   document.body.appendChild(overlayEl);
-  backdropEl.addEventListener('click', onClose);
   return { overlayEl, backdropEl, spotlightEl, cardEl };
 }
 

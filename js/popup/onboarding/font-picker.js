@@ -80,7 +80,7 @@ function renderPickerModal() {
   const monoRadiosHtml = renderRadioGroup(ONBOARDING_MONO_FONT_OPTIONS, selectedMonoFont, 'mg-first-run-mono-font', 'mono-font-id');
 
   modalEl.innerHTML = `
-    <div class="mg-font-backdrop" data-font-dismiss="true"></div>
+    <div class="mg-font-backdrop"></div>
     <div class="mg-font-card mg-font-card--dual" role="dialog" aria-modal="true" aria-labelledby="mg-font-title">
       <div class="mg-font-header">
         <span class="mg-font-eyebrow">Βήμα 3 από 3 · Γραμματοσειρές</span>
@@ -151,7 +151,6 @@ function renderPickerModal() {
   $('#mg-font-later')?.addEventListener('click', () => closeFontPicker(false));
   $('#mg-font-close-x')?.addEventListener('click', () => closeFontPicker(false));
   $('#mg-font-start')?.addEventListener('click', () => closeFontPicker(true));
-  modalEl.querySelector('[data-font-dismiss="true"]')?.addEventListener('click', () => closeFontPicker(false));
 }
 
 /**

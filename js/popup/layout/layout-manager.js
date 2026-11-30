@@ -120,6 +120,7 @@ export function applyPreviewLayout(layout, shouldPersist = true) {
     window.__renderPreview?.(false);
     window.__renderHybridPreview?.(true, false);
     window.__refreshNotepadCaret?.(false);
+    window.__refreshLatexCaret?.(false);
   });
 
   if (shouldPersist) {

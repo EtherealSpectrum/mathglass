@@ -28,6 +28,7 @@ function loadOrInsertEquation(latex) {
     window.__draftUserEdited = true;
     window.__renderPreview?.(true);
     window.__refreshSyntaxHighlight?.();
+    window.__refreshLatexCaret?.(true);
     set(KEYS.draft, latex);
   }
 }

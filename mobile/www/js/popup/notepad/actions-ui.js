@@ -56,17 +56,20 @@ export function setNotepadOpen(open) {
       const np = $('#notepad-input');
       try { np?.focus({ preventScroll: true }); } catch { np?.focus(); }
       window.__refreshNotepadCaret?.();
+      window.__refreshLatexCaret?.();
     });
   } else {
     window.__suspendNotepadViewModeForEditor?.();
     document.body.classList.remove('notepad-open', 'notepad-reader-mode', 'notepad-reader-edit');
     window.__refreshNotepadCaret?.();
+    window.__refreshLatexCaret?.();
     requestAnimationFrame(() => {
       window.__renderPreview?.(false);
       window.__refreshSyntaxHighlight?.();
       window.__syncHighlightFont?.('latex-input');
       const lx = $('#latex-input');
       try { lx?.focus({ preventScroll: true }); } catch { lx?.focus(); }
+      window.__refreshLatexCaret?.(true);
     });
   }
   notifyState();

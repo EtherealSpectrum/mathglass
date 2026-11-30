@@ -196,11 +196,16 @@ export function init(ac) {
     try { state.ta.focus({ preventScroll: true }); } catch { state.ta.focus(); }
     state.ta.setSelectionRange(jumpPos, jumpPos);
     ensureTextareaOffsetVisible(state.ta, jumpPos, { center: true });
+    window.__ensureLatexCaretVisible?.({ center: true });
     previewState.lastCursorPos = -1;
     previewState.lastSelStart = -1;
     previewState.lastSelEnd = -1;
     render(true, true);
-    requestAnimationFrame(() => ensureTextareaOffsetVisible(state.ta, jumpPos, { center: true }));
+    window.__refreshLatexCaret?.(true);
+    requestAnimationFrame(() => {
+      ensureTextareaOffsetVisible(state.ta, jumpPos, { center: true });
+      window.__ensureLatexCaretVisible?.({ center: true });
+    });
   }, false, sig);
 
   on(state.previewWrap, 'copy', handlePreviewCopy, false, sig);

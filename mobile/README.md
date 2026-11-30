@@ -76,7 +76,7 @@ npm run sync
    npm run apk:debug
    ```
    Το έτοιμο αρχείο θα αντιγραφεί στον φάκελο:
-   `mobile/dist/MathGlass-Android-3.5.3-debug.apk`
+   `mobile/dist/MathGlass-Android-3.5.4-debug.apk`
 
 3. Για **Release APK**:
    - Προσθέστε τη ρύθμιση `signingConfigs` στο `mobile/android/app/build.gradle` (με το δικό σας `.jks` keystore) ή υπογράψτε το unsigned APK με `apksigner` από τα Android Build-Tools.
@@ -84,7 +84,7 @@ npm run sync
      ```bash
      npm run apk:release
      ```
-   - Έξοδος: `mobile/dist/MathGlass-Android-3.5.3-universal.apk` (ή `...-universal-unsigned.apk` αν δεν έχει ρυθμιστεί signing config).
+   - Έξοδος: `mobile/dist/MathGlass-Android-3.5.4-universal.apk` (ή `...-universal-unsigned.apk` αν δεν έχει ρυθμιστεί signing config).
 
 ---
 
@@ -92,7 +92,7 @@ npm run sync
 
 1. Μεταφέρετε το `.apk` στο Android κινητό σας (μέσω USB, cloud, ή email) **ή** συνδέστε το κινητό με **USB Debugging** ενεργοποιημένο και τρέξτε:
    ```bash
-   adb install -r mobile/dist/MathGlass-Android-3.5.3-debug.apk
+   adb install -r mobile/dist/MathGlass-Android-3.5.4-debug.apk
    ```
 2. Αν το ανοίξετε απευθείας από τον Διαχειριστή Αρχείων (Files) του κινητού:
    - Ενεργοποιήστε την επιλογή **«Εγκατάσταση άγνωστων εφαρμογών» (Install unknown apps)** για τον file manager/browser σας.

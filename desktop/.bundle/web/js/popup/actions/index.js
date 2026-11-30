@@ -83,6 +83,7 @@ export function init(ac) {
       window.__closeLatexAutocomplete?.();
       window.__renderPreview?.(false);
       window.__refreshSyntaxHighlight?.();
+      window.__refreshLatexCaret?.(true);
       set(KEYS.draft, '');
     }, false, sig);
   }

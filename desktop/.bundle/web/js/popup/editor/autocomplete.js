@@ -90,6 +90,7 @@ export function acceptLatexAutocomplete(idx = acState.activeIdx) {
     if (follow) state.userScrolled = false;
     window.__renderPreview?.(follow);
     window.__refreshSyntaxHighlight?.();
+    window.__refreshLatexCaret?.(true);
     set(KEYS.draft, ta.value);
   }
 }

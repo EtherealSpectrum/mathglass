@@ -202,6 +202,7 @@ function mountStandaloneHeaderIfNeeded() {
         window.__focusActiveEditor?.();
         if (!document.body.classList.contains('notepad-open')) {
           try { state.ta.setSelectionRange(state.ta.value.length, state.ta.value.length); } catch { }
+          window.__refreshLatexCaret?.(true);
         }
       }
     }, 100);

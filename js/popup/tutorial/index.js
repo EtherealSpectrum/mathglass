@@ -68,7 +68,7 @@ export function revealTargetsForStep(step) {
 
 function ensureOverlayMounted() {
   if (els?.overlayEl && document.body.contains(els.overlayEl)) return;
-  els = createTutorialOverlay(() => closeTutorial(true));
+  els = createTutorialOverlay();
 }
 
 function applyStepMode(mode) {
@@ -127,7 +127,16 @@ export function openTutorial(force = true) {
 
   initialNotepadOpen = document.body.classList.contains('notepad-open');
   initialNotepadViewMode = window.__getNotepadViewMode?.() || 'split';
-  activeSteps = getAllStepDefinitions(Boolean(window.mathglassDesktop?.isDesktop));
+  const isDesktop = Boolean(window.mathglassDesktop?.isDesktop);
+  const isMobile = Boolean(
+    document.documentElement.getAttribute('data-mobile') === 'true' ||
+    document.documentElement.getAttribute('data-touch') === 'true' ||
+    window.MathGlassAndroid ||
+    (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
+    location.protocol === 'capacitor:' ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+  );
+  activeSteps = getAllStepDefinitions({ isDesktop, isMobile });
   currentStepIdx = 0;
   tutorialOpen = true;
 
