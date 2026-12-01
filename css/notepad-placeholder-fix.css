@@ -152,6 +152,7 @@
 
 body.notepad-open.notepad-reader-mode main,
 body.notepad-open.notepad-reader-mode footer,
+body.notepad-open.notepad-reader-mode .standalone-header,
 body.notepad-open.notepad-reader-mode #toolbar-toggle,
 body.notepad-open.notepad-reader-mode #recent-toggle,
 body.notepad-open.notepad-reader-mode #notepad-layout-picker,
@@ -260,20 +261,18 @@ body.notepad-open.notepad-reader-mode.notepad-reader-edit #notepad-preview-outer
   border-radius: 0 !important;
 }
 
-/* Στο Web Extension το εξωτερικό wrapper βάφει τη διαφάνεια· στο Desktop (Electron)
-   δεν υπάρχει wrapper, οπότε το #notepad-preview-outer πρέπει να σέβεται το --panel-alpha */
+/* Το #notepad-preview-outer σέβεται το --panel-alpha σε όλες τις εκδόσεις (Web Extension, Standalone, Desktop) */
 :root[data-transparent="true"]:has(body.notepad-open.notepad-reader-mode),
 :root[data-transparent="true"] body.notepad-open.notepad-reader-mode,
 :root[data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-view,
 :root[data-transparent="true"] body.notepad-open.notepad-reader-mode .notepad-body,
-:root:not([data-desktop="true"])[data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer,
 :root[data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-wrap,
 :root[data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview {
   background: transparent !important;
   background-color: transparent !important;
 }
 
-:root[data-desktop="true"][data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+:root[data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
   background: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
   background-color: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
 }
@@ -326,12 +325,7 @@ body.notepad-open.notepad-reader-mode.notepad-reader-edit #notepad-preview-outer
   color: #181a1f !important;
 }
 
-:root:not([data-desktop="true"])[data-transparent="true"][data-theme="dark"] body.notepad-open.notepad-reader-mode .notepad-preview-header,
-:root:not([data-desktop="true"])[data-transparent="true"][data-theme="light"] body.notepad-open.notepad-reader-mode .notepad-preview-header {
-  background: rgba(var(--toolbar-rgb), var(--panel-alpha, 1)) !important;
-}
-
-:root[data-desktop="true"][data-transparent="true"] body.notepad-open.notepad-reader-mode .notepad-preview-header {
+:root[data-transparent="true"] body.notepad-open.notepad-reader-mode .notepad-preview-header {
   background: transparent !important;
 }
 

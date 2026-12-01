@@ -5,6 +5,7 @@ import { replaceRangePreservingUndo } from '../../core/latex-nav.js';
 import { state } from '../settings.js';
 import { wrappedCode, copyText, insertTextToPage } from '../actions.js';
 import { npState } from './state.js';
+import { syncDesktopVisualState } from '../settings/adaptive-theme.js';
 import { notifyState, applySavedNotepadDimensions } from './view-mode.js';
 
 /**
@@ -61,6 +62,7 @@ export function setNotepadOpen(open) {
   } else {
     window.__suspendNotepadViewModeForEditor?.();
     document.body.classList.remove('notepad-open', 'notepad-reader-mode', 'notepad-reader-edit');
+    syncDesktopVisualState();
     window.__refreshNotepadCaret?.();
     window.__refreshLatexCaret?.();
     requestAnimationFrame(() => {

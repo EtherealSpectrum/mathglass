@@ -456,3 +456,57 @@ test('Theme toggle stays visible and disabled/locked at 90% and 100%, Header Bar
   }
   assert.doesNotMatch(readmeMd, /⬅️|➡️|⬆️|⬇️/);
 });
+
+test('Reading Mode preserves user transparency in Web Extension and hides Header Bar across Desktop & Web Extension', async () => {
+  const notepadFixCss = fs.readFileSync(new URL('../css/notepad-placeholder-fix.css', import.meta.url), 'utf8');
+  const floatingJs = fs.readFileSync(new URL('../js/content/floating-panel.js', import.meta.url), 'utf8');
+
+  // P1: Web Extension Reading Mode must respect --panel-alpha instead of forcing 100% transparent
+  assert.doesNotMatch(
+    notepadFixCss,
+    /:root:not\(\[data-desktop="true"\]\)\[data-transparent="true"\]\s+body\.notepad-open\.notepad-reader-mode\s+#notepad-preview-outer[\s\S]*?background:\s*transparent\s*!important/
+  );
+  assert.match(
+    notepadFixCss,
+    /:root\[data-transparent="true"\]\s+body\.notepad-open\.notepad-reader-mode\s+#notepad-preview-outer\s*\{\s*background:\s*rgba\(var\(--renderer-rgb\),\s*var\(--panel-alpha,\s*1\)\)\s*!important;/
+  );
+  assert.match(
+    notepadFixCss,
+    /:root\[data-transparent="true"\]\s+body\.notepad-open\.notepad-reader-mode\s+\.notepad-preview-header\s*\{\s*background:\s*transparent\s*!important;/
+  );
+
+  // P2: Global Header Bar hiding in Reading Mode (CSS .standalone-header + Floating Panel handle)
+  assert.match(
+    notepadFixCss,
+    /body\.notepad-open\.notepad-reader-mode\s+\.standalone-header[\s\S]*?display:\s*none\s*!important;/
+  );
+  assert.match(floatingJs, /const syncReaderHeaderVisibility = active => \{[\s\S]*handle\.style\.display = next \? 'none' : 'flex';/);
+  assert.match(floatingJs, /d\?\.type === 'latex-panel-reader-mode'[\s\S]*?syncReaderHeaderVisibility\(d\.active\);/);
+  assert.match(floatingJs, /d\?\.type === M_POPUP_STATE[\s\S]*?syncReaderHeaderVisibility\(inReaderMode\);/);
+
+  // Desktop: headerBlurManager hides acrylic header glass strip when readerMode is active
+  const require = createRequire(import.meta.url);
+  const { createBackdropManager } = require('../desktop/backdrop-manager.js');
+  const { createHeaderBlurManager } = require('../desktop/header-blur-manager.js');
+
+  const bm = createBackdropManager({ platform: 'linux' });
+  const fakeWin = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false };
+  bm.apply(fakeWin, { blur: false, transparent: true, themeLocked: true, panelAlpha: 0.1, headerHeight: 40, readerMode: false });
+
+  const hbm = createHeaderBlurManager({
+    BrowserWindow: class {},
+    winDwm: null,
+    getMainWindow: () => fakeWin,
+    getState: () => bm.getState(),
+    isPinned: () => false,
+    isMinimized: () => false,
+  });
+  assert.equal(hbm.shouldShow(), true);
+
+  bm.apply(fakeWin, { readerMode: true, headerHeight: 0 });
+  assert.equal(hbm.shouldShow(), false);
+
+  bm.apply(fakeWin, { readerMode: false, headerHeight: 40 });
+  assert.equal(hbm.shouldShow(), true);
+});
+

@@ -31,7 +31,7 @@ function createHeaderBlurManager({
     if (typeof mainWin.isVisible === 'function' && !mainWin.isVisible()) return false;
     if (isMinimized?.() || (typeof mainWin.isMinimized === 'function' && mainWin.isMinimized())) return false;
     const st = getState?.();
-    if (!st) return false;
+    if (!st || st.readerMode) return false;
     return Boolean(st.transparent && st.themeLocked && !st.blur);
   }
 

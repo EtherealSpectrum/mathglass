@@ -22,6 +22,7 @@ function createBackdropManager({ platform = process.platform, winDwm } = {}) {
     themeLocked: false,
     panelAlpha: 1,
     headerHeight: 0,
+    readerMode: false,
   };
   let winAcrylicApplied = false;
 
@@ -62,6 +63,7 @@ function createBackdropManager({ platform = process.platform, winDwm } = {}) {
       if (Number.isFinite(Number(nextState.headerHeight)) && Number(nextState.headerHeight) >= 0) {
         state.headerHeight = Math.round(Number(nextState.headerHeight));
       }
+      if (typeof nextState.readerMode === 'boolean') state.readerMode = nextState.readerMode;
     }
     if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) return 'skipped';
     if (state.blur === null && state.transparent === null) return 'pending';

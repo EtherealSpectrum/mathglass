@@ -262,7 +262,7 @@
 
   let theme = 'dark', transparency = 35, blurEnabled = true, toolbarHidden = false, previewHidden = false, actionsHidden = false, headerBtnScale = 1;
   let sansFont = 'default', monoFont = 'default';
-  let minimized = false, fullscreen = false, readerOpenedFs = false, preFsGeo = null, dynamicMinH = 380;
+  let minimized = false, fullscreen = false, readerOpenedFs = false, readerModeActive = false, preFsGeo = null, dynamicMinH = 380;
   let isDraggingSlider = false;
 
   const wrapper = document.createElement('div');
@@ -408,9 +408,21 @@
   try { iframe.focus({ preventScroll: true }); } catch { try { iframe.focus(); } catch { } }
 
   const updateResponsiveBar = () => {
+    if (readerModeActive) return;
     const availForTitle = (wrapper.offsetWidth || geo.width) - (controlsGroup.scrollWidth || 0) - 24;
     titleSpan.style.display = availForTitle < 48 ? 'none' : '';
     requestAnimationFrame(syncPanelAnchors);
+  };
+  const syncReaderHeaderVisibility = active => {
+    const next = Boolean(active);
+    readerModeActive = next;
+    handle.style.display = next ? 'none' : 'flex';
+    handle.setAttribute('aria-hidden', String(next));
+    btnRecent.style.display = next ? 'none' : '';
+    btnToolbar.style.display = next ? 'none' : '';
+    btnActions.style.display = next ? 'none' : '';
+    btnPreview.style.display = next ? 'none' : '';
+    if (!next) updateResponsiveBar();
   };
 
   let lastFocused = document.activeElement;
@@ -1037,6 +1049,7 @@
     if (!iframe.contentWindow || e.source !== iframe.contentWindow) return;
     const d = e.data;
     if (d?.type === 'latex-panel-ready') {
+      syncReaderHeaderVisibility(false);
       syncAllToIframe();
       focusEditorInPanel();
       return;
@@ -1070,6 +1083,7 @@
       return;
     }
     if (d?.type === 'latex-panel-reader-mode') {
+      syncReaderHeaderVisibility(d.active);
       if (d.active) {
         ensureUnminimized();
         if (!fullscreen) { readerOpenedFs = true; btnFull.click(); }
@@ -1112,10 +1126,7 @@
       btnSettings.classList.toggle('lfp-active', Boolean(d.settingsOpen));
       btnRecent.classList.toggle('lfp-active', Boolean(d.recentOpen));
       btnNotepad.classList.toggle('lfp-active', Boolean(d.notepadOpen));
-      btnRecent.style.display = inReaderMode ? 'none' : '';
-      btnToolbar.style.display = inReaderMode ? 'none' : '';
-      btnActions.style.display = inReaderMode ? 'none' : '';
-      btnPreview.style.display = '';
+      syncReaderHeaderVisibility(inReaderMode);
       return;
     }
     if (d?.type === M_SCROLL) { ssBy(d.deltaX || 0, d.deltaY || 0); return; }
