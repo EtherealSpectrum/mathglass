@@ -469,21 +469,7 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   cursor: pointer;
 }
 
-/* 6. First-Run Welcome Stepper Preview */
-.mg-welcome-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-top: 2px;
-}
-
-.mg-welcome-step-row {
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink);
-}
-
-/* 7. Mobile Android (.apk) & Touch UX Responsive Adjustments */
+/* 6. Mobile Android (.apk) & Touch UX Responsive Adjustments */
 button,
 .cc-cell,
 .cc-chevron,

@@ -104,7 +104,7 @@ function renderPickerModal() {
     <div class="mg-font-backdrop"></div>
     <div class="mg-font-card mg-font-card--dual" role="dialog" aria-modal="true" aria-labelledby="mg-font-title">
       <div class="mg-font-header">
-        <span class="mg-font-eyebrow">Βήμα 3 από 4 · Γραμματοσειρές</span>
+        <span class="mg-font-eyebrow">Βήμα 2 από 3 · Γραμματοσειρές</span>
         <button type="button" class="mg-font-close" id="mg-font-close-x" title="Παράλειψη (Esc)" aria-label="Κλείσιμο">&times;</button>
       </div>
       <h2 class="mg-font-title" id="mg-font-title">🔤 Επιλογή Γραμματοσειρών</h2>

@@ -108,7 +108,7 @@ export function renderStepCardHtml(cardEl, step, idx, total, { isOnboardingStep 
   const showPrev = !isFirst || Boolean(isOnboardingStep && canGoBackFromFirst);
   const chipsHtml = (step.shortcuts || []).map(sc => `<span class="mg-tut-kbd">${sc}</span>`).join('');
   const badgeText = isOnboardingStep
-    ? `Βήμα 4 από 4 · Οδηγός ${idx + 1} / ${total}`
+    ? `Βήμα 3 από 3 · Οδηγός ${idx + 1} / ${total}`
     : `Οδηγός ${idx + 1} / ${total}`;
 
   cardEl.innerHTML = `

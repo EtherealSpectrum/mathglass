@@ -8,10 +8,6 @@ import { handleCtrlShortcuts, handleShiftAltShortcuts, handleAltShortcuts } from
 export { SHORTCUT_HINTS, applyShortcutTooltips };
 
 function closeActiveOverlays() {
-  if (window.__isWelcomeOpen?.()) {
-    window.__closeWelcome?.(false);
-    return true;
-  }
   if (window.__isFontPickerOpen?.()) {
     window.__closeFontPicker?.(false);
     return true;
@@ -60,7 +56,6 @@ function closeActiveOverlays() {
 
 function isTextOverlayOpen() {
   return Boolean(
-    window.__isWelcomeOpen?.() ||
     window.__isFontPickerOpen?.() ||
     window.__isDatasetChooserOpen?.() ||
     window.__isTutorialOpen?.() ||
@@ -93,7 +88,6 @@ function scheduleEditorFocus(force = false) {
 if (typeof window !== 'undefined') window.__focusActiveEditor = () => scheduleEditorFocus(false);
 
 function handleShortcutEvent(e, isFromHost = false) {
-  if (window.__isWelcomeOpen?.()) return Boolean(window.__handleWelcomeKey?.(e));
   if (window.__isFontPickerOpen?.()) return Boolean(window.__handleFontPickerKey?.(e));
   if (window.__isDatasetChooserOpen?.()) return Boolean(window.__handleDatasetChooserKey?.(e));
   if (window.__isTutorialOpen?.()) return Boolean(window.__handleTutorialKey?.(e));
