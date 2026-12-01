@@ -101,15 +101,19 @@ export function positionCardAndSpotlight(els, step) {
   }
 }
 
-export function renderStepCardHtml(cardEl, step, idx, total, { onClose, onPrev, onNext }) {
+export function renderStepCardHtml(cardEl, step, idx, total, { isOnboardingStep = false, canGoBackFromFirst = false, onClose, onPrev, onNext }) {
   if (!cardEl) return;
   const isFirst = idx === 0;
   const isLast = idx === total - 1;
+  const showPrev = !isFirst || Boolean(isOnboardingStep && canGoBackFromFirst);
   const chipsHtml = (step.shortcuts || []).map(sc => `<span class="mg-tut-kbd">${sc}</span>`).join('');
+  const badgeText = isOnboardingStep
+    ? `Βήμα 4 από 4 · Οδηγός ${idx + 1} / ${total}`
+    : `Οδηγός ${idx + 1} / ${total}`;
 
   cardEl.innerHTML = `
     <div class="mg-tut-head">
-      <span class="mg-tut-badge">Οδηγός ${idx + 1} / ${total}</span>
+      <span class="mg-tut-badge">${badgeText}</span>
       <button type="button" class="mg-tut-skip-x" id="mg-tut-close-x" title="Παράλειψη οδηγού (Esc)" aria-label="Κλείσιμο οδηγού">&times;</button>
     </div>
     <h3 class="mg-tut-title" id="mg-tut-title">${step.title}</h3>
@@ -121,7 +125,7 @@ export function renderStepCardHtml(cardEl, step, idx, total, { onClose, onPrev, 
     <div class="mg-tut-actions">
       <button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-tut-skip">Παράλειψη</button>
       <div class="mg-tut-nav-btns">
-        <button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-tut-prev" ${isFirst ? 'disabled' : ''}>Προηγ.</button>
+        ${showPrev ? '<button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-tut-prev">Προηγούμενο</button>' : ''}
         <button type="button" class="mg-tut-btn mg-tut-btn-primary" id="mg-tut-next">${isLast ? 'Τέλος' : 'Επόμενο'}</button>
       </div>
     </div>

@@ -341,6 +341,11 @@ html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview
   justify-content: flex-end;
   gap: 8px;
   margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.mg-font-actions--split {
+  justify-content: space-between;
 }
 
 /* 5. Auto-Update Floating Banner & Settings Status */

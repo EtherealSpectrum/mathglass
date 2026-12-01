@@ -14,6 +14,7 @@ let oobeAutoPlaying = true;
 let oobeSlideTimer = null;
 let oobeInitialDataset = 'advanced';
 let oobeAfterCloseCallback = null;
+let oobeOnBackCallback = null;
 
 function applyDatasetLive(datasetKey, persistChoice) {
   const normalized = normalizeDatasetKey(datasetKey);
@@ -96,6 +97,7 @@ function renderOobeModal() {
     else stopOobeAutoTimer();
   });
 
+  $('#mg-oobe-prev')?.addEventListener('click', () => goBackDatasetChooser());
   $('#mg-oobe-confirm')?.addEventListener('click', () => closeDatasetChooser(true, true));
   $('#mg-oobe-skip')?.addEventListener('click', () => closeDatasetChooser(false, true));
   $('#mg-oobe-close-x')?.addEventListener('click', () => closeDatasetChooser(false, true));
@@ -112,10 +114,10 @@ export function isDatasetChooserOpen() {
 /**
  * Opens the first-run dataset preset chooser overlay.
  * @param {boolean} [force=true]
- * @param {() => void} [afterCloseCallback]
+ * @param {(() => void) | { onComplete?: () => void, onBack?: () => void }} [afterCloseOrOpts]
  * @returns {boolean}
  */
-export function openDatasetChooser(force = true, afterCloseCallback = null) {
+export function openDatasetChooser(force = true, afterCloseOrOpts = null) {
   if (!force) {
     try {
       if (localStorage.getItem(DATASET_CHOSEN_KEY) === 'true') return false;
@@ -124,7 +126,16 @@ export function openDatasetChooser(force = true, afterCloseCallback = null) {
   if (oobeOpen) return true;
 
   oobeInitialDataset = normalizeDatasetKey(state.dataset || 'advanced');
-  oobeAfterCloseCallback = typeof afterCloseCallback === 'function' ? afterCloseCallback : null;
+  if (typeof afterCloseOrOpts === 'function') {
+    oobeAfterCloseCallback = afterCloseOrOpts;
+    oobeOnBackCallback = null;
+  } else if (afterCloseOrOpts && typeof afterCloseOrOpts === 'object') {
+    oobeAfterCloseCallback = typeof afterCloseOrOpts.onComplete === 'function' ? afterCloseOrOpts.onComplete : null;
+    oobeOnBackCallback = typeof afterCloseOrOpts.onBack === 'function' ? afterCloseOrOpts.onBack : null;
+  } else {
+    oobeAfterCloseCallback = null;
+    oobeOnBackCallback = null;
+  }
   const idx = OOBE_PRESETS.findIndex(p => p.key === oobeInitialDataset);
   oobeSlideIdx = idx !== -1 ? idx : 1;
   oobeAutoPlaying = true;
@@ -161,6 +172,7 @@ export function closeDatasetChooser(applySelected = true, markChosen = true) {
   oobeOverlayEl?.classList.remove('active');
   document.body.classList.remove('oobe-open');
 
+  oobeOnBackCallback = null;
   if (oobeAfterCloseCallback) {
     const cb = oobeAfterCloseCallback;
     oobeAfterCloseCallback = null;
@@ -168,6 +180,28 @@ export function closeDatasetChooser(applySelected = true, markChosen = true) {
   } else {
     requestAnimationFrame(() => window.__focusActiveEditor?.());
   }
+}
+
+/**
+ * Navigates back to the previous onboarding step while preserving the active dataset preset.
+ * @returns {void}
+ */
+export function goBackDatasetChooser() {
+  if (!oobeOpen) return;
+  oobeOpen = false;
+  stopOobeAutoTimer();
+
+  const currentKey = OOBE_PRESETS[oobeSlideIdx]?.key || 'advanced';
+  applyDatasetLive(currentKey, true);
+
+  oobeOverlayEl?.classList.remove('active');
+  document.body.classList.remove('oobe-open');
+
+  const backCb = oobeOnBackCallback;
+  oobeAfterCloseCallback = null;
+  oobeOnBackCallback = null;
+  if (typeof backCb === 'function') setTimeout(backCb, 60);
+  else requestAnimationFrame(() => window.__focusActiveEditor?.());
 }
 
 /**
@@ -208,6 +242,7 @@ export function cleanupDatasetChooser() {
   stopOobeAutoTimer();
   oobeOpen = false;
   oobeAfterCloseCallback = null;
+  oobeOnBackCallback = null;
   document.body.classList.remove('oobe-open');
   oobeOverlayEl?.remove();
   oobeOverlayEl = null;

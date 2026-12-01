@@ -455,3 +455,62 @@ test('toolbar dataset persists across sessions on Desktop/APK (localStorage), Ch
   }
 });
 
+test('Onboarding & Tutorial navigation logic preserves Step 2 UI, supports ArrowRight on Step 1, and shows Back button contextually', async () => {
+  const fs = await import('node:fs');
+  const roots = ['..', '../desktop/.bundle/web', '../mobile/www'];
+  for (const root of roots) {
+    const welcomeSrc = fs.readFileSync(new URL(`${root}/js/popup/onboarding/welcome.js`, import.meta.url), 'utf8');
+    const presetsSrc = fs.readFileSync(new URL(`${root}/js/popup/tutorial/presets.js`, import.meta.url), 'utf8');
+    const fontSrc = fs.readFileSync(new URL(`${root}/js/popup/onboarding/font-picker.js`, import.meta.url), 'utf8');
+    const onboardingSrc = fs.readFileSync(new URL(`${root}/js/popup/onboarding/index.js`, import.meta.url), 'utf8');
+    const overlaySrc = fs.readFileSync(new URL(`${root}/js/popup/tutorial/overlay.js`, import.meta.url), 'utf8');
+    const tutorialSrc = fs.readFileSync(new URL(`${root}/js/popup/tutorial/index.js`, import.meta.url), 'utf8');
+
+    assert.match(welcomeSrc, /Βήμα 1 από 4/);
+    assert.match(welcomeSrc, /id="mg-welcome-next">Συνέχεια →</);
+    assert.match(welcomeSrc, /e\.key === 'ArrowRight'/);
+    assert.equal(welcomeSrc.includes('Προηγούμενο'), false);
+
+    assert.match(presetsSrc, /Βήμα 2 από 4/);
+    assert.match(presetsSrc, /id="mg-oobe-confirm">Συνέχεια με «\$\{activePreset\.title\}»</);
+    assert.equal(presetsSrc.includes('id="mg-oobe-prev"'), false);
+
+    assert.match(fontSrc, /Βήμα 3 από 4/);
+    assert.match(fontSrc, /id="mg-font-start">Συνέχεια →</);
+    assert.match(fontSrc, /id="mg-font-prev">Προηγούμενο</);
+    assert.match(fontSrc, /goBackFontPicker/);
+    assert.equal(fontSrc.includes('➡️'), false);
+    assert.equal(fontSrc.includes('Ολοκλήρωση'), false);
+
+    assert.match(overlaySrc, /Βήμα 4 από 4/);
+    assert.match(overlaySrc, /const showPrev = !isFirst \|\| Boolean\(isOnboardingStep && canGoBackFromFirst\);/);
+    assert.match(tutorialSrc, /canGoBackFromFirst:\s*Boolean\(tutorialOnboardingStep && tutorialOnBack\)/);
+    assert.match(tutorialSrc, /goBackFromTutorial/);
+    assert.match(onboardingSrc, /openFontPicker\(\{[\s\S]*onComplete:\s*startTutorialStep,\s*onBack:\s*showDatasetStep/);
+    assert.match(onboardingSrc, /openTutorial\(true,\s*\{[\s\S]*isOnboardingStep:\s*true,\s*onBack:\s*showFontStep/);
+  }
+
+  const { renderStepCardHtml } = await import('../js/popup/tutorial/overlay.js');
+  const prevDoc = globalThis.document;
+  globalThis.document = { querySelector: () => null };
+  try {
+    const card = { innerHTML: '' };
+    const step = { title: 'Intro', body: 'Body', shortcuts: [] };
+
+    // Standalone F1 slide 1: no Back button
+    renderStepCardHtml(card, step, 0, 3, { isOnboardingStep: false, canGoBackFromFirst: false });
+    assert.equal(card.innerHTML.includes('id="mg-tut-prev"'), false);
+
+    // Onboarding Step 4 slide 1: Back button visible
+    renderStepCardHtml(card, step, 0, 3, { isOnboardingStep: true, canGoBackFromFirst: true });
+    assert.ok(card.innerHTML.includes('id="mg-tut-prev">Προηγούμενο</button>'));
+
+    // Standalone slide 2+: Back button visible
+    renderStepCardHtml(card, step, 1, 3, { isOnboardingStep: false, canGoBackFromFirst: false });
+    assert.ok(card.innerHTML.includes('id="mg-tut-prev">Προηγούμενο</button>'));
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+

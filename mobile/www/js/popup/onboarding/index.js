@@ -4,6 +4,7 @@ import { state } from '../settings.js';
 import { initWelcome, openWelcome } from './welcome.js';
 import { openFontPicker, initFontPicker } from './font-picker.js';
 import { openDatasetChooser } from '../tutorial/dataset-chooser.js';
+import { openTutorial } from '../tutorial/index.js';
 
 export {
   isWelcomeOpen,
@@ -24,8 +25,8 @@ export {
 } from './font-picker.js';
 
 /**
- * Orchestrates the MathGlass v3.5.3 first-run onboarding sequence:
- * 1. Welcome screen -> 2. Toolbar Dataset Chooser -> 3. Font Picker -> 4. Editor.
+ * Orchestrates the MathGlass v3.5.4 first-run onboarding sequence:
+ * 1. Welcome screen -> 2. Toolbar Dataset Chooser -> 3. Font Picker -> 4. Interactive Tutorial -> Editor.
  *
  * @param {AbortController} ac
  * @param {() => void} [onComplete]
@@ -54,17 +55,47 @@ export async function init(ac, onComplete) {
     requestAnimationFrame(() => window.__focusActiveEditor?.());
   };
 
-  openWelcome({
-    onContinue: () => {
+  const showWelcomeStep = () => {
+    if (ac.signal.aborted) return;
+    openWelcome({
+      onContinue: showDatasetStep,
+      onSkip: finishOnboarding,
+    });
+  };
+
+  const showDatasetStep = () => {
+    if (ac.signal.aborted) return;
+    openDatasetChooser(true, {
+      onComplete: showFontStep,
+      onBack: showWelcomeStep,
+    });
+  };
+
+  const showFontStep = () => {
+    if (ac.signal.aborted) return;
+    openFontPicker({
+      force: true,
+      onComplete: startTutorialStep,
+      onBack: showDatasetStep,
+    });
+  };
+
+  const startTutorialStep = () => {
+    if (ac.signal.aborted) return;
+    state.firstRun = false;
+    set(KEYS.firstRun, false);
+    setTimeout(() => {
       if (ac.signal.aborted) return;
-      openDatasetChooser(true, () => {
-        if (ac.signal.aborted) return;
-        openFontPicker({
-          force: true,
-          onComplete: finishOnboarding,
-        });
+      openTutorial(true, {
+        isOnboardingStep: true,
+        onBack: showFontStep,
+        onClose: () => {
+          if (ac.signal.aborted) return;
+          onComplete?.();
+        },
       });
-    },
-    onSkip: finishOnboarding,
-  });
+    }, 80);
+  };
+
+  showWelcomeStep();
 }

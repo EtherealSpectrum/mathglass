@@ -32,6 +32,9 @@ let initialNotepadOpen = false;
 let initialNotepadViewMode = 'split';
 let stepPrepToken = 0;
 let tempRevealedEls = [];
+let tutorialOnboardingStep = false;
+let tutorialOnClose = null;
+let tutorialOnBack = null;
 
 function restoreTempRevealed() {
   while (tempRevealedEls.length) {
@@ -93,8 +96,16 @@ function goToStep(idx) {
   applyStepMode(step.mode);
   revealTargetsForStep(step);
   renderStepCardHtml(els?.cardEl, step, bounded, total, {
+    isOnboardingStep: tutorialOnboardingStep,
+    canGoBackFromFirst: Boolean(tutorialOnboardingStep && tutorialOnBack),
     onClose: () => closeTutorial(true),
-    onPrev: () => goToStep(currentStepIdx - 1),
+    onPrev: () => {
+      if (currentStepIdx <= 0 && tutorialOnboardingStep && tutorialOnBack) {
+        goBackFromTutorial();
+      } else {
+        goToStep(currentStepIdx - 1);
+      }
+    },
     onNext: isLast => (isLast ? closeTutorial(true) : goToStep(currentStepIdx + 1)),
   });
 
@@ -117,9 +128,10 @@ export function isTutorialOpen() {
 /**
  * Opens the interactive step-by-step tutorial overlay.
  * @param {boolean} [force=true]
+ * @param {{ isOnboardingStep?: boolean, onClose?: () => void, onBack?: () => void }} [options]
  * @returns {void}
  */
-export function openTutorial(force = true) {
+export function openTutorial(force = true, options = {}) {
   if (!force) {
     try { if (localStorage.getItem(TUTORIAL_SEEN_KEY) === 'true') return; } catch { }
   }
@@ -127,6 +139,9 @@ export function openTutorial(force = true) {
 
   initialNotepadOpen = document.body.classList.contains('notepad-open');
   initialNotepadViewMode = window.__getNotepadViewMode?.() || 'split';
+  tutorialOnboardingStep = Boolean(options?.isOnboardingStep);
+  tutorialOnClose = typeof options?.onClose === 'function' ? options.onClose : null;
+  tutorialOnBack = typeof options?.onBack === 'function' ? options.onBack : null;
   const isDesktop = Boolean(window.mathglassDesktop?.isDesktop);
   const isMobile = Boolean(
     document.documentElement.getAttribute('data-mobile') === 'true' ||
@@ -171,7 +186,21 @@ export function closeTutorial(markSeen = true) {
   if (wantNotepad && initialNotepadViewMode && initialNotepadViewMode !== window.__getNotepadViewMode?.()) {
     window.__setNotepadViewMode?.(initialNotepadViewMode, { silentFocus: true });
   }
+  const onCloseCb = tutorialOnClose;
+  tutorialOnboardingStep = false;
+  tutorialOnClose = null;
+  tutorialOnBack = null;
+  if (typeof onCloseCb === 'function') onCloseCb();
   requestAnimationFrame(() => window.__focusActiveEditor?.());
+}
+
+function goBackFromTutorial() {
+  if (!tutorialOpen) return;
+  const backCb = tutorialOnBack;
+  tutorialOnClose = null;
+  tutorialOnBack = null;
+  closeTutorial(false);
+  if (typeof backCb === 'function') setTimeout(backCb, 60);
 }
 
 /**
@@ -191,6 +220,7 @@ export function handleTutorialKey(e) {
   if (e.key === 'ArrowLeft') {
     e.preventDefault?.();
     if (currentStepIdx > 0) goToStep(currentStepIdx - 1);
+    else if (tutorialOnboardingStep && tutorialOnBack) goBackFromTutorial();
     return true;
   }
   return false;
@@ -250,6 +280,9 @@ export function init(ac) {
     restoreTempRevealed();
     if (posRaf) cancelAnimationFrame(posRaf);
     tutorialOpen = false;
+    tutorialOnboardingStep = false;
+    tutorialOnClose = null;
+    tutorialOnBack = null;
     document.body.classList.remove('tutorial-open');
     els?.overlayEl?.remove();
     els = null;

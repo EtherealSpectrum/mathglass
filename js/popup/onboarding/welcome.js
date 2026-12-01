@@ -54,7 +54,7 @@ function renderWelcomeModal() {
     <div class="mg-font-backdrop"></div>
     <div class="mg-font-card" role="dialog" aria-modal="true" aria-labelledby="mg-welcome-title">
       <div class="mg-font-header">
-        <span class="mg-font-eyebrow">Βήμα 1 από 3 · Καλωσόρισμα</span>
+        <span class="mg-font-eyebrow">Βήμα 1 από 4 · Καλωσόρισμα</span>
         <button type="button" class="mg-font-close" id="mg-welcome-close-x" title="Παράλειψη (Esc)" aria-label="Κλείσιμο">&times;</button>
       </div>
       <h2 class="mg-font-title" id="mg-welcome-title">👋 Καλώς ήρθες στο MathGlass!</h2>
@@ -62,10 +62,11 @@ function renderWelcomeModal() {
         Γράψε εξισώσεις LaTeX με ζωντανή προεπισκόπηση KaTeX και κείμενα phpBB σε ένα διαφανές, γρήγορο περιβάλλον.
       </p>
       <div class="mg-font-preview-box">
-        <div class="mg-font-preview-label">Γρήγορη ρύθμιση (2 βήματα)</div>
+        <div class="mg-font-preview-label">Γρήγορη ρύθμιση &amp; οδηγός (3 βήματα)</div>
         <div class="mg-welcome-steps">
           <div class="mg-welcome-step-row"><strong>1.</strong> 🧰 Επιλογή σετ εργαλειοθήκης συμβόλων</div>
           <div class="mg-welcome-step-row"><strong>2.</strong> 🔤 Επιλογή γραμματοσειρών κειμένου, προεπισκόπησης &amp; κώδικα</div>
+          <div class="mg-welcome-step-row"><strong>3.</strong> 🎓 Διαδραστικός οδηγός χρήσης</div>
         </div>
       </div>
       <div class="mg-font-actions">
@@ -115,7 +116,7 @@ export function handleWelcomeKey(e) {
     closeWelcome(false);
     return true;
   }
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' || e.key === 'ArrowRight') {
     e.preventDefault?.();
     closeWelcome(true);
     return true;

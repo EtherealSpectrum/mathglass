@@ -22,6 +22,7 @@ let pickerOpen = false;
 let selectedFont = 'default';
 let selectedMonoFont = 'default';
 let pendingCallback = null;
+let pendingBackCallback = null;
 
 function escAttr(str) {
   return String(str || '').replace(/"/g, '&quot;');
@@ -67,7 +68,27 @@ export function closeFontPicker(applyChoice = true) {
   document.body.classList.remove('onboarding-open');
   const cb = pendingCallback;
   pendingCallback = null;
-  if (typeof cb === 'function') cb(chosenSans, chosenMono);
+  pendingBackCallback = null;
+  if (typeof cb === 'function') cb(chosenSans, chosenMono, applyChoice);
+  else requestAnimationFrame(() => window.__focusActiveEditor?.());
+}
+
+/**
+ * Navigates back to the previous onboarding step while keeping the currently selected fonts.
+ * @returns {void}
+ */
+export function goBackFontPicker() {
+  if (!pickerOpen) return;
+  pickerOpen = false;
+  applySansFont(selectedFont, true);
+  applyMonoFont(selectedMonoFont, true);
+
+  modalEl?.classList.remove('active');
+  document.body.classList.remove('onboarding-open');
+  const backCb = pendingBackCallback;
+  pendingCallback = null;
+  pendingBackCallback = null;
+  if (typeof backCb === 'function') setTimeout(backCb, 60);
   else requestAnimationFrame(() => window.__focusActiveEditor?.());
 }
 
@@ -83,7 +104,7 @@ function renderPickerModal() {
     <div class="mg-font-backdrop"></div>
     <div class="mg-font-card mg-font-card--dual" role="dialog" aria-modal="true" aria-labelledby="mg-font-title">
       <div class="mg-font-header">
-        <span class="mg-font-eyebrow">Βήμα 3 από 3 · Γραμματοσειρές</span>
+        <span class="mg-font-eyebrow">Βήμα 3 από 4 · Γραμματοσειρές</span>
         <button type="button" class="mg-font-close" id="mg-font-close-x" title="Παράλειψη (Esc)" aria-label="Κλείσιμο">&times;</button>
       </div>
       <h2 class="mg-font-title" id="mg-font-title">🔤 Επιλογή Γραμματοσειρών</h2>
@@ -115,9 +136,12 @@ function renderPickerModal() {
         </div>
       </div>
 
-      <div class="mg-font-actions">
+      <div class="mg-font-actions${pendingBackCallback ? ' mg-font-actions--split' : ''}">
         <button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-font-later">Παράλειψη</button>
-        <button type="button" class="mg-tut-btn mg-tut-btn-primary" id="mg-font-start">✅ Ολοκλήρωση</button>
+        <div class="mg-tut-nav-btns">
+          ${pendingBackCallback ? '<button type="button" class="mg-tut-btn mg-tut-btn-ghost" id="mg-font-prev">Προηγούμενο</button>' : ''}
+          <button type="button" class="mg-tut-btn mg-tut-btn-primary" id="mg-font-start">Συνέχεια →</button>
+        </div>
       </div>
     </div>
   `;
@@ -150,22 +174,24 @@ function renderPickerModal() {
 
   $('#mg-font-later')?.addEventListener('click', () => closeFontPicker(false));
   $('#mg-font-close-x')?.addEventListener('click', () => closeFontPicker(false));
+  $('#mg-font-prev')?.addEventListener('click', () => goBackFontPicker());
   $('#mg-font-start')?.addEventListener('click', () => closeFontPicker(true));
 }
 
 /**
  * Opens the first-run dual font selection modal (Sans + Monospace code font).
- * @param {{ force?: boolean, onComplete?: (sansId: string, monoId: string) => void }} [options]
+ * @param {{ force?: boolean, onComplete?: (sansId: string, monoId: string, applyChoice?: boolean) => void, onBack?: () => void }} [options]
  * @returns {boolean} True if modal was opened.
  */
 export function openFontPicker(options = {}) {
-  const { force = false, onComplete = null } = options;
+  const { force = false, onComplete = null, onBack = null } = options;
   if (!force && state.firstRun === false) return false;
   if (pickerOpen) return true;
 
   selectedFont = ONBOARDING_FONT_OPTIONS.some(o => o.id === state.sansFont) ? state.sansFont : 'default';
   selectedMonoFont = ONBOARDING_MONO_FONT_OPTIONS.some(o => o.id === state.monoFont) ? state.monoFont : 'default';
   pendingCallback = onComplete;
+  pendingBackCallback = typeof onBack === 'function' ? onBack : null;
   pickerOpen = true;
 
   if (!modalEl || !document.body.contains(modalEl)) {
