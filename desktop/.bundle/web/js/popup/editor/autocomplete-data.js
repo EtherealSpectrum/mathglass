@@ -287,9 +287,22 @@ export function getAutocompleteCatalog() {
   return acCatalogCache;
 }
 
+function countCaseOverlap(cmdNoSlash, qClean) {
+  const idx = cmdNoSlash.toLowerCase().indexOf(qClean.toLowerCase());
+  if (idx === -1) return 0;
+  let hits = 0;
+  for (let i = 0; i < qClean.length; i++) {
+    if (cmdNoSlash[idx + i] === qClean[i]) hits++;
+  }
+  return hits;
+}
+
 /**
- * Ranks and filters LaTeX autocomplete commands for a Greek/Latin query string,
- * strictly respecting KaTeX command case-sensitivity for Latin command queries.
+ * Ranks and filters LaTeX autocomplete commands for a Greek/Latin query string.
+ * Includes both case-sensitive and case-insensitive matches, prioritizes
+ * case-sensitive hits, groups identical commands differing only by case
+ * side-by-side (e.g. `\rightarrow` next to `\Rightarrow`), and returns all
+ * matching options unless an explicit finite `limit` is provided.
  *
  * @param {string} query - Query without leading backslash.
  * @param {Array<object>} [catalog] - Optional catalog override.
@@ -300,45 +313,92 @@ export function getAutocompleteCatalog() {
 export function filterAutocompleteCommands(query, catalog = getAutocompleteCatalog(), recentList = getAcRecentList(), limit = Infinity) {
   const qClean = String(query ?? '').replace(/^\\+/, '').trim();
   if (!qClean) return [];
-  const qSlashExact = '\\' + qClean;
+  const qLower = qClean.toLowerCase();
   const hasLatin = /[a-zA-Z]/.test(qClean);
-  const hasUpper = /[A-Z]/.test(qClean);
   const qNorm = normalizeSearchStr(qClean);
   const recentRank = new Map((recentList || []).map((c, idx) => [c, idx]));
 
-  const scored = [];
+  const groups = new Map();
+
   for (const item of catalog) {
     const cmdExact = item.cmdExact || item.cmd;
     const cmdExactNoSlash = item.cmdExactNoSlash || (cmdExact.startsWith('\\') ? cmdExact.slice(1) : cmdExact);
-    let score = 0;
+    const cmdLowerNoSlash = cmdExactNoSlash.toLowerCase();
+
+    let csTier = 0;
+    let ciTier = 0;
+    let baseScore = 0;
+    let caseOverlap = 0;
 
     if (hasLatin) {
-      if (cmdExact === qSlashExact) {
-        score = 2000;
-      } else if (cmdExactNoSlash.startsWith(qClean)) {
-        score = 1200 - Math.min(260, cmdExactNoSlash.length * 4);
-      } else if (
-        cmdExactNoSlash.startsWith('begin{' + qClean)
-        || cmdExactNoSlash.startsWith('mathbb{' + qClean)
-      ) {
-        score = 820 - Math.min(120, cmdExactNoSlash.length * 2);
-      } else if (cmdExactNoSlash.includes(qClean) && (hasUpper || cmdExactNoSlash === cmdExactNoSlash.toLowerCase())) {
-        score = 420 - Math.min(120, cmdExactNoSlash.length * 2);
-      } else if (!hasUpper && qClean.length >= 3 && cmdExactNoSlash === cmdExactNoSlash.toLowerCase()) {
-        if (item.aliasWords.some(w => w.startsWith(qNorm))) score = 260;
-        else if (item.aliasesNorm.includes(qNorm)) score = 160;
+      if (cmdExactNoSlash === qClean) csTier = 5;
+      else if (cmdExactNoSlash.startsWith(qClean)) csTier = 4;
+      else if (cmdExactNoSlash.startsWith('begin{' + qClean) || cmdExactNoSlash.startsWith('mathbb{' + qClean)) csTier = 3;
+      else if (cmdExactNoSlash.includes(qClean)) csTier = 2;
+
+      if (cmdLowerNoSlash === qLower) ciTier = 5;
+      else if (cmdLowerNoSlash.startsWith(qLower)) ciTier = 4;
+      else if (cmdLowerNoSlash.startsWith('begin{' + qLower) || cmdLowerNoSlash.startsWith('mathbb{' + qLower)) ciTier = 3;
+      else if (cmdLowerNoSlash.includes(qLower)) ciTier = 2;
+
+      if (csTier === 5) baseScore = 55000;
+      else if (csTier === 4) baseScore = 45000;
+      else if (ciTier === 5) baseScore = 42000;
+      else if (ciTier === 4) baseScore = 40000;
+      else if (csTier === 3) baseScore = 35000;
+      else if (ciTier === 3) baseScore = 30000;
+      else if (csTier === 2) baseScore = 25000;
+      else if (ciTier === 2) baseScore = 20000;
+      else if (qClean.length >= 3) {
+        if (item.aliasWords.some(w => w.startsWith(qNorm))) baseScore = 5000;
+        else if (item.aliasesNorm.includes(qNorm)) baseScore = 2000;
       }
+
+      if (baseScore <= 0) continue;
+      caseOverlap = countCaseOverlap(cmdExactNoSlash, qClean);
+      baseScore += caseOverlap * 50;
     } else if (qNorm) {
-      if (item.aliasWords.some(w => w.startsWith(qNorm))) score = 340;
-      else if (item.aliasesNorm.includes(qNorm)) score = 200;
+      if (item.aliasWords.some(w => w.startsWith(qNorm))) baseScore = 34000;
+      else if (item.aliasesNorm.includes(qNorm)) baseScore = 20000;
+      if (baseScore <= 0) continue;
+    } else {
+      continue;
     }
 
-    if (score <= 0) continue;
-    if (recentRank.has(item.cmd)) score += Math.max(30, 150 - recentRank.get(item.cmd) * 8);
-    scored.push({ item, score });
+    const recentBoost = recentRank.has(item.cmd) ? Math.max(30, 150 - recentRank.get(item.cmd) * 8) : 0;
+    const lenPenalty = Math.min(500, cmdExactNoSlash.length * 10);
+    const score = baseScore + recentBoost - lenPenalty;
+
+    const groupKey = cmdLowerNoSlash;
+    let grp = groups.get(groupKey);
+    if (!grp) {
+      grp = { key: groupKey, items: [], maxScore: -Infinity, minLen: Infinity };
+      groups.set(groupKey, grp);
+    }
+    grp.items.push({ item, score, csTier, ciTier, caseOverlap, len: cmdExactNoSlash.length });
+    if (score > grp.maxScore) grp.maxScore = score;
+    if (cmdExactNoSlash.length < grp.minLen) grp.minLen = cmdExactNoSlash.length;
   }
 
-  scored.sort((a, b) => b.score - a.score || a.item.cmd.length - b.item.cmd.length);
-  const out = (Number.isFinite(limit) && limit > 0) ? scored.slice(0, limit) : scored;
-  return out.map(x => x.item);
+  const sortedGroups = Array.from(groups.values());
+  for (const grp of sortedGroups) {
+    grp.items.sort((a, b) =>
+      b.score - a.score
+      || b.csTier - a.csTier
+      || b.caseOverlap - a.caseOverlap
+      || a.item.cmd.length - b.item.cmd.length
+      || a.item.cmd.localeCompare(b.item.cmd)
+    );
+  }
+  sortedGroups.sort((a, b) =>
+    b.maxScore - a.maxScore
+    || a.minLen - b.minLen
+    || a.key.localeCompare(b.key)
+  );
+
+  const flat = [];
+  for (const grp of sortedGroups) {
+    for (const entry of grp.items) flat.push(entry.item);
+  }
+  return (Number.isFinite(limit) && limit > 0) ? flat.slice(0, limit) : flat;
 }

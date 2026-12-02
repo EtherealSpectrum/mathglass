@@ -11,7 +11,7 @@ export function buildBalancedCandidate(trimmed, errorColor) {
   let trailingSlashes = 0;
   for (let k = s.length - 1; k >= 0 && s[k] === '\\'; k--) trailingSlashes++;
   if (trailingSlashes % 2 === 1) {
-    s = s.slice(0, -1) + ghost;
+    s = s.slice(0, -1) + `{\\color{${errorColor}}{\\texttt{\\textbackslash}}}`;
   }
 
   const braceStack = [];

@@ -5,15 +5,27 @@ import { state, applySansFont, applyMonoFont } from '../settings.js';
 
 export const ONBOARDING_FONT_OPTIONS = [
   { id: 'default', label: 'Σύστημα (προεπιλογή)', stack: FONT_PRESETS.sans.default },
+  { id: 'roboto', label: 'Roboto', stack: FONT_PRESETS.sans.roboto },
+  { id: 'inter', label: 'Inter', stack: FONT_PRESETS.sans.inter },
+  { id: 'noto', label: 'Noto Sans', stack: FONT_PRESETS.sans.noto },
   { id: 'segoe', label: 'Segoe UI', stack: FONT_PRESETS.sans.segoe },
   { id: 'arial', label: 'Arial', stack: FONT_PRESETS.sans.arial },
-  { id: 'georgia', label: 'Georgia', stack: FONT_PRESETS.sans.georgia },
+  { id: 'calibri', label: 'Calibri', stack: FONT_PRESETS.sans.calibri },
+  { id: 'trebuchet', label: 'Trebuchet MS', stack: FONT_PRESETS.sans.trebuchet },
   { id: 'verdana', label: 'Verdana', stack: FONT_PRESETS.sans.verdana },
+  { id: 'tahoma', label: 'Tahoma', stack: FONT_PRESETS.sans.tahoma },
+  { id: 'georgia', label: 'Georgia', stack: FONT_PRESETS.sans.georgia },
+  { id: 'notoSerif', label: 'Noto Serif', stack: FONT_PRESETS.sans.notoSerif },
+  { id: 'times', label: 'Times New Roman', stack: FONT_PRESETS.sans.times },
+  { id: 'palatino', label: 'Palatino', stack: FONT_PRESETS.sans.palatino },
 ];
 
 export const ONBOARDING_MONO_FONT_OPTIONS = [
   { id: 'default', label: 'Consolas (Προεπιλογή)', stack: FONT_PRESETS.mono.default },
   { id: 'fira', label: 'Fira Code', stack: FONT_PRESETS.mono.fira },
+  { id: 'cascadia', label: 'Cascadia Code', stack: FONT_PRESETS.mono.cascadia },
+  { id: 'robotoMono', label: 'Roboto Mono', stack: FONT_PRESETS.mono.robotoMono },
+  { id: 'dejavu', label: 'DejaVu Sans Mono', stack: FONT_PRESETS.mono.dejavu },
   { id: 'courier', label: 'Courier New', stack: FONT_PRESETS.mono.courier },
 ];
 
@@ -121,8 +133,8 @@ function renderPickerModal() {
       <p class="mg-font-subtitle">Διάλεξε γραμματοσειρά για το κείμενο και τον κώδικα (αλλάζουν ανά πάσα στιγμή από τις Ρυθμίσεις):</p>
 
       <div class="mg-font-section">
-        <div class="mg-font-section-title">Γραμματοσειρά Προεπισκόπησης &amp; Κειμένου</div>
-        <div class="mg-font-list mg-font-list--grid" role="radiogroup" aria-label="Γραμματοσειρά Προεπισκόπησης και Κειμένου">
+        <div class="mg-font-section-title">Γραμματοσειρά Κειμένου</div>
+        <div class="mg-font-list mg-font-list--grid" role="radiogroup" aria-label="Γραμματοσειρά Κειμένου">
           ${sansRadiosHtml}
         </div>
         <div class="mg-font-preview-box">
@@ -134,7 +146,7 @@ function renderPickerModal() {
       </div>
 
       <div class="mg-font-section">
-        <div class="mg-font-section-title">Γραμματοσειρά Κώδικα (LaTeX / phpBB)</div>
+        <div class="mg-font-section-title">Γραμματοσειρά Κώδικα</div>
         <div class="mg-font-list mg-font-list--grid" role="radiogroup" aria-label="Γραμματοσειρά Κώδικα">
           ${monoRadiosHtml}
         </div>

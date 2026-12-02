@@ -8,6 +8,7 @@ import {
   bindIntegratedHistory,
   focusTextareaNoScroll,
 } from './mobile-spacebar.js';
+import { createClipboardManager } from './clipboard-manager.js';
 
 export const MOBILE_KBD_LAYERS = ['latex', 'el', 'en', 'sym'];
 export const DEFAULT_KBD_HEIGHT_PX = DEFAULTS.mobileKbdHeight; // 236
@@ -251,6 +252,9 @@ let kbdRoot = null;
 let kbdSheet = null;
 let kbdUpperHost = null;
 let kbdBottomRow = null;
+let kbdClipboardHeader = null;
+let kbdClipboardPanel = null;
+let kbdClipboardBtn = null;
 let kbdReopenBar = null;
 let kbdPreviewPopup = null;
 let kbdLongPressPopup = null;
@@ -266,6 +270,23 @@ let backspaceRepeatTimer = null;
 let backspaceRepeatInterval = null;
 let activeKeyPress = null;
 let historyBridge = null;
+
+const clipboardManager = createClipboardManager({
+  onPaste: clipText => pasteClipboardText(clipText),
+  onClose: () => {
+    window.__refreshLatexCaret?.(false);
+    window.__refreshNotepadCaret?.(false);
+  },
+  onBeforeOpen: () => {
+    cancelActiveKeyPress();
+    stopBackspaceRepeat();
+  },
+  pulseHaptic: ms => pulseHaptic(ms),
+});
+
+export function recordClipboardClip(rawText) {
+  return clipboardManager.recordClip(rawText);
+}
 
 function isMobileMode() {
   return document.documentElement?.getAttribute?.('data-mobile') === 'true';
@@ -858,6 +879,30 @@ function updateLongPressSelection(press, clientX) {
   }
 }
 
+function isOutsideLongPressZone(press, clientX, clientY) {
+  if (!press || !press.popupOpen) return false;
+  try {
+    const popupRect = kbdLongPressPopup?.getBoundingClientRect?.();
+    const keyRect = press.keyBtn?.getBoundingClientRect?.();
+    if (popupRect && popupRect.width > 0 && popupRect.height > 0 && keyRect && keyRect.width > 0 && keyRect.height > 0) {
+      const minX = Math.min(popupRect.left, keyRect.left) - 34;
+      const maxX = Math.max(popupRect.right, keyRect.right) + 34;
+      const minY = Math.min(popupRect.top, keyRect.top) - 38;
+      const maxY = Math.max(popupRect.bottom, keyRect.bottom) + 28;
+      if (Number.isFinite(clientX) && (clientX < minX || clientX > maxX)) return true;
+      if (Number.isFinite(clientY) && (clientY < minY || clientY > maxY)) return true;
+      return false;
+    }
+  } catch { }
+
+  const anchorX = Number.isFinite(press.popupAnchorX) ? press.popupAnchorX : press.startX;
+  const anchorY = Number.isFinite(press.startY) ? press.startY : 0;
+  const dx = Number.isFinite(clientX) ? (clientX - anchorX) : 0;
+  const dy = Number.isFinite(clientY) ? (clientY - anchorY) : 0;
+  const maxHoriz = Math.max(96, (press.variants?.length || 1) * 44 + 42);
+  return dy < -95 || dy > 44 || Math.abs(dx) > maxHoriz;
+}
+
 function commitVariant(variant) {
   if (!variant) return;
   pulseHaptic(4);
@@ -991,6 +1036,7 @@ export function openMobileKeyboard({ heightPx, visibleHeightPx } = {}) {
 export function closeMobileKeyboard() {
   stopBackspaceRepeat();
   cancelActiveKeyPress();
+  closeClipboardPanel();
   kbdOpen = false;
   kbdVisibleHeight = clamp(Math.round(Number(state.mobileKbdHeight) || DEFAULT_KBD_HEIGHT_PX), LIMITS.mobileKbdHeight.min, LIMITS.mobileKbdHeight.max);
   if (kbdRoot) {
@@ -1043,6 +1089,7 @@ export function setMobileKeyboardLayer(layer, shouldPersist = true) {
   const next = MOBILE_KBD_LAYERS.includes(layer) ? layer : DEFAULTS.mobileKbdLayer;
   if (next === 'el' || next === 'en') lastLangLayer = next;
   if (next === 'sym' && state.mobileKbdLayer !== 'sym') symPage = 0;
+  closeClipboardPanel();
   state.mobileKbdLayer = next;
   const sel = $('#mobile-kbd-layer-select');
   if (sel && sel.value !== next) sel.value = next;
@@ -1218,7 +1265,7 @@ function buildKeyboardRoot() {
   const top = document.createElement('div');
   top.className = 'mg-kbd-topbar';
 
-  // Middle/top bar center: conditional Undo / Redo (hidden unless active action exists)
+  // Left slot: Conditional Undo / Redo (hidden unless active action exists)
   const topHistory = document.createElement('div');
   topHistory.className = 'mg-kbd-top-history';
 
@@ -1232,8 +1279,8 @@ function buildKeyboardRoot() {
   undoBtn.hidden = true;
   undoBtn.setAttribute('hidden', '');
   undoBtn.setAttribute('aria-hidden', 'true');
-  undoBtn.title = 'Αναίρεση (Undo)';
-  undoBtn.setAttribute('aria-label', 'Αναίρεση (Undo)');
+  undoBtn.title = 'Αναίρεση';
+  undoBtn.setAttribute('aria-label', 'Αναίρεση');
   undoBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path></svg>';
 
   const redoBtn = document.createElement('button');
@@ -1246,11 +1293,23 @@ function buildKeyboardRoot() {
   redoBtn.hidden = true;
   redoBtn.setAttribute('hidden', '');
   redoBtn.setAttribute('aria-hidden', 'true');
-  redoBtn.title = 'Επανάληψη (Redo)';
-  redoBtn.setAttribute('aria-label', 'Επανάληψη (Redo)');
+  redoBtn.title = 'Επανάληψη';
+  redoBtn.setAttribute('aria-label', 'Επανάληψη');
   redoBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"></path></svg>';
 
   topHistory.append(undoBtn, redoBtn);
+
+  // Center slot: icon-only Clipboard button in the middle of the utility bar
+  const clipboardBtn = document.createElement('button');
+  clipboardBtn.type = 'button';
+  clipboardBtn.className = 'mg-kbd-tool-btn mg-kbd-clipboard-btn';
+  clipboardBtn.dataset.kbdTool = 'clipboard';
+  clipboardBtn.dataset.kbdTop = 'clipboard';
+  clipboardBtn.setAttribute('tabindex', '-1');
+  clipboardBtn.setAttribute('aria-pressed', 'false');
+  clipboardBtn.title = 'Πρόχειρο';
+  clipboardBtn.setAttribute('aria-label', 'Πρόχειρο');
+  clipboardBtn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><line x1="9" y1="11" x2="15" y2="11"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>';
 
   const tools = document.createElement('div');
   tools.className = 'mg-kbd-top-tools';
@@ -1273,8 +1332,15 @@ function buildKeyboardRoot() {
   hideBtn.textContent = '▾';
 
   tools.append(tabBtn, hideBtn);
-  top.appendChild(topHistory);
-  top.appendChild(tools);
+
+  // Dedicated Clipboard header bar (replaces normal topbar buttons when Clipboard is open)
+  const clipboardHeader = document.createElement('div');
+  clipboardHeader.className = 'mg-kbd-cb-header';
+  clipboardHeader.hidden = true;
+  clipboardHeader.setAttribute('hidden', '');
+  clipboardHeader.setAttribute('aria-hidden', 'true');
+
+  top.append(topHistory, clipboardBtn, tools, clipboardHeader);
 
   const keysHost = document.createElement('div');
   keysHost.className = 'mg-kbd-keys';
@@ -1283,8 +1349,18 @@ function buildKeyboardRoot() {
   upperHost.className = 'mg-kbd-rows-upper';
 
   const bottom = buildBottomRow();
+
+  const clipboardPanel = document.createElement('div');
+  clipboardPanel.className = 'mg-kbd-clipboard-panel';
+  clipboardPanel.setAttribute('role', 'region');
+  clipboardPanel.setAttribute('aria-label', 'Πρόχειρο');
+  clipboardPanel.setAttribute('aria-hidden', 'true');
+  clipboardPanel.hidden = true;
+  clipboardPanel.setAttribute('hidden', '');
+
   keysHost.appendChild(upperHost);
   keysHost.appendChild(bottom.row);
+  keysHost.appendChild(clipboardPanel);
 
   const previewPopup = document.createElement('div');
   previewPopup.className = 'mg-kbd-key-popup';
@@ -1322,10 +1398,41 @@ function buildKeyboardRoot() {
     dragHandle,
     upperHost,
     bottom,
+    clipboardBtn,
+    clipboardHeader,
+    clipboardPanel,
     previewPopup,
     longPressPopup,
     reopenBar,
   };
+}
+
+function pasteClipboardText(clipText) {
+  const clean = typeof clipText === 'string' ? clipText.replace(/[\uFFF0-\uFFF5]/g, '').replace(/\r\n?/g, '\n') : '';
+  if (!clean) return false;
+  const target = getActiveEditable();
+  if (!target) return false;
+  focusTextareaNoScroll(target);
+  const val = target.value || '';
+  const s = Math.max(0, Math.min(val.length, target.selectionStart ?? val.length));
+  const en = Math.max(s, Math.min(val.length, target.selectionEnd ?? s));
+  replaceRangePreservingUndo(target, s, en, clean, s + clean.length, s + clean.length);
+  syncTargetAfterSimpleEdit(target);
+  pulseHaptic(4);
+  closeClipboardPanel();
+  return true;
+}
+
+function closeClipboardPanel() {
+  clipboardManager.close();
+}
+
+function openClipboardPanel() {
+  clipboardManager.open();
+}
+
+function toggleClipboardPanel() {
+  clipboardManager.toggle();
 }
 
 function wireKeyboardDragResize(dragHandle, reopenBar, sig) {
@@ -1455,6 +1562,9 @@ export function initMobileKeyboard(ac) {
     kbdSheet = built.sheet;
     kbdUpperHost = built.upperHost;
     kbdBottomRow = built.bottom.row;
+    kbdClipboardBtn = built.clipboardBtn;
+    kbdClipboardHeader = built.clipboardHeader;
+    kbdClipboardPanel = built.clipboardPanel;
     kbdPreviewPopup = built.previewPopup;
     kbdLongPressPopup = built.longPressPopup;
     kbdReopenBar = built.reopenBar;
@@ -1472,9 +1582,37 @@ export function initMobileKeyboard(ac) {
     kbdSheet = kbdRoot.querySelector('.mg-kbd-sheet');
     kbdUpperHost = kbdRoot.querySelector('.mg-kbd-rows-upper');
     kbdBottomRow = kbdRoot.querySelector('.mg-kbd-row-bottom');
+    kbdClipboardBtn = kbdRoot.querySelector('.mg-kbd-clipboard-btn');
+    kbdClipboardHeader = kbdRoot.querySelector('.mg-kbd-cb-header');
+    kbdClipboardPanel = kbdRoot.querySelector('.mg-kbd-clipboard-panel');
     kbdPreviewPopup = kbdRoot.querySelector('.mg-kbd-key-popup');
     kbdLongPressPopup = kbdRoot.querySelector('.mg-kbd-longpress-popup');
     kbdReopenBar = $('.mg-kbd-reopen-bar');
+  }
+
+  clipboardManager.bind({
+    root: kbdRoot,
+    clipboardBtn: kbdClipboardBtn,
+    headerBar: kbdClipboardHeader,
+    panel: kbdClipboardPanel,
+    signal: sig,
+  });
+
+  if (typeof document.addEventListener === 'function') {
+    const captureSelectionClip = e => {
+      const target = e.target;
+      let selected = '';
+      if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) {
+        const s = target.selectionStart ?? 0;
+        const en = target.selectionEnd ?? 0;
+        if (en > s) selected = (target.value || '').slice(s, en);
+      } else if (typeof window.getSelection === 'function') {
+        selected = window.getSelection()?.toString?.() || '';
+      }
+      if (selected) recordClipboardClip(selected);
+    };
+    on(document, 'copy', captureSelectionClip, false, sig);
+    on(document, 'cut', captureSelectionClip, false, sig);
   }
 
   applyMobileKeyboardPrefs();
@@ -1496,11 +1634,41 @@ export function initMobileKeyboard(ac) {
     historyBridge = bindIntegratedHistory({ undoBtn, redoBtn }, getActiveEditable, sig);
   }
 
+  if (kbdClipboardBtn) {
+    let lastClipboardTapAt = 0;
+    on(kbdClipboardBtn, 'mousedown', e => e.preventDefault(), false, sig);
+    on(kbdClipboardBtn, 'pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastClipboardTapAt = Date.now();
+      pulseHaptic(3);
+      toggleClipboardPanel();
+    }, { passive: false }, sig);
+    on(kbdClipboardBtn, 'click', e => {
+      if ((Date.now() - lastClipboardTapAt) <= 350) {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+        return;
+      }
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      pulseHaptic(3);
+      toggleClipboardPanel();
+    }, false, sig);
+  }
+
   wireKeyboardDragResize(built?.dragHandle || kbdRoot.querySelector?.('.mg-kbd-drag-handle'), kbdReopenBar, sig);
 
-  on(kbdRoot, 'mousedown', e => e.preventDefault(), false, sig);
+  on(kbdRoot, 'mousedown', e => {
+    if (e.target?.closest?.('textarea, input, .mg-kbd-cb-modal-card')) return;
+    e.preventDefault();
+  }, false, sig);
   on(kbdRoot, 'contextmenu', e => e.preventDefault(), false, sig);
-  on(kbdRoot, 'selectstart', e => e.preventDefault(), false, sig);
+  on(kbdRoot, 'selectstart', e => {
+    if (e.target?.closest?.('textarea, input')) return;
+    e.preventDefault();
+  }, false, sig);
   on(kbdRoot, 'touchmove', e => {
     if (activeKeyPress) e.preventDefault();
   }, { passive: false }, sig);
@@ -1508,8 +1676,8 @@ export function initMobileKeyboard(ac) {
   on(kbdRoot, 'pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    // Ignore drag handle, spacebar, and undo/redo (handled by their own controllers)
-    if (e.target?.closest?.('.mg-kbd-drag-handle, .mg-spacebar-trackpad, .mg-history-btn')) {
+    // Ignore drag handle, spacebar, undo/redo, and clipboard button/header/panel (handled by their own controllers)
+    if (e.target?.closest?.('.mg-kbd-drag-handle, .mg-spacebar-trackpad, .mg-history-btn, .mg-kbd-clipboard-btn, .mg-kbd-cb-header, .mg-kbd-clipboard-panel')) {
       return;
     }
 
@@ -1577,6 +1745,12 @@ export function initMobileKeyboard(ac) {
     if (Number.isFinite(e.clientX)) activeKeyPress.lastX = e.clientX;
     if (Number.isFinite(e.clientY)) activeKeyPress.lastY = e.clientY;
     if (!activeKeyPress.popupOpen) return;
+    if (isOutsideLongPressZone(activeKeyPress, e.clientX, e.clientY)) {
+      const pointerId = activeKeyPress.pointerId;
+      cancelActiveKeyPress();
+      try { kbdRoot?.releasePointerCapture?.(e?.pointerId ?? pointerId); } catch { }
+      return;
+    }
     updateLongPressSelection(activeKeyPress, e.clientX);
   }, false, sig);
 
@@ -1659,5 +1833,6 @@ if (typeof window !== 'undefined') {
   window.__toggleMobileKeyboard = toggleMobileKeyboard;
   window.__setMobileKeyboardHeight = setMobileKeyboardHeight;
   window.__setMobileKeyboardLayer = setMobileKeyboardLayer;
+  window.__recordClipboardClip = recordClipboardClip;
   window.__suppressNextMobileKeyboardAutoOpen = () => { suppressAutoOpenUntil = performance.now() + 350; };
 }

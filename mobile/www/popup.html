@@ -315,20 +315,31 @@
             <input type="number" id="preview-size-label" min="50" max="350" step="10" value="100" title="Μέγεθος προεπισκόπησης (%)">
             <button id="preview-size-up" type="button" title="Μεγαλύτερη προεπισκόπηση (Alt+=)">A+</button>
         </div>
-        <div class="settings-group-title">Γραμματοσειρές &amp; Παράθυρο</div>
-        <div class="settings-section-label">Γραμματοσειρά Προεπισκόπησης &amp; Κειμένου</div>
-        <select id="sans-font-select" class="settings-select" aria-label="Γραμματοσειρά Προεπισκόπησης">
+        <div class="settings-group-title">Εμφάνιση &amp; Μέγεθος</div>
+        <div class="settings-section-label">Γραμματοσειρά Κειμένου</div>
+        <select id="sans-font-select" class="settings-select" aria-label="Γραμματοσειρά Κειμένου">
             <option value="default">Προεπιλογή συστήματος</option>
+            <option value="roboto">Roboto (Καθαρή Android / Web)</option>
+            <option value="inter">Inter (Μοντέρνα / Ευανάγνωστη)</option>
+            <option value="noto">Noto Sans (Ουδέτερη)</option>
             <option value="segoe">Segoe UI (Καθαρή)</option>
-            <option value="arial">Arial (Ευανάγνωστη)</option>
+            <option value="arial">Arial (Κλασική)</option>
+            <option value="calibri">Calibri (Σύγχρονη)</option>
+            <option value="trebuchet">Trebuchet MS (Ζωντανή)</option>
             <option value="verdana">Verdana (Ευρεία)</option>
             <option value="tahoma">Tahoma (Συμπαγής)</option>
             <option value="georgia">Georgia (Serif / Βιβλίου)</option>
+            <option value="notoSerif">Noto Serif (Ακαδημαϊκή)</option>
+            <option value="times">Times New Roman (Κλασική Serif)</option>
+            <option value="palatino">Palatino (Λογοτεχνική Serif)</option>
         </select>
-        <div class="settings-section-label settings-section-label--spaced">Γραμματοσειρά Κώδικα (LaTeX / phpBB)</div>
+        <div class="settings-section-label settings-section-label--spaced">Γραμματοσειρά Κώδικα</div>
         <select id="mono-font-select" class="settings-select" aria-label="Γραμματοσειρά Κώδικα">
             <option value="default">Consolas (Προεπιλογή)</option>
             <option value="fira">Fira Code</option>
+            <option value="cascadia">Cascadia Code</option>
+            <option value="robotoMono">Roboto Mono</option>
+            <option value="dejavu">DejaVu Sans Mono</option>
             <option value="courier">Courier New</option>
         </select>
         <div class="settings-section-label settings-section-label--spaced">Μέγεθος Παραθύρου</div>
@@ -361,7 +372,7 @@
                 <div class="settings-section-label settings-section-label--spaced">Μέγεθος Πλήκτρων</div>
                 <div class="toolbar-size-control" role="group" aria-label="Μέγεθος πλήκτρων πληκτρολογίου">
                     <button id="mobile-kbd-size-down" type="button" title="Μικρότερα πλήκτρα">A−</button>
-                    <input type="number" id="mobile-kbd-size-label" min="75" max="145" step="5" value="100" title="Μέγεθος πλήκτρων (%)">
+                    <input type="number" id="mobile-kbd-size-label" min="75" max="145" step="5" value="145" title="Μέγεθος πλήκτρων (%)">
                     <button id="mobile-kbd-size-up" type="button" title="Μεγαλύτερα πλήκτρα">A+</button>
                 </div>
                 <div class="settings-section-label settings-section-label--spaced">Ύψος Πληκτρολογίου</div>

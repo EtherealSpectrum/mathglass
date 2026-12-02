@@ -166,6 +166,31 @@ export function injectLatexCaret(rawMath, cursorOffset, opts = {}) {
     return rawMath.slice(0, unknownSplit.start) + safeHead + CARET_TEX + rawMath.slice(unknownSplit.pos);
   }
 
+  let bsCount = 0;
+  for (let k = pos - 1; k >= 0 && rawMath[k] === '\\'; k--) bsCount++;
+  if (bsCount % 2 === 1) {
+    if (opts.errorColor) {
+      const errBackslash = `{\\color{${opts.errorColor}}{\\texttt{\\textbackslash}}}`;
+      let prevBeforeBs = pos - 2;
+      while (prevBeforeBs >= 0 && (rawMath[prevBeforeBs] === ' ' || rawMath[prevBeforeBs] === '\t')) prevBeforeBs--;
+      const wrapped = (prevBeforeBs >= 0 && (rawMath[prevBeforeBs] === '^' || rawMath[prevBeforeBs] === '_'))
+        ? `{${errBackslash}${CARET_TEX}}`
+        : `${errBackslash}${CARET_TEX}`;
+      return rawMath.slice(0, pos - 1) + wrapped + rawMath.slice(pos);
+    }
+    return rawMath.slice(0, pos - 1) + CARET_TEX + rawMath.slice(pos - 1);
+  }
+
+  if (opts.errorColor && pos < n && rawMath[pos] === '\\' && (pos + 1 >= n || rawMath[pos + 1] === '\n' || rawMath[pos + 1] === '\r')) {
+    const errBackslash = `{\\color{${opts.errorColor}}{\\texttt{\\textbackslash}}}`;
+    let prevBeforeBs = pos - 1;
+    while (prevBeforeBs >= 0 && (rawMath[prevBeforeBs] === ' ' || rawMath[prevBeforeBs] === '\t')) prevBeforeBs--;
+    const wrapped = (prevBeforeBs >= 0 && (rawMath[prevBeforeBs] === '^' || rawMath[prevBeforeBs] === '_'))
+      ? `{${CARET_TEX}${errBackslash}}`
+      : `${CARET_TEX}${errBackslash}`;
+    return rawMath.slice(0, pos) + wrapped + rawMath.slice(pos + 1);
+  }
+
   let nextNonWs = pos;
   while (nextNonWs < n && (rawMath[nextNonWs] === ' ' || rawMath[nextNonWs] === '\t')) nextNonWs++;
   let prevNonWs = pos - 1;

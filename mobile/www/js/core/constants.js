@@ -87,17 +87,28 @@ export const LIMITS = {
 
 export const FONT_PRESETS = {
   sans: {
-    default: '"Segoe UI", "Noto Sans", system-ui, -apple-system, Helvetica, Arial, sans-serif',
-    segoe:   '"Segoe UI", system-ui, sans-serif',
-    arial:   'Arial, "Helvetica Neue", Helvetica, sans-serif',
-    verdana: 'Verdana, Geneva, Tahoma, sans-serif',
-    tahoma:  'Tahoma, Geneva, sans-serif',
-    georgia: 'Georgia, "Times New Roman", serif',
+    default:   '"Segoe UI", "Noto Sans", system-ui, -apple-system, Helvetica, Arial, sans-serif',
+    roboto:    'Roboto, "Noto Sans", "Segoe UI", Arial, sans-serif',
+    inter:     'Inter, "Segoe UI", "Noto Sans", system-ui, sans-serif',
+    noto:      '"Noto Sans", "Liberation Sans", Arial, sans-serif',
+    segoe:     '"Segoe UI", system-ui, sans-serif',
+    arial:     'Arial, "Helvetica Neue", Helvetica, sans-serif',
+    calibri:   'Calibri, Candara, "Trebuchet MS", sans-serif',
+    trebuchet: '"Trebuchet MS", "Noto Sans", sans-serif',
+    verdana:   'Verdana, Geneva, Tahoma, sans-serif',
+    tahoma:    'Tahoma, Geneva, sans-serif',
+    georgia:   'Georgia, "Times New Roman", serif',
+    notoSerif: '"Noto Serif", Georgia, "Times New Roman", serif',
+    times:     '"Times New Roman", "Noto Serif", Georgia, serif',
+    palatino:  '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif',
   },
   mono: {
-    default:   'Consolas, "Cascadia Code", "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
-    fira:      '"Fira Code", "Cascadia Mono", Consolas, monospace',
-    courier:   '"Courier New", Courier, monospace',
+    default:    'Consolas, "Cascadia Code", "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
+    fira:       '"Fira Code", "Cascadia Mono", Consolas, monospace',
+    cascadia:   '"Cascadia Code", "Cascadia Mono", Consolas, monospace',
+    robotoMono: '"Roboto Mono", "Droid Sans Mono", "DejaVu Sans Mono", monospace',
+    dejavu:     '"DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
+    courier:    '"Courier New", Courier, monospace',
   },
 };
 
@@ -142,7 +153,7 @@ export const DEFAULTS = {
   geometry: { left: 80, top: 80, width: 580, height: 660 },
   mobileKbdEnabled: true,
   mobileKbdHeight: 236,
-  mobileKbdKeyScale: 1,
+  mobileKbdKeyScale: 1.45,
   mobileKbdLayer: 'latex',
   mobileKbdHaptic: true,
 };
