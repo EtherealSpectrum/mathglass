@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('mathglassDesktop', {
   isDesktop: true,
@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('mathglassDesktop', {
   setBlur: payload => ipcRenderer.send('mathglass:set-blur', payload),
   setSamplerConfig: cfg => ipcRenderer.send('mathglass:set-sampler-config', cfg),
   fetchImageDataUrl: url => ipcRenderer.invoke('mathglass:fetch-image-data-url', url),
+  pickLocalImage: () => ipcRenderer.invoke('mathglass:pick-local-image'),
+  getPathForFile: file => {
+    try { return typeof webUtils?.getPathForFile === 'function' ? (webUtils.getPathForFile(file) || '') : ''; } catch { return ''; }
+  },
   onWindowState: cb => {
     const fn = (_e, st) => cb?.(st);
     ipcRenderer.on('mathglass:window-state', fn);

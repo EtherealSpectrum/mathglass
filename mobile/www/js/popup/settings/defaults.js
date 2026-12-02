@@ -10,6 +10,14 @@ import {
   applyMonoFont, applyWindowPreset, applyAutoBraces, applyPreviewFollow,
   applyPreviewCaret, applySlotHints, applyUpdaterEnabled, setSize,
 } from './visuals.js';
+import {
+  closeMobileKeyboard,
+  setMobileKeyboardEnabled,
+  setMobileKeyboardHeight,
+  setMobileKeyboardKeyScale,
+  setMobileKeyboardLayer,
+  setMobileKeyboardHaptic,
+} from '../editor/mobile-keyboard.js';
 
 /**
  * Resets all appearance, layout, font, scaling, and updater preferences to v3.5.0 defaults,
@@ -58,6 +66,12 @@ export function resetAllDefaults() {
   applyPreviewCaret(DEFAULTS.previewCaret, true);
   applySlotHints(DEFAULTS.slotHints, true);
   applyUpdaterEnabled(DEFAULTS.updaterEnabled, true);
+  setMobileKeyboardEnabled(DEFAULTS.mobileKbdEnabled, true);
+  setMobileKeyboardHeight(DEFAULTS.mobileKbdHeight, true);
+  setMobileKeyboardKeyScale(DEFAULTS.mobileKbdKeyScale, true);
+  setMobileKeyboardLayer(DEFAULTS.mobileKbdLayer, true);
+  setMobileKeyboardHaptic(DEFAULTS.mobileKbdHaptic, true);
+  closeMobileKeyboard();
 
   if (document.documentElement.getAttribute('data-syntax') !== String(DEFAULTS.syntaxHighlight)) {
     $('#syntax-highlight-toggle')?.click();

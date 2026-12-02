@@ -71,6 +71,57 @@ function safeColorValue(raw) {
   return /^(?:#[0-9a-f]{3,8}|[a-z]{3,20}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/i.test(clean) ? clean : '';
 }
 
+/**
+ * Validates and normalizes `[img]` sources across HTTP(S), `data:image/*;base64`, `blob:`,
+ * `file://`, `capacitor://`, Windows drive paths (`C:\...`), and relative/root-relative paths,
+ * rejecting scripts and HTML attribute injection vectors.
+ *
+ * @param {string} rawSrc
+ * @returns {string}
+ */
+export function resolveSafeImageSrc(rawSrc) {
+  let clean = stripPosMarkers(rawSrc).trim();
+  if (!clean) return '';
+  if (/[<>"'`\r\n\t\x00-\x1f\x7f]/.test(clean)) return '';
+  if (/&(?:lt|gt|quot|#39|#x27|#);?/i.test(clean)) return '';
+  clean = clean.replace(/&amp;/gi, '&');
+
+  if (clean.startsWith('//')) clean = 'https:' + clean;
+
+  if (/^[A-Za-z]:[\\/]/.test(clean)) {
+    return `file:///${clean.replace(/\\/g, '/').replace(/ /g, '%20')}`;
+  }
+
+  if (/^data:/i.test(clean)) {
+    return /^data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(clean) ? clean : '';
+  }
+
+  if (/^blob:/i.test(clean)) {
+    return /^blob:(?:(?:https?|file|capacitor|chrome-extension|moz-extension):\/\/|null\/)?[^\s<>"']+$/i.test(clean) ? clean : '';
+  }
+
+  if (/^file:\/\//i.test(clean)) {
+    const fileUrl = clean.replace(/ /g, '%20');
+    if (typeof window !== 'undefined') {
+      if (typeof window.Capacitor?.convertFileSrc === 'function') {
+        try { return window.Capacitor.convertFileSrc(fileUrl); } catch { }
+      }
+      if (window.MathGlassAndroid && typeof location !== 'undefined' && location.protocol === 'https:') {
+        return `https://localhost/_capacitor_file_${fileUrl.replace(/^file:\/\//i, '')}`;
+      }
+    }
+    return fileUrl;
+  }
+
+  if (/^(?:https?|capacitor|app):\/\//i.test(clean)) {
+    return clean.replace(/ /g, '%20');
+  }
+
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/i.test(clean)) return '';
+
+  return clean.replace(/\\/g, '/').replace(/ /g, '%20');
+}
+
 function replaceNestedTag(html, openRe, renderFn) {
   let out = html;
   for (let pass = 0; pass < 8; pass++) {
@@ -119,15 +170,14 @@ export function applyBbcodeTags(combined, slots, { trackCursor, hasSelection, ca
     return `${href.includes(SEL_START_MARK) ? SEL_START_MARK : ''}<a href="${cleanHref}" target="_blank" rel="noopener noreferrer">${cleanHref}</a>${href.includes(SEL_END_MARK) ? SEL_END_MARK : ''}${href.includes(CARET_MARK) ? CARET_MARK : ''}`;
   });
   html = html.replace(/\[img(?:=([^\]]*))?\]((?:(?!\[\/?img\b)[\s\S])*?)\[\/img\]/gi, (full, sizeAttr, src) => {
-    let cleanSrc = stripPosMarkers(src).trim();
-    if (cleanSrc.startsWith('//')) cleanSrc = 'https:' + cleanSrc;
-    if (!/^(?:https?:\/\/|data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml);base64,)[^\s<>"']+$/i.test(cleanSrc)) return full;
+    const cleanSrc = resolveSafeImageSrc(src);
+    if (!cleanSrc) return full;
     const cleanSize = sizeAttr ? stripPosMarkers(sizeAttr).trim() : '';
     const dimMatch = cleanSize.match(/^(\d{1,4})x(\d{1,4})$/i);
     const sizeStyle = dimMatch
       ? ` style="width:${dimMatch[1]}px;height:${dimMatch[2]}px;max-width:100%;object-fit:contain;"`
       : (/^\d{1,4}$/.test(cleanSize) ? ` style="width:${cleanSize}px;max-width:100%;height:auto;"` : '');
-    return `${src.includes(SEL_START_MARK) ? SEL_START_MARK : ''}<img src="${cleanSrc}" alt="Εικόνα phpBB" referrerpolicy="no-referrer" decoding="async"${sizeStyle}>${src.includes(SEL_END_MARK) ? SEL_END_MARK : ''}${src.includes(CARET_MARK) ? CARET_MARK : ''}`;
+    return `${src.includes(SEL_START_MARK) ? SEL_START_MARK : ''}<img src="${escHtml(cleanSrc)}" alt="Εικόνα phpBB" referrerpolicy="no-referrer" decoding="async"${sizeStyle}>${src.includes(SEL_END_MARK) ? SEL_END_MARK : ''}${src.includes(CARET_MARK) ? CARET_MARK : ''}`;
   });
   html = html.replace(/\[ggb\]([\s\S]*?)\[\/ggb\]/gi, (_, id) => {
     const hadCaret = CARET_MARK_RE.test(id);

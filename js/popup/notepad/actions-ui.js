@@ -85,28 +85,109 @@ export function toggleNotepad() {
   setNotepadOpen(!npState.notepadOpen);
 }
 
+export function localPathToFileUrl(rawPath) {
+  const clean = String(rawPath || '').trim();
+  if (!clean) return '';
+  if (/^(?:file|blob|https?):/i.test(clean)) return clean;
+  const normalized = clean.replace(/\\/g, '/').replace(/ /g, '%20');
+  if (/^[A-Za-z]:\//.test(normalized)) return `file:///${normalized}`;
+  if (normalized.startsWith('/')) return `file://${normalized}`;
+  return normalized;
+}
+
+export function resolvePickedFileImageSrc(file, { getPathForFile, createObjectURL } = {}) {
+  if (!file) return '';
+  const desktopPath = typeof getPathForFile === 'function' ? getPathForFile(file) : '';
+  const rawPath = desktopPath || (typeof file.path === 'string' ? file.path : '');
+  if (rawPath) return localPathToFileUrl(rawPath);
+  const mkObjUrl = typeof createObjectURL === 'function'
+    ? createObjectURL
+    : (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL.bind(URL) : null);
+  if (mkObjUrl) {
+    try { return mkObjUrl(file) || ''; } catch { }
+  }
+  return '';
+}
+
 function bindMediaModal(ta, wrapFn, sig) {
   const mModal = $('#phpbb-media-modal');
   if (!mModal) return;
   let mediaMode = 'url';
+  const fileWrap = $('#phpbb-media-file-wrap');
+  const fileInput = $('#phpbb-media-file');
+  const urlInput = $('#phpbb-media-url');
   const closeM = () => mModal.classList.remove('active');
+  const isLikelyPathOrUrl = (val, mode) => {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return false;
+    if (trimmed.startsWith('http')) return true;
+    if (mode === 'img') {
+      return /^(?:file:|data:image\/|blob:|capacitor:|\.{0,2}\/|[A-Za-z]:[\\/])/.test(trimmed);
+    }
+    return false;
+  };
   const openM = mode => {
     mediaMode = mode;
     const sel = ta.value.slice(ta.selectionStart ?? 0, ta.selectionEnd ?? 0);
     $('#phpbb-media-title').textContent = mode === 'url' ? 'Σύνδεσμος ([url])' : mode === 'img' ? 'Εικόνα ([img])' : 'GeoGebra ([ggb])';
-    $('#phpbb-media-url-label').textContent = mode === 'ggb' ? 'ID υλικού ή URL GeoGebra:' : 'Διεύθυνση URL:';
+    $('#phpbb-media-url-label').textContent = mode === 'ggb'
+      ? 'ID υλικού ή URL GeoGebra:'
+      : mode === 'img'
+        ? 'URL ή τοπική διαδρομή εικόνας:'
+        : 'Διεύθυνση URL:';
+    if (urlInput) {
+      urlInput.placeholder = mode === 'img'
+        ? 'https://..., file:///..., C:\\..., ./image.png'
+        : mode === 'ggb'
+          ? 'ID ή https://www.geogebra.org/...'
+          : 'https://...';
+      urlInput.value = isLikelyPathOrUrl(sel, mode) ? sel.trim() : '';
+    }
+    if (fileWrap) fileWrap.style.display = mode === 'img' ? 'block' : 'none';
+    if (fileInput) fileInput.value = '';
     $('#phpbb-media-text-wrap').style.display = mode === 'url' ? 'block' : 'none';
-    $('#phpbb-media-url').value = sel.startsWith('http') ? sel : '';
-    $('#phpbb-media-text').value = !sel.startsWith('http') ? sel : '';
+    $('#phpbb-media-text').value = mode === 'url' && !sel.startsWith('http') ? sel : '';
     mModal.classList.add('active');
   };
+
+  if (typeof window !== 'undefined') {
+    window.__onMathGlassAndroidImagePicked = fileUrl => {
+      if (typeof fileUrl === 'string' && fileUrl.trim() && urlInput) {
+        urlInput.value = fileUrl.trim();
+      }
+    };
+  }
+
+  if (fileInput) {
+    on(fileInput, 'click', async e => {
+      if (typeof window.MathGlassAndroid?.pickLocalImage === 'function') {
+        e.preventDefault();
+        window.MathGlassAndroid.pickLocalImage();
+        return;
+      }
+      if (typeof window.mathglassDesktop?.pickLocalImage === 'function') {
+        e.preventDefault();
+        const picked = await window.mathglassDesktop.pickLocalImage().catch(() => '');
+        if (picked && urlInput) urlInput.value = picked;
+      }
+    }, false, sig);
+
+    on(fileInput, 'change', () => {
+      const f = fileInput.files?.[0];
+      if (!f || !urlInput) return;
+      const src = resolvePickedFileImageSrc(f, {
+        getPathForFile: file => window.mathglassDesktop?.getPathForFile?.(file) || '',
+      });
+      if (src) urlInput.value = src;
+    }, false, sig);
+  }
   on($('#phpbb-url-btn'), 'click', () => openM('url'), false, sig);
   on($('#phpbb-img-btn'), 'click', () => openM('img'), false, sig);
   on($('#phpbb-ggb-btn'), 'click', () => openM('ggb'), false, sig);
   on($('#close-phpbb-media'), 'click', closeM, false, sig);
   on($('#cancel-phpbb-media'), 'click', closeM, false, sig);
   on($('#apply-phpbb-media'), 'click', () => {
-    const u = ($('#phpbb-media-url')?.value || '').trim();
+    const u = (urlInput?.value || '').trim();
     const tx = ($('#phpbb-media-text')?.value || '').trim();
     if (!u) return;
     const bb = mediaMode === 'url' ? (tx ? `[url=${u}]${tx}[/url]` : `[url]${u}[/url]`)

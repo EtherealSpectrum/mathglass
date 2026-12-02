@@ -9,8 +9,12 @@ import {
   stepCursorIndex,
   computeSwipeSteps,
   moveTextareaCursor,
-  initMobileSpacebar,
 } from '../js/popup/editor/mobile-spacebar.js';
+import {
+  initMobileKeyboard,
+  openMobileKeyboard,
+  closeMobileKeyboard,
+} from '../js/popup/editor/mobile-keyboard.js';
 import {
   extractPlainClipboardText,
   applyPlainTextPasteEvent,
@@ -76,6 +80,10 @@ function createMockElement(tagName = 'div') {
     getAttribute(k) {
       if (k === 'class') return Array.from(classes).join(' ');
       return attrs.has(k) ? attrs.get(k) : null;
+    },
+    removeAttribute(k) {
+      if (k === 'class') classes.clear();
+      else attrs.delete(k);
     },
     appendChild(child) {
       if (child && child._isFragment) {
@@ -261,12 +269,12 @@ test('Android export bridge and updater asset selection support Android .apk run
   assert.equal(detectRuntimePlatform({ isMobile: true }), 'android-apk');
   const release = {
     assets: [
-      { name: 'MathGlass-Web-Extension-3.5.4.zip', browser_download_url: 'https://github.com/a/ext.zip' },
-      { name: 'MathGlass-Android-3.5.4-universal.apk', browser_download_url: 'https://github.com/a/app.apk', size: 12345 },
+      { name: 'MathGlass-Web-Extension-3.7.0.zip', browser_download_url: 'https://github.com/a/ext.zip' },
+      { name: 'MathGlass-Android-3.7.0-universal.apk', browser_download_url: 'https://github.com/a/app.apk', size: 12345 },
     ],
   };
   const asset = selectReleaseAsset(release, 'android-apk');
-  assert.equal(asset?.name, 'MathGlass-Android-3.5.4-universal.apk');
+  assert.equal(asset?.name, 'MathGlass-Android-3.7.0-universal.apk');
   assert.equal(asset?.platform, 'android-apk');
 });
 
@@ -422,10 +430,11 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
   const selTa2 = makeMockTa('abcdef', 1, 4);
   assert.equal(moveTextareaCursor(selTa2, 1).nextPos, 4);
 
-  // Full pointer swipe + tap simulation on mounted Spacebar Trackpad
+  // Full pointer swipe + tap simulation on mounted integrated Spacebar Trackpad inside #mg-mobile-keyboard
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevChrome = globalThis.chrome;
+  const prevRaf = globalThis.requestAnimationFrame;
   const winListeners = new Map();
   let renderCalls = 0;
 
@@ -440,23 +449,39 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
     el.append = (...nodes) => {
       for (const n of nodes) el.appendChild(n);
     };
+    el.prepend = (...nodes) => {
+      for (const n of nodes.slice().reverse()) {
+        n.parentNode = el;
+        el.children.unshift(n);
+      }
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children.length = 0;
+      for (const n of nodes) {
+        if (n?._isFragment) n.children.forEach(c => el.appendChild(c));
+        else el.appendChild(n);
+      }
+    };
     el.querySelector = sel => {
       for (const ch of el.children) {
-        if (sel.startsWith('.') && ch.classList?.contains(sel.slice(1))) return ch;
+        if (sel.startsWith('.') && ch.classList?.contains(sel.slice(1).split('[')[0])) return ch;
         if (sel.startsWith('#') && ch.id === sel.slice(1)) return ch;
         const deep = ch.querySelector?.(sel);
         if (deep) return deep;
       }
       return null;
     };
+    el.querySelectorAll = () => [];
     return el;
   };
 
   const mockBody = enhanceEl(createMockElement('body'));
   const mockNotepadView = enhanceEl(createMockElement('div'));
+  mockNotepadView.id = 'notepad-view';
   const editorFooter = enhanceEl(createMockElement('footer'));
   const notepadFooter = enhanceEl(createMockElement('div'));
   notepadFooter.classList.add('notepad-footer');
+  mockBody.appendChild(mockNotepadView);
   mockBody.appendChild(editorFooter);
   mockNotepadView.appendChild(notepadFooter);
   const ta = makeMockTa('x=\\frac{a}{b}', 4, 4);
@@ -464,6 +489,7 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
   npTa.id = 'notepad-input';
 
   globalThis.chrome = undefined;
+  globalThis.requestAnimationFrame = fn => { fn(); return 1; };
   globalThis.window = {
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, []);
@@ -474,35 +500,27 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
       if (arr) winListeners.set(type, arr.filter(f => f !== fn));
     },
     __renderPreview: () => { renderCalls++; },
+    __renderHybridPreview: () => { renderCalls++; },
     __refreshSyntaxHighlight: () => {},
     __updateLatexAutocompleteFor: () => {},
   };
   globalThis.document = {
     activeElement: ta,
-    documentElement: {
-      getAttribute: () => null,
-      setAttribute: () => {},
-    },
+    body: mockBody,
+    documentElement: enhanceEl(createMockElement('html')),
+    createDocumentFragment: () => ({ _isFragment: true, children: [], appendChild(c) { this.children.push(c); return c; } }),
     createElement(tag) {
-      const node = enhanceEl(createMockElement(tag));
-      if (tag === 'div' || tag === 'button' || tag === 'span') {
-        Object.defineProperty(node, 'innerHTML', {
-          get() { return this._html || ''; },
-          set(v) {
-            this._html = v;
-            if (String(v).includes('mg-spacebar-label')) {
-              const label = enhanceEl(createMockElement('span'));
-              label.classList.add('mg-spacebar-label');
-              node.appendChild(label);
-            }
-          },
-        });
-      }
-      return node;
+      return enhanceEl(createMockElement(tag));
     },
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll: () => [],
     querySelector(sel) {
       if (sel === 'footer') return editorFooter;
       if (sel === '.notepad-footer') return notepadFooter;
+      if (sel === '#notepad-view') return mockNotepadView;
+      if (sel === '#mg-mobile-keyboard') return mockBody.querySelector('#mg-mobile-keyboard');
+      if (sel === '.mg-kbd-reopen-bar') return mockBody.querySelector('.mg-kbd-reopen-bar');
       if (sel === '#editor-utility-bar') return mockBody.querySelector('#editor-utility-bar');
       if (sel === '#notepad-utility-bar') return mockNotepadView.querySelector('#notepad-utility-bar');
       if (sel === '#latex-input') return ta;
@@ -517,26 +535,22 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
 
   const ac = new AbortController();
   try {
-    initMobileSpacebar(ac);
-    const edUtilityBar = mockBody.querySelector('#editor-utility-bar');
-    const npUtilityBar = mockNotepadView.querySelector('#notepad-utility-bar');
-    assert.ok(edUtilityBar, 'Expected #editor-utility-bar mounted above footer');
-    assert.ok(npUtilityBar, 'Expected #notepad-utility-bar mounted above .notepad-footer');
-    assert.equal(mockBody.children.indexOf(edUtilityBar), mockBody.children.indexOf(editorFooter) - 1);
-    assert.equal(mockNotepadView.children.indexOf(npUtilityBar), mockNotepadView.children.indexOf(notepadFooter) - 1);
+    initMobileKeyboard(ac);
+    openMobileKeyboard();
+
+    // Utility bars must be completely retired
+    assert.equal(mockBody.querySelector('#editor-utility-bar'), null);
+    assert.equal(mockNotepadView.querySelector('#notepad-utility-bar'), null);
     assert.equal(editorFooter.querySelector('.mg-spacebar-trackpad'), null);
     assert.equal(notepadFooter.querySelector('.mg-spacebar-trackpad'), null);
 
-    const trackpad = edUtilityBar.querySelector('.mg-spacebar-trackpad');
-    assert.ok(trackpad, 'Expected .mg-spacebar-trackpad inside #editor-utility-bar');
-    assert.ok(npUtilityBar.querySelector('.mg-spacebar-trackpad'), 'Expected .mg-spacebar-trackpad inside #notepad-utility-bar');
-
-    const surface = trackpad.querySelector('.mg-spacebar-surface');
-    const leftBtn = trackpad.querySelector('.mg-spacebar-nudge-left');
-    const rightBtn = trackpad.querySelector('.mg-spacebar-nudge-right');
+    const kbdEl = mockBody.querySelector('#mg-mobile-keyboard');
+    const bottomRow = kbdEl?.querySelector('.mg-kbd-row-bottom');
+    const trackpad = bottomRow?.querySelector('.mg-spacebar-trackpad');
+    assert.ok(trackpad, 'Expected .mg-spacebar-trackpad integrated inside #mg-mobile-keyboard bottom row');
 
     // 1. Horizontal swipe right moves cursor right without inserting spaces
-    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 100, target: surface });
+    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 100, target: trackpad });
     dispatchWin('pointermove', { pointerType: 'touch', pointerId: 1, clientX: 124 });
     assert.equal(trackpad.classList.contains('is-scrubbing'), true);
     assert.equal(trackpad.classList.contains('is-scrub-right'), true);
@@ -546,32 +560,33 @@ test('Mobile Spacebar Cursor: stepCursorIndex, computeSwipeSteps, moveTextareaCu
     assert.equal(trackpad.classList.contains('is-scrubbing'), false);
 
     // 2. Horizontal swipe left moves cursor left
-    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 150, target: surface });
+    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 150, target: trackpad });
     dispatchWin('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 128 });
     assert.equal(trackpad.classList.contains('is-scrub-left'), true);
     assert.equal(ta.selectionStart, 4);
     dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 2, clientX: 128 });
 
-    // 3. Tap nudge buttons move 1 char left/right
-    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 20, target: rightBtn });
-    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 3, clientX: 21 });
-    assert.equal(ta.selectionStart, 5);
-
-    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 4, clientX: 20, target: leftBtn });
-    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 4, clientX: 20 });
-    assert.equal(ta.selectionStart, 4);
-
-    // 4. Tap center surface (without dragging) inserts a single space
-    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 5, clientX: 160, target: surface });
+    // 3. Tap Spacebar (without dragging) inserts a single space
+    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 5, clientX: 160, target: trackpad });
     dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 5, clientX: 162 });
     assert.equal(ta.value, 'x=\\f rac{a}{b}');
     assert.equal(ta.selectionStart, 5);
-    assert.ok(renderCalls >= 4);
+    assert.ok(renderCalls >= 2);
+
+    // 4. Works identically when Notepad is open & active
+    mockBody.classList.add('notepad-open');
+    globalThis.document.activeElement = npTa;
+    trackpad.dispatch('pointerdown', { pointerType: 'touch', pointerId: 6, clientX: 100, target: trackpad });
+    dispatchWin('pointermove', { pointerType: 'touch', pointerId: 6, clientX: 122 });
+    assert.equal(npTa.selectionStart, 4);
+    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 6, clientX: 122 });
   } finally {
+    closeMobileKeyboard();
     ac.abort();
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
     globalThis.chrome = prevChrome;
+    globalThis.requestAnimationFrame = prevRaf;
   }
 });
 
@@ -635,7 +650,7 @@ test('Android Paste Integrity: verbatim LaTeX paste preserves \\t, \\d, \\f, \\p
   }
 });
 
-test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syncs button states across Editor & Notepad', () => {
+test('TextHistory & Integrated Mobile Keyboard Undo/Redo Buttons: tracks edits, keeps focus, and syncs across Editor & Notepad', () => {
   const makeTa = (id, value = '') => {
     const el = createMockElement('textarea');
     el.id = id;
@@ -664,6 +679,28 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
       return node;
     };
     el.append = (...nodes) => { for (const n of nodes) el.appendChild(n); };
+    el.prepend = (...nodes) => {
+      for (const n of nodes.slice().reverse()) {
+        n.parentNode = el;
+        el.children.unshift(n);
+      }
+    };
+    el.replaceChildren = (...nodes) => {
+      el.children.length = 0;
+      for (const n of nodes) {
+        if (n?._isFragment) n.children.forEach(c => el.appendChild(c));
+        else el.appendChild(n);
+      }
+    };
+    el.querySelector = sel => {
+      for (const ch of el.children) {
+        if (sel.startsWith('.') && ch.classList?.contains(sel.slice(1).split('[')[0])) return ch;
+        if (sel.startsWith('#') && ch.id === sel.slice(1)) return ch;
+        const deep = ch.querySelector?.(sel);
+        if (deep) return deep;
+      }
+      return null;
+    };
     el.querySelectorAll = () => [];
     return el;
   };
@@ -671,13 +708,16 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevChrome = globalThis.chrome;
+  const prevRaf = globalThis.requestAnimationFrame;
   const prevTa = state.ta;
 
   const mockBody = enhanceEl(createMockElement('body'));
   const mockNotepadView = enhanceEl(createMockElement('div'));
+  mockNotepadView.id = 'notepad-view';
   const editorFooter = enhanceEl(createMockElement('footer'));
   const notepadFooter = enhanceEl(createMockElement('div'));
   notepadFooter.classList.add('notepad-footer');
+  mockBody.appendChild(mockNotepadView);
   mockBody.appendChild(editorFooter);
   mockNotepadView.appendChild(notepadFooter);
   const ta = makeTa('latex-input', '');
@@ -686,6 +726,7 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
 
   let restoreCalls = 0;
   globalThis.chrome = undefined;
+  globalThis.requestAnimationFrame = fn => { fn(); return 1; };
   globalThis.window = {
     addEventListener() {},
     removeEventListener() {},
@@ -695,29 +736,21 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
   };
   globalThis.document = {
     activeElement: ta,
-    documentElement: { getAttribute: () => null, setAttribute: () => {} },
+    body: mockBody,
+    documentElement: enhanceEl(createMockElement('html')),
+    createDocumentFragment: () => ({ _isFragment: true, children: [], appendChild(c) { this.children.push(c); return c; } }),
     createElement(tag) {
-      const node = enhanceEl(createMockElement(tag));
-      if (tag === 'div' || tag === 'button' || tag === 'span') {
-        Object.defineProperty(node, 'innerHTML', {
-          get() { return this._html || ''; },
-          set(v) {
-            this._html = v;
-            if (String(v).includes('mg-spacebar-label')) {
-              const label = enhanceEl(createMockElement('span'));
-              label.classList.add('mg-spacebar-label');
-              node.appendChild(label);
-            }
-          },
-        });
-      }
-      return node;
+      return enhanceEl(createMockElement(tag));
     },
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll: () => [],
     querySelector(sel) {
       if (sel === 'footer') return editorFooter;
       if (sel === '.notepad-footer') return notepadFooter;
-      if (sel === '#editor-utility-bar') return mockBody.querySelector('#editor-utility-bar');
-      if (sel === '#notepad-utility-bar') return mockNotepadView.querySelector('#notepad-utility-bar');
+      if (sel === '#notepad-view') return mockNotepadView;
+      if (sel === '#mg-mobile-keyboard') return mockBody.querySelector('#mg-mobile-keyboard');
+      if (sel === '.mg-kbd-reopen-bar') return mockBody.querySelector('.mg-kbd-reopen-bar');
       if (sel === '#latex-input') return ta;
       if (sel === '#notepad-input') return npTa;
       return null;
@@ -728,80 +761,107 @@ test('TextHistory & Mobile Undo/Redo Buttons: tracks edits, keeps focus, and syn
   try {
     bindTextareaHistory(ta, { signal: ac.signal, onRestore: () => { restoreCalls++; } });
     bindTextareaHistory(npTa, { signal: ac.signal });
-    initMobileSpacebar(ac);
+    initMobileKeyboard(ac);
+    openMobileKeyboard();
 
-    const edUtilityBar = mockBody.querySelector('#editor-utility-bar');
-    const npUtilityBar = mockNotepadView.querySelector('#notepad-utility-bar');
-    const edUndo = edUtilityBar?.querySelector('.mg-history-undo');
-    const edRedo = edUtilityBar?.querySelector('.mg-history-redo');
-    const npUndo = npUtilityBar?.querySelector('.mg-history-undo');
-    const npRedo = npUtilityBar?.querySelector('.mg-history-redo');
+    const kbdEl = mockBody.querySelector('#mg-mobile-keyboard');
+    const topHistory = kbdEl?.querySelector('.mg-kbd-top-history');
+    const bottomRow = kbdEl?.querySelector('.mg-kbd-row-bottom');
+    const undoBtn = topHistory?.querySelector('.mg-history-undo');
+    const redoBtn = topHistory?.querySelector('.mg-history-redo');
 
-    assert.ok(edUndo && edRedo && npUndo && npRedo, 'Expected Undo/Redo buttons in both #editor-utility-bar and #notepad-utility-bar');
-    assert.equal(edUndo.disabled, true);
-    assert.equal(edRedo.disabled, true);
+    assert.ok(undoBtn && redoBtn, 'Expected integrated Undo/Redo buttons inside #mg-mobile-keyboard middle topbar');
+    assert.equal(bottomRow?.querySelector('.mg-history-undo'), null, 'Undo must NOT remain in bottom row');
+    assert.equal(bottomRow?.querySelector('.mg-history-redo'), null, 'Redo must NOT remain in bottom row');
+    assert.equal(topHistory.children.indexOf(undoBtn), 0);
+    assert.equal(topHistory.children.indexOf(redoBtn), 1);
+    assert.equal(undoBtn.disabled, true);
+    assert.equal(redoBtn.disabled, true);
+    assert.equal(undoBtn.hidden, true, 'Undo must be hidden when no undo action exists');
+    assert.equal(redoBtn.hidden, true, 'Redo must be hidden when no redo action exists');
+    assert.equal(undoBtn.getAttribute('hidden'), '');
+    assert.equal(redoBtn.getAttribute('hidden'), '');
 
-    // Visibility independence: hiding main Action Bar does not hide or nest Utility Bar
+    // Visibility independence: hiding main Action Bar does not affect integrated keyboard
     applyActionsHidden(true, false);
     assert.equal(editorFooter.classList.contains('hidden'), true);
     assert.equal(notepadFooter.classList.contains('hidden'), true);
-    assert.equal(edUtilityBar.classList.contains('hidden'), false);
-    assert.equal(npUtilityBar.classList.contains('hidden'), false);
+    assert.equal(kbdEl.classList.contains('hidden'), false);
     applyActionsHidden(false, false);
 
     // Prevent soft-keyboard blur on touch/mouse press
     let mousedownPrevented = false;
-    edUndo.dispatch('mousedown', { preventDefault() { mousedownPrevented = true; } });
+    undoBtn.dispatch('mousedown', { preventDefault() { mousedownPrevented = true; } });
     assert.equal(mousedownPrevented, true);
 
-    // 1. Typing 'ab' coalesces, then ' ' starts a new undo entry
+    // 1. Typing 'ab' coalesces, then ' ' starts a new undo entry -> Undo becomes visible!
     ta.value = 'a'; ta.setSelectionRange(1, 1);
     ta.dispatch('input', { inputType: 'insertText', data: 'a' });
     ta.value = 'ab'; ta.setSelectionRange(2, 2);
     ta.dispatch('input', { inputType: 'insertText', data: 'b' });
     ta.value = 'ab '; ta.setSelectionRange(3, 3);
     ta.dispatch('input', { inputType: 'insertText', data: ' ' });
-    assert.equal(edUndo.disabled, false);
+    assert.equal(undoBtn.disabled, false);
+    assert.equal(undoBtn.hidden, false);
+    assert.equal(undoBtn.getAttribute('hidden'), null);
+    assert.equal(redoBtn.hidden, true);
 
-    // 2. Click Undo -> restores 'ab' with caret at 2
-    edUndo.dispatch('click');
+    // 2. Press Undo -> restores 'ab' with caret at 2 and reveals Redo
+    undoBtn.dispatch('pointerdown', { pointerType: 'touch' });
     assert.equal(ta.value, 'ab');
     assert.equal(ta.selectionStart, 2);
     assert.equal(restoreCalls, 1);
-    assert.equal(edRedo.disabled, false);
+    assert.equal(redoBtn.disabled, false);
+    assert.equal(redoBtn.hidden, false);
 
-    // 3. Click Undo again -> restores ''
-    edUndo.dispatch('click');
+    // 3. Press Undo again -> restores '' and hides Undo
+    undoBtn.dispatch('pointerdown', { pointerType: 'touch' });
     assert.equal(ta.value, '');
-    assert.equal(edUndo.disabled, true);
+    assert.equal(undoBtn.disabled, true);
+    assert.equal(undoBtn.hidden, true);
+    assert.equal(redoBtn.hidden, false);
 
-    // 4. Click Redo -> restores 'ab'
-    edRedo.dispatch('click');
+    // 4. Press Redo -> restores 'ab' (still has 'ab ' to redo), then Redo again -> restores 'ab ' and hides Redo
+    redoBtn.dispatch('pointerdown', { pointerType: 'touch' });
     assert.equal(ta.value, 'ab');
-    assert.equal(edUndo.disabled, false);
+    assert.equal(undoBtn.disabled, false);
+    assert.equal(undoBtn.hidden, false);
+    assert.equal(redoBtn.hidden, false);
+    redoBtn.dispatch('pointerdown', { pointerType: 'touch' });
+    assert.equal(ta.value, 'ab ');
+    assert.equal(undoBtn.hidden, false);
+    assert.equal(redoBtn.hidden, true);
 
-    // 5. Programmatic clear via replaceRangePreservingUndo is undoable in Notepad too
+    // 5. Switch active target to Notepad -> integrated Undo/Redo syncs & operates on #notepad-input
+    mockBody.classList.add('notepad-open');
+    globalThis.document.activeElement = npTa;
     replaceRangePreservingUndo(npTa, 0, 0, '$x^2$', 5, 5);
-    assert.equal(npUndo.disabled, false);
     replaceRangePreservingUndo(npTa, 0, npTa.value.length, '', 0, 0);
     assert.equal(npTa.value, '');
-    npUndo.dispatch('click');
+    assert.equal(undoBtn.hidden, false);
+    undoBtn.dispatch('pointerdown', { pointerType: 'touch' });
     assert.equal(npTa.value, '$x^2$');
     assert.equal(npTa.selectionStart, 5);
-    npRedo.dispatch('click');
+    redoBtn.dispatch('pointerdown', { pointerType: 'touch' });
     assert.equal(npTa.value, '');
 
-    // 6. resetTextareaHistory clears stack to current draft baseline
+    // 6. resetTextareaHistory clears stack to current draft baseline -> both Undo & Redo hide again
+    mockBody.classList.remove('notepad-open');
+    globalThis.document.activeElement = ta;
     resetTextareaHistory(ta);
     assert.deepEqual(getTextareaHistoryState(ta), { canUndo: false, canRedo: false });
-    assert.equal(edUndo.disabled, true);
-    assert.equal(edRedo.disabled, true);
+    assert.equal(undoBtn.disabled, true);
+    assert.equal(redoBtn.disabled, true);
+    assert.equal(undoBtn.hidden, true);
+    assert.equal(redoBtn.hidden, true);
   } finally {
+    closeMobileKeyboard();
     ac.abort();
     state.ta = prevTa;
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
     globalThis.chrome = prevChrome;
+    globalThis.requestAnimationFrame = prevRaf;
   }
 });
 
@@ -1066,31 +1126,45 @@ test('Editor Clear Button: two-step confirmation clears editor draft and preserv
   }
 });
 
-test('Mobile Utility Bar CSS, single-line Notepad Action Bar, Android tutorial step, and README Play Protect docs', () => {
+test('Mobile Keyboard Gboard CSS, single-line Notepad Action Bar, Android tutorial step, and README Play Protect docs', () => {
   const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
   const addCss = fs.readFileSync(path.join(root, 'css/v350-additions.css'), 'utf8');
-  assert.match(addCss, /\.mg-utility-bar\s*\{[^}]*display:\s*none/);
-  assert.match(addCss, /html\[data-mobile="true"\]\s+\.mg-utility-bar[^}]*display:\s*flex/);
-  assert.match(addCss, /\.mg-utility-bar:has\(\+\s*footer\.hidden\)/);
-  assert.match(addCss, /\.mg-utility-bar:has\(\+\s*\.notepad-footer\.hidden\)/);
+  assert.equal(/\.mg-utility-bar\b/.test(addCss), false, 'Legacy .mg-utility-bar CSS must be deleted');
+  assert.match(addCss, /\.mg-mobile-keyboard\s*\{/);
+  assert.match(addCss, /\.mg-kbd-sheet\s*\{/);
+  assert.match(addCss, /\.mg-mobile-keyboard\.is-partially-lowered/);
+  assert.match(addCss, /\.mg-kbd-topbar\s*\{[^}]*grid-template-columns:\s*1fr\s+auto\s+1fr/s);
+  assert.match(addCss, /\.mg-kbd-top-history\s*\{[^}]*grid-column:\s*2;[^}]*justify-self:\s*center/s);
+  assert.match(addCss, /\.mg-kbd-row\.is-row-bottom\s*\{[^}]*grid-template-columns:\s*1\.05fr\s+0\.95fr\s+0\.90fr\s+3\.30fr\s+0\.72fr\s+0\.72fr\s+1\.26fr/s);
+  assert.match(addCss, /\.mg-spacebar-arrows\s+svg\s*\{/);
+  assert.match(addCss, /\.mg-history-btn\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(addCss, /\.mg-kbd-key\s*\{[^}]*touch-action:\s*none;/s);
+  assert.match(addCss, /\.mg-kbd-key-popup\s*\{/);
+  assert.match(addCss, /\.mg-kbd-longpress-popup\s*\{/);
+  assert.match(addCss, /\.mg-kbd-reopen-bar\s*\{/);
   assert.match(addCss, /html\[data-mobile="true"\]\s+\.notepad-footer[^}]*flex-wrap:\s*nowrap/s);
   assert.match(addCss, /@media\s*\(pointer:\s*coarse\)\s*\{[^}]*\.notepad-footer\s*\{[^}]*flex-wrap:\s*nowrap/s);
   assert.match(addCss, /@media\s*\(max-height:\s*480px\)/);
 
   const npFixCss = fs.readFileSync(path.join(root, 'css/notepad-placeholder-fix.css'), 'utf8');
-  assert.match(npFixCss, /\.mg-utility-bar/);
+  assert.equal(/\.mg-utility-bar\b/.test(npFixCss), false);
+  assert.match(npFixCss, /#mg-mobile-keyboard/);
+  assert.match(npFixCss, /\.mg-kbd-reopen-bar/);
 
   const mobileSteps = getAllStepDefinitions({ isDesktop: false, isMobile: true });
-  const utilityStep = mobileSteps.find(s => s.id === 'utility-bar');
-  assert.ok(utilityStep, 'Expected utility-bar tutorial step on mobile');
-  assert.deepEqual(utilityStep.targets, ['#editor-utility-bar']);
-  assert.match(utilityStep.body, /Undo\s*\/\s*Redo/);
-  assert.match(utilityStep.body, /Spacebar/);
-  assert.match(utilityStep.body, /πάντα ορατή/);
+  const kbdStep = mobileSteps.find(s => s.id === 'mobile-keyboard');
+  assert.ok(kbdStep, 'Expected mobile-keyboard tutorial step on mobile');
+  assert.deepEqual(kbdStep.targets, ['#mg-mobile-keyboard', '.mg-kbd-reopen-bar']);
+  assert.equal(kbdStep.optionalTargets, true);
+  assert.match(kbdStep.body, /Undo\s*\/\s*Redo/);
+  assert.match(kbdStep.body, /123\/ABC/);
+  assert.match(kbdStep.body, /TeX/);
+  assert.match(kbdStep.body, /Υδρόγειο/);
+  assert.match(kbdStep.body, /Spacebar/);
 
   const desktopSteps = getAllStepDefinitions({ isDesktop: true, isMobile: false });
-  assert.equal(desktopSteps.some(s => s.id === 'utility-bar'), false);
+  assert.equal(desktopSteps.some(s => s.id === 'mobile-keyboard' || s.id === 'utility-bar'), false);
 
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert.match(readme, /Google Play Protect/);

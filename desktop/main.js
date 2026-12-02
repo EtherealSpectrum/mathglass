@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, globalShortcut, screen, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, globalShortcut, screen, desktopCapturer, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -22,13 +22,19 @@ if (!gotSingleInstanceLock) {
 }
 
 let mainWindow = null;
+let workAreaMaximized = false;
+let clampingMaximizeBounds = false;
 let globalPinRegistered = false;
 let clampWindowBoundsFn = b => b;
 let resetDragSession = () => { };
 const backdropManager = createBackdropManager({ platform: process.platform });
 
+function setWorkAreaMaximized(flag) {
+  workAreaMaximized = Boolean(flag);
+}
+
 function isFullOrMaximized() {
-  return Boolean(mainWindow && !mainWindow.isDestroyed() && (mainWindow.isMaximized() || mainWindow.isFullScreen()));
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && (workAreaMaximized || mainWindow.isMaximized() || mainWindow.isFullScreen()));
 }
 
 const headerBlurManager = createHeaderBlurManager({
@@ -53,6 +59,7 @@ const snapManager = createSnapManager({
   screen,
   getWindow: () => mainWindow,
   isFullOrMaximized,
+  setWorkAreaMaximized,
   syncWindowLockState,
   emitWindowState: () => {
     emitWindowState();
@@ -262,6 +269,17 @@ function createWindow() {
     if ((input.control || input.meta) && !input.alt && !input.shift && input.code === 'KeyF') {
       event.preventDefault();
       win.webContents.send('mathglass:shortcut', { code: 'KeyF', key: 'f', ctrlKey: true, altKey: false, shiftKey: false });
+      return;
+    }
+    if ((input.code === 'F11' || input.key === 'F11') && !input.alt && !input.shift) {
+      event.preventDefault();
+      win.webContents.send('mathglass:shortcut', {
+        code: 'F11',
+        key: 'F11',
+        ctrlKey: Boolean(input.control || input.meta),
+        altKey: false,
+        shiftKey: false,
+      });
     }
   });
 
@@ -275,9 +293,26 @@ function createWindow() {
     emitWindowState();
     applyDesktopBlurState();
   };
-  win.on('maximize', onStateChange);
-  win.on('unmaximize', onStateChange);
-  win.on('enter-full-screen', onStateChange);
+  win.on('maximize', () => {
+    if (!win.isFullScreen()) {
+      workAreaMaximized = true;
+      const cur = win.getBounds();
+      const wa = screen.getDisplayMatching(cur)?.workArea;
+      if (wa && (cur.width > wa.width || cur.height > wa.height || cur.x < wa.x || cur.y < wa.y)) {
+        clampingMaximizeBounds = true;
+        try { win.setBounds(wa, false); } finally { clampingMaximizeBounds = false; }
+      }
+    }
+    onStateChange();
+  });
+  win.on('unmaximize', () => {
+    if (!clampingMaximizeBounds) workAreaMaximized = false;
+    onStateChange();
+  });
+  win.on('enter-full-screen', () => {
+    workAreaMaximized = false;
+    onStateChange();
+  });
   win.on('leave-full-screen', onStateChange);
   win.on('moved', () => {
     checkExternalFullscreen();
@@ -364,9 +399,12 @@ function createWindow() {
 resetDragSession = registerDesktopIpcHandlers({
   ipcMain,
   screen,
+  dialog,
+  pathToFileURL,
   getMainWindow: () => mainWindow,
   isFullOrMaximized,
   isDesktopFullscreenActive,
+  setWorkAreaMaximized,
   syncWindowLockState,
   emitWindowState,
   clampToNearestDisplay,

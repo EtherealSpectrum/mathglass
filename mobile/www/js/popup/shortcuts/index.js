@@ -7,9 +7,13 @@ import { handleCtrlShortcuts, handleShiftAltShortcuts, handleAltShortcuts } from
 
 export { SHORTCUT_HINTS, applyShortcutTooltips };
 
-function closeActiveOverlays() {
+export function closeActiveOverlays() {
   if (window.__isFontPickerOpen?.()) {
     window.__closeFontPicker?.(false);
+    return true;
+  }
+  if (window.__isDatasetChooserOpen?.()) {
+    window.__closeDatasetChooser?.(false, true);
     return true;
   }
   if (window.__isTutorialOpen?.()) {
@@ -22,6 +26,10 @@ function closeActiveOverlays() {
   }
   if ($('#toolbar-search-bar')?.classList.contains('active')) {
     toolbar.closeSymbolSearch(false);
+    return true;
+  }
+  if ($('#panel-popup')?.classList.contains('active')) {
+    toolbar.closeAllPopups();
     return true;
   }
   for (const sel of ['#matrix-modal', '#phpbb-media-modal']) {
@@ -47,11 +55,33 @@ function closeActiveOverlays() {
       return true;
     }
   }
+  if (window.__isUpdateBannerOpen?.()) {
+    window.__hideUpdateBanner?.();
+    return true;
+  }
   if (window.__getNotepadViewMode?.() === 'reader') {
     window.__toggleNotepadReaderMode?.(false);
     return true;
   }
+  if (window.__isMobileKeyboardOpen?.()) {
+    window.__closeMobileKeyboard?.();
+    return true;
+  }
   return false;
+}
+
+export function handleAndroidBack() {
+  const closed = closeActiveOverlays();
+  if (!closed) return false;
+  if (!window.__isMobileKeyboardOpen?.()) {
+    // Only keep focus if user wasn't explicitly dismissing the keyboard
+    window.__suppressNextMobileKeyboardAutoOpen?.();
+  }
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.__handleAndroidBack = handleAndroidBack;
 }
 
 function isTextOverlayOpen() {
@@ -97,15 +127,37 @@ function handleShortcutEvent(e, isFromHost = false) {
     window.__openTutorial?.(true);
     return true;
   }
-  if (e.key === 'F11' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+  if (e.key === 'F11' && !e.altKey && !e.shiftKey) {
+    const wantFullscreen = Boolean(e.ctrlKey || e.metaKey);
     if (window.mathglassDesktop?.isDesktop) {
       if (!isFromHost) e.preventDefault?.();
-      window.mathglassDesktop.winAction('maximize');
+      window.mathglassDesktop.winAction(wantFullscreen ? 'fullscreen' : 'maximize');
       return true;
     }
     if (window.parent !== window) {
       if (!isFromHost) e.preventDefault?.();
-      try { window.parent.postMessage({ type: 'latex-panel-toggle-fullscreen' }, '*'); } catch { }
+      try {
+        window.parent.postMessage(
+          { type: wantFullscreen ? 'latex-panel-toggle-true-fullscreen' : 'latex-panel-toggle-fullscreen' },
+          '*'
+        );
+      } catch { }
+      return true;
+    }
+    if (wantFullscreen) {
+      if (!isFromHost) e.preventDefault?.();
+      const docEl = document.documentElement;
+      const tryOsFallback = () => {
+        try { chrome?.runtime?.sendMessage?.({ action: 'latex-toggle-browser-fullscreen' }); } catch { }
+        try { browser?.runtime?.sendMessage?.({ action: 'latex-toggle-browser-fullscreen' }); } catch { }
+      };
+      if (document.fullscreenElement) {
+        Promise.resolve(document.exitFullscreen?.()).catch(tryOsFallback);
+      } else if (typeof docEl?.requestFullscreen === 'function') {
+        Promise.resolve(docEl.requestFullscreen()).catch(tryOsFallback);
+      } else {
+        tryOsFallback();
+      }
       return true;
     }
   }

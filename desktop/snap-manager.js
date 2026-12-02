@@ -62,7 +62,7 @@ function detectSnapZoneFromCursor(cursor, wa, vx = 0, vy = 0) {
  * @param {{ BrowserWindow: typeof Electron.BrowserWindow, screen: Electron.Screen, getWindow: () => Electron.BrowserWindow | null, isFullOrMaximized: () => boolean, syncWindowLockState: () => void, emitWindowState: () => void }} deps
  * @returns {object} Snap manager API.
  */
-function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized, syncWindowLockState, emitWindowState }) {
+function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized, syncWindowLockState, emitWindowState, setWorkAreaMaximized }) {
   let snapPreviewWindow = null;
   let currentSnapZone = null;
   let preSnapBounds = null;
@@ -129,6 +129,7 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
 
     if (zone === 'maximize') {
       if (isFullOrMaximized()) {
+        setWorkAreaMaximized?.(false);
         try { win.setResizable(true); } catch { }
         if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
         if (win.isFullScreen()) win.setFullScreen(false);
@@ -136,6 +137,9 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
         currentSnapZone = null;
         const restoreRect = preSnapBounds;
         if (restoreRect && typeof win.setBounds === 'function') {
+          if (!win.isMaximized()) {
+            win.setBounds(restoreRect, true);
+          }
           setTimeout(() => {
             if (win.isDestroyed() || isFullOrMaximized()) return;
             const cur = win.getBounds();
@@ -151,6 +155,12 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
         currentSnapZone = null;
         try { win.setResizable(true); } catch { }
         win.maximize();
+        setWorkAreaMaximized?.(true);
+        const cur = win.getBounds();
+        const wa = (displayHint || screen.getDisplayMatching(cur))?.workArea;
+        if (wa && (cur.width > wa.width || cur.height > wa.height || cur.x < wa.x || cur.y < wa.y)) {
+          win.setBounds(wa, false);
+        }
       }
       syncWindowLockState();
       emitWindowState();
@@ -164,6 +174,7 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
 
     if (!currentSnapZone && !isFullOrMaximized()) preSnapBounds = win.getBounds();
     currentSnapZone = null;
+    setWorkAreaMaximized?.(false);
     try { win.setMinimumSize(480, 400); } catch { }
     if (isFullOrMaximized()) {
       try { win.setResizable(true); } catch { }

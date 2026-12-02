@@ -1,6 +1,6 @@
 {
   "name": "mathglass",
-  "version": "3.5.4",
+  "version": "3.7.0",
   "description": "MathGlass — Επεξεργαστής LaTeX & Σημειωματάριο phpBB",
   "private": true,
   "scripts": {

@@ -1509,7 +1509,6 @@ button.ghost:active {
   box-shadow: none !important;
 }
 
-:root[data-transparent="true"] .mg-utility-bar,
 :root[data-transparent="true"] footer,
 :root[data-transparent="true"] #latex-highlight-wrap,
 :root[data-transparent="true"] #notepad-highlight-wrap,
@@ -2501,7 +2500,6 @@ textarea#notepad-input {
 }
 
 /* Action Bar: τα κουμπιά παραμένουν πάντα 100% αδιαφανή & ανέπαφα ανεξαρτήτως διαφάνειας (%) */
-:root[data-theme="dark"] .mg-utility-bar,
 :root[data-theme="dark"] footer button.action,
 :root[data-theme="dark"] .notepad-footer button.action,
 :root[data-theme="dark"] .notepad-footer .notepad-btn,
@@ -2520,7 +2518,6 @@ textarea#notepad-input {
   opacity: 1 !important;
 }
 
-:root[data-theme="light"] .mg-utility-bar,
 :root[data-theme="light"] footer button.action,
 :root[data-theme="light"] .notepad-footer button.action,
 :root[data-theme="light"] .notepad-footer .notepad-btn,
@@ -2820,7 +2817,6 @@ footer .notepad-clear-safe:not(.confirming):hover,
 :root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .resizer,
 :root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .preview-outer,
 :root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-preview-outer,
-:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .mg-utility-bar,
 :root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] footer,
 :root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .notepad-footer,
 :root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] .panel-popup,
@@ -2856,7 +2852,6 @@ footer .notepad-clear-safe:not(.confirming):hover,
 :root[data-transparent="true"][data-blur="false"] .resizer,
 :root[data-transparent="true"][data-blur="false"] .preview-outer,
 :root[data-transparent="true"][data-blur="false"] .notepad-preview-outer,
-:root[data-transparent="true"][data-blur="false"] .mg-utility-bar,
 :root[data-transparent="true"][data-blur="false"] footer,
 :root[data-transparent="true"][data-blur="false"] .notepad-footer,
 :root[data-transparent="true"][data-blur="false"] .panel-popup,

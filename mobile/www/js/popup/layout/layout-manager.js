@@ -186,7 +186,7 @@ function createPickerElement(idAttr) {
 export function mountLayoutPickers(sig) {
   const editorControls = $('.preview-controls');
   if (editorControls && !editorControls.querySelector('.layout-picker')) {
-    editorControls.prepend(createPickerElement('layout-picker'));
+    editorControls.append(createPickerElement('layout-picker'));
   }
 
   const npHeader = $('.notepad-preview-header');

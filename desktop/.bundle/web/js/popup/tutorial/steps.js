@@ -1,5 +1,5 @@
 /**
- * Builds the step-by-step MathGlass v3.5.3 guided tutorial definitions.
+ * Builds the step-by-step MathGlass v3.7.0 guided tutorial definitions.
  * @param {boolean | { isDesktop?: boolean, isMobile?: boolean }} [isDesktopOrOpts=false]
  * @param {boolean} [isMobileArg=false]
  * @returns {Array<object>}
@@ -60,13 +60,14 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
     ...(isMobile
       ? [
           {
-            id: 'utility-bar',
+            id: 'mobile-keyboard',
             mode: 'editor',
-            title: 'Μπάρα Εργαλείων: Undo, Redo & Spacebar',
+            title: 'Ενσωματωμένο Πληκτρολόγιο, Spacebar & Τόνοι',
             body:
-              'Ακριβώς πάνω από τη μπάρα δράσης (στον Editor και στο Σημειωματάριο) βρίσκονται τα κουμπιά Undo / Redo για αναίρεση και επανάληψη ενεργειών, καθώς και το ειδικό Spacebar: σύρετε οριζόντια επάνω του για ακριβή μετακίνηση του κέρσορα, πατήστε ◀ / ▶ για βήμα ανά χαρακτήρα ή πατήστε στο κέντρο για κενό. Αυτή η μπάρα παραμένει πάντα ορατή, ακόμη κι όταν αποκρύπτετε την κύρια μπάρα δράσης.',
-            shortcuts: ['Undo / Redo', 'Spacebar ↔ Σύρσιμο κέρσορα', 'Πάντα ορατή'],
-            targets: ['#editor-utility-bar'],
+              'Το ενσωματωμένο πληκτρολόγιο (στυλ Gboard) διαθέτει κάτω αριστερά τα [123/ABC], [TeX] και [Υδρόγειο] (ΕΛ ↔ Αγγλικά) με ιώδη ένδειξη ενεργής λειτουργίας, καθαρό Spacebar (↔) για ολίσθηση κέρσορα, και Undo / Redo στο κέντρο της μεσαίας μπάρας (εμφανίζονται μόνο όταν υπάρχουν ενέργειες). Κρατήστε πατημένο οποιοδήποτε φωνήεν για τόνους ή διαλυτικά.',
+            shortcuts: ['123 · TeX · Υδρόγειος', 'Spacebar ↔ Κέρσορας', 'Παρατεταμένα φωνήεντα → Τόνος'],
+            targets: ['#mg-mobile-keyboard', '.mg-kbd-reopen-bar'],
+            optionalTargets: true,
           },
         ]
       : []),
@@ -76,7 +77,7 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
       title: 'Μορφοποίηση Εξαγωγής & Κάτω Μπάρα',
       body:
         isMobile
-          ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, καθαρίστε, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Αν αποκρύψετε αυτή τη μπάρα δράσης από την κορυφή για περισσότερο χώρο, η μπάρα Undo / Redo / Spacebar από πάνω της παραμένει πάντα ορατή.'
+          ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, καθαρίστε, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Μπορείτε να αποκρύψετε αυτή τη μπάρα δράσης από την κορυφή για περισσότερο χώρο.'
           : isDesktop
             ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Κρύψτε τη μπάρα με Alt+Shift+A.'
             : 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε, εξάγετε ή εισαγάγετε κατευθείαν στη σελίδα. Κρύψτε τη μπάρα με Alt+Shift+A.',
@@ -142,7 +143,7 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
       title: 'Μπάρα Δράσης: Εργαλεία, Εισαγωγή & Εξαγωγή',
       body:
         isMobile
-          ? 'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα πάτημα την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 πατημάτων, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode — όλα σε μία γραμμή. Κι αν κρύψετε τη μπάρα δράσης, η μπάρα Undo / Redo / Spacebar από πάνω της παραμένει πάντα ορατή.'
+          ? 'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα πάτημα την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 πατημάτων, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode — όλα σε μία γραμμή.'
           : 'Εμφανίστε/κρύψτε την εργαλειοθήκη phpBB, τραβήξτε με ένα κλικ την έκφραση από τον Editor (+ Έκφραση), καθαρίστε με ασφάλεια 2 κλικ, αντιγράψτε ή εξάγετε σε PNG, PDF, SVG, HTML, Markdown και BBCode. Κρύψτε τη μπάρα δράσης με Alt+Shift+A.',
       shortcuts: isMobile
         ? ['Εργαλειοθήκη ▾', '+ Έκφραση', 'Εκκαθάριση', 'Αντιγραφή', 'Εξαγωγή ▾']

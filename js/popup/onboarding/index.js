@@ -16,7 +16,7 @@ export {
 } from './font-picker.js';
 
 /**
- * Orchestrates the MathGlass v3.5.4 first-run onboarding sequence:
+ * Orchestrates the MathGlass v3.7.0 first-run onboarding sequence:
  * 1. Toolbar Dataset Chooser -> 2. Font Picker -> 3. Interactive Tutorial -> Editor.
  *
  * @param {AbortController} ac

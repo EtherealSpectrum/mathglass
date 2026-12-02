@@ -10,9 +10,12 @@ const { shell, net } = require('electron');
 function registerDesktopIpcHandlers({
   ipcMain,
   screen,
+  dialog,
+  pathToFileURL,
   getMainWindow,
   isFullOrMaximized,
   isDesktopFullscreenActive,
+  setWorkAreaMaximized,
   syncWindowLockState,
   emitWindowState,
   clampToNearestDisplay,
@@ -38,6 +41,16 @@ function registerDesktopIpcHandlers({
     if (!win || win.isDestroyed()) return;
     if (action === 'minimize') win.minimize();
     else if (action === 'maximize') snapManager.applyZone('maximize');
+    else if (action === 'fullscreen') {
+      const nextFs = !win.isFullScreen();
+      setWorkAreaMaximized?.(false);
+      snapManager.clearCurrentZone();
+      try { win.setResizable(true); } catch { }
+      win.setFullScreen(nextFs);
+      syncWindowLockState();
+      emitWindowState();
+      applyDesktopBlurState?.();
+    }
     else if (action === 'pin') pinManager.setPinned(!pinManager.isPinned());
     else if (action === 'close') win.close();
   });
@@ -90,6 +103,7 @@ function registerDesktopIpcHandlers({
       snapManager.clearCurrentZone();
 
       if (isFullOrMaximized()) {
+        setWorkAreaMaximized?.(false);
         try { win.setResizable(true); } catch { }
         if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
         if (win.isFullScreen()) win.setFullScreen(false);
@@ -164,13 +178,11 @@ function registerDesktopIpcHandlers({
     const win = getMainWindow();
     if (!win || win.isDestroyed() || !opts || typeof opts !== 'object') return;
     if (opts.maximize) {
-      if (!win.isMaximized()) win.maximize();
-      syncWindowLockState();
-      emitWindowState();
-      applyDesktopBlurState?.();
+      if (!isFullOrMaximized()) snapManager.applyZone('maximize');
       return;
     }
     if (isFullOrMaximized()) {
+      setWorkAreaMaximized?.(false);
       try { win.setResizable(true); } catch { }
       if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
       if (win.isFullScreen()) win.setFullScreen(false);
@@ -248,6 +260,25 @@ function registerDesktopIpcHandlers({
       return null;
     } finally {
       clearTimeout(timer);
+    }
+  });
+
+  ipcMain.handle('mathglass:pick-local-image', async () => {
+    if (!dialog || typeof dialog.showOpenDialog !== 'function') return '';
+    const win = getMainWindow();
+    try {
+      const res = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, {
+        title: 'Επιλογή τοπικής εικόνας',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Εικόνες', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] },
+        ],
+      });
+      if (res.canceled || !res.filePaths?.[0]) return '';
+      const fp = res.filePaths[0];
+      return typeof pathToFileURL === 'function' ? pathToFileURL(fp).href : `file:///${fp.replace(/\\/g, '/').replace(/ /g, '%20')}`;
+    } catch {
+      return '';
     }
   });
 

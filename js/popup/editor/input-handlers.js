@@ -12,7 +12,7 @@ import { isAutoDollarWrapEnabled } from '../notepad/state.js';
 import { isCursorInsideKaTeX } from '../notepad/tokenizer.js';
 import { wireAutocomplete, updateLatexAutocompleteFor } from './autocomplete.js';
 import { ensureTextareaOffsetVisible } from '../preview.js';
-import { initMobileSpacebar } from './mobile-spacebar.js';
+import { initMobileKeyboard } from './mobile-keyboard.js';
 
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
@@ -59,6 +59,7 @@ export function initEditorHandlers(ac) {
   on(state.ta, 'pointerdown', () => {
     recentPointerAt = performance.now();
     state.previewNavActive = false;
+    window.__closeLatexAutocomplete?.();
     if (!(state.ta.value || '').trim()) window.__renderPreview?.(false);
     pendingClickFocus = document.activeElement !== state.ta
       ? { top: state.ta.scrollTop, left: state.ta.scrollLeft, at: performance.now() }
@@ -292,7 +293,6 @@ export function initEditorHandlers(ac) {
     if (performance.now() - recentPointerAt > 180 && !state.previewNavActive) {
       try { ensureTextareaOffsetVisible(state.ta, state.ta.selectionDirection === 'backward' ? s : en); } catch { }
     }
-    updateLatexAutocompleteFor(state.ta);
   });
 
   on(document, 'selectionchange', () => {
@@ -312,9 +312,14 @@ export function initEditorHandlers(ac) {
   }, false, sig);
 
   on(state.ta, 'keydown', e => {
-    if (NAV_KEYS.has(e.key) && state.previewFollowEnabled) {
-      state.userScrolled = false;
-      pendingScroll = true;
+    if (NAV_KEYS.has(e.key)) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
+        window.__closeLatexAutocomplete?.();
+      }
+      if (state.previewFollowEnabled) {
+        state.userScrolled = false;
+        pendingScroll = true;
+      }
     }
     if (e.isComposing || e.keyCode === 229) return;
 
@@ -372,7 +377,7 @@ export function initEditorHandlers(ac) {
 
   wireAutocomplete(state.ta, sig);
   wireAutocomplete($('#notepad-input'), sig);
-  initMobileSpacebar(ac);
+  initMobileKeyboard(ac);
 }
 
 /**

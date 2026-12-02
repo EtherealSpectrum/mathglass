@@ -23,3 +23,17 @@ export {
   computeSwipeSteps,
   moveTextareaCursor,
 } from './mobile-spacebar.js';
+export {
+  MOBILE_KBD_LAYERS,
+  initMobileKeyboard,
+  openMobileKeyboard,
+  closeMobileKeyboard,
+  toggleMobileKeyboard,
+  isMobileKeyboardOpen,
+  setMobileKeyboardHeight,
+  setMobileKeyboardKeyScale,
+  setMobileKeyboardLayer,
+  setMobileKeyboardHaptic,
+  setMobileKeyboardEnabled,
+  applyMobileKeyboardPrefs,
+} from './mobile-keyboard.js';

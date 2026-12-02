@@ -53,6 +53,11 @@ export const KEYS = {
   updaterSkippedVersion:   'latex_updater_skipped',
   firstRun:                'latex_first_run',
   previewLayout:           'latex_preview_layout',
+  mobileKbdEnabled:        'latex_mobile_kbd_enabled',
+  mobileKbdHeight:         'latex_mobile_kbd_height',
+  mobileKbdKeyScale:       'latex_mobile_kbd_key_scale',
+  mobileKbdLayer:          'latex_mobile_kbd_layer',
+  mobileKbdHaptic:         'latex_mobile_kbd_haptic',
 };
 
 export const MSG = {
@@ -73,6 +78,8 @@ export const LIMITS = {
   notepad:        { min: 0.75, max: 3.0, step: 0.1 },
   notepadPreview: { min: 0.65, max: 3.2, step: 0.1 },
   headerBtn:      { min: 0.8,  max: 2.2, step: 0.1 },
+  mobileKbdHeight:{ min: 160,  max: 380, step: 12 },
+  mobileKbdKeyScale:{ min: 0.75, max: 1.45, step: 0.05 },
   recentMax: 12,
   equationHistoryMax: 15,
   previewMaxRatio: 0.65,
@@ -133,6 +140,11 @@ export const DEFAULTS = {
   firstRun: true,
   dataset: 'advanced',
   geometry: { left: 80, top: 80, width: 580, height: 660 },
+  mobileKbdEnabled: true,
+  mobileKbdHeight: 236,
+  mobileKbdKeyScale: 1,
+  mobileKbdLayer: 'latex',
+  mobileKbdHaptic: true,
 };
 
 const DATASET_LEGACY_MAP = {

@@ -5,6 +5,7 @@ import {
   undoTextarea,
   redoTextarea,
   onTextareaHistoryChange,
+  getTextareaHistoryState,
 } from '../../core/text-history.js';
 import { set } from '../../core/storage.js';
 import { state } from '../settings.js';
@@ -111,26 +112,26 @@ export function moveTextareaCursor(ta, delta) {
   return { prevStart, prevEnd, nextPos };
 }
 
-function focusTextareaNoScroll(ta) {
+export function focusTextareaNoScroll(ta) {
   if (!ta) return;
   try {
-    if (document.activeElement !== ta) {
-      ta.focus({ preventScroll: true });
+    if (typeof document !== 'undefined' && document.activeElement !== ta) {
+      ta.focus?.({ preventScroll: true });
     }
   } catch {
-    try { ta.focus(); } catch { }
+    try { ta.focus?.(); } catch { }
   }
 }
 
-function syncCursorSideEffects(ta, pos) {
+export function syncCursorSideEffects(ta, pos) {
   if (!ta) return;
+  window.__closeLatexAutocomplete?.();
   const isNotepad = ta.id === 'notepad-input';
   if (isNotepad) {
     if (state.previewFollowEnabled) state.notepadUserScrolled = false;
     window.__syncNotepadCursor?.();
     window.__ensureNotepadCaretVisible?.();
     window.__refreshNotepadCaret?.(true);
-    window.__updateLatexAutocompleteFor?.(ta);
     return;
   }
 
@@ -139,10 +140,9 @@ function syncCursorSideEffects(ta, pos) {
   window.__renderPreview?.(Boolean(state.previewFollowEnabled));
   window.__ensureLatexCaretVisible?.();
   window.__refreshLatexCaret?.(true);
-  window.__updateLatexAutocompleteFor?.(ta);
 }
 
-function insertSpaceIntoTextarea(ta) {
+export function insertSpaceIntoTextarea(ta) {
   if (!ta) return;
   focusTextareaNoScroll(ta);
   const val = ta.value || '';
@@ -157,9 +157,9 @@ function insertSpaceIntoTextarea(ta) {
     window.__refreshSyntaxHighlight?.();
     window.__refreshNotepadCaret?.(true);
     window.__refreshNotepadCounter?.();
-    window.__updateLatexAutocompleteFor?.(ta);
+    window.__closeLatexAutocomplete?.();
     set(KEYS.notepadText, ta.value);
-  } else {
+  } else if (ta.id === 'latex-input') {
     window.__draftUserEdited = true;
     const follow = Boolean(state.previewFollowEnabled);
     if (follow) state.userScrolled = false;
@@ -167,130 +167,112 @@ function insertSpaceIntoTextarea(ta) {
     window.__renderPreview?.(follow);
     window.__refreshSyntaxHighlight?.();
     window.__refreshLatexCaret?.(true);
-    window.__updateLatexAutocompleteFor?.(ta);
+    window.__closeLatexAutocomplete?.();
     set(KEYS.draft, ta.value);
   }
 }
 
-function buildUtilityBar(mode) {
-  const bar = document.createElement('div');
-  bar.className = 'mg-utility-bar';
-  bar.id = mode === 'notepad' ? 'notepad-utility-bar' : 'editor-utility-bar';
-  bar.dataset.utilityMode = mode;
-  bar.setAttribute('role', 'toolbar');
-  bar.setAttribute(
-    'aria-label',
-    mode === 'notepad'
-      ? 'Μπάρα εργαλείων σημειωματάριου (Undo, Redo, Spacebar)'
-      : 'Μπάρα εργαλείων επεξεργαστή (Undo, Redo, Spacebar)'
-  );
+/**
+ * Binds integrated Undo / Redo buttons inside `#mg-mobile-keyboard`'s bottom row
+ * to track whichever editable textarea (`#latex-input`, `#notepad-input`, etc.) is active.
+ *
+ * @param {{ undoBtn: HTMLButtonElement | null, redoBtn: HTMLButtonElement | null }} btns
+ * @param {() => HTMLTextAreaElement | null} getTargetTextarea
+ * @param {AbortSignal} sig
+ * @returns {{ sync: () => void }}
+ */
+export function bindIntegratedHistory({ undoBtn, redoBtn }, getTargetTextarea, sig) {
+  if (!undoBtn || !redoBtn) return { sync: () => {} };
+  const subscribed = new WeakSet();
 
-  const row = document.createElement('div');
-  row.className = 'mg-spacebar-row';
-  row.dataset.spacebarMode = mode;
-
-  const historyGroup = document.createElement('div');
-  historyGroup.className = 'mg-history-controls';
-  historyGroup.setAttribute('role', 'group');
-  historyGroup.setAttribute('aria-label', 'Αναίρεση και Επανάληψη');
-
-  const undoBtn = document.createElement('button');
-  undoBtn.type = 'button';
-  undoBtn.className = 'mg-history-btn mg-history-undo';
-  undoBtn.dataset.historyAction = 'undo';
-  undoBtn.setAttribute('aria-label', 'Αναίρεση (Undo)');
-  undoBtn.title = 'Αναίρεση (Undo)';
-  undoBtn.disabled = true;
-  undoBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path></svg>';
-
-  const redoBtn = document.createElement('button');
-  redoBtn.type = 'button';
-  redoBtn.className = 'mg-history-btn mg-history-redo';
-  redoBtn.dataset.historyAction = 'redo';
-  redoBtn.setAttribute('aria-label', 'Επανάληψη (Redo)');
-  redoBtn.title = 'Επανάληψη (Redo)';
-  redoBtn.disabled = true;
-  redoBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"></path></svg>';
-
-  historyGroup.append(undoBtn, redoBtn);
-
-  const trackpad = document.createElement('div');
-  trackpad.className = 'mg-spacebar-trackpad';
-  trackpad.setAttribute('role', 'group');
-  trackpad.setAttribute('aria-label', 'Spacebar — σύρετε οριζόντια για μετακίνηση κέρσορα');
-
-  const leftBtn = document.createElement('button');
-  leftBtn.type = 'button';
-  leftBtn.className = 'mg-spacebar-nudge mg-spacebar-nudge-left';
-  leftBtn.dataset.nudge = '-1';
-  leftBtn.setAttribute('aria-label', 'Μετακίνηση κέρσορα αριστερά');
-  leftBtn.title = 'Κέρσορας αριστερά';
-  leftBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
-
-  const surface = document.createElement('div');
-  surface.className = 'mg-spacebar-surface';
-  surface.setAttribute('role', 'button');
-  surface.setAttribute('tabindex', '-1');
-  surface.setAttribute('aria-label', 'Spacebar: πάτημα για κενό ή οριζόντια ολίσθηση για κέρσορα');
-  surface.innerHTML = '<span class="mg-spacebar-grip" aria-hidden="true"></span><span class="mg-spacebar-label">Space · Σύρετε για κέρσορα</span>';
-
-  const rightBtn = document.createElement('button');
-  rightBtn.type = 'button';
-  rightBtn.className = 'mg-spacebar-nudge mg-spacebar-nudge-right';
-  rightBtn.dataset.nudge = '1';
-  rightBtn.setAttribute('aria-label', 'Μετακίνηση κέρσορα δεξιά');
-  rightBtn.title = 'Κέρσορας δεξιά';
-  rightBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>';
-
-  trackpad.append(leftBtn, surface, rightBtn);
-  row.append(historyGroup, trackpad);
-  bar.append(row);
-  return { bar, row, trackpad, undoBtn, redoBtn, labelEl: surface.querySelector('.mg-spacebar-label') };
-}
-
-function wireHistoryButtons({ undoBtn, redoBtn }, getTargetTextarea, sig) {
-  const ta = getTargetTextarea();
-  if (!undoBtn || !redoBtn) return;
-
-  const syncState = ({ canUndo, canRedo }) => {
+  const applySync = () => {
+    const target = getTargetTextarea();
+    const { canUndo, canRedo } = target
+      ? getTextareaHistoryState(target)
+      : { canUndo: false, canRedo: false };
     undoBtn.disabled = !canUndo;
     redoBtn.disabled = !canRedo;
+    undoBtn.hidden = !canUndo;
+    redoBtn.hidden = !canRedo;
+    if (canUndo) undoBtn.removeAttribute?.('hidden');
+    else undoBtn.setAttribute?.('hidden', '');
+    if (canRedo) redoBtn.removeAttribute?.('hidden');
+    else redoBtn.setAttribute?.('hidden', '');
     undoBtn.setAttribute('aria-disabled', String(!canUndo));
     redoBtn.setAttribute('aria-disabled', String(!canRedo));
+    undoBtn.setAttribute('aria-hidden', String(!canUndo));
+    redoBtn.setAttribute('aria-hidden', String(!canRedo));
   };
 
-  if (ta) onTextareaHistoryChange(ta, syncState, sig);
+  const subscribeTa = ta => {
+    if (!ta || subscribed.has(ta)) return;
+    subscribed.add(ta);
+    onTextareaHistoryChange(ta, applySync, sig);
+  };
+
+  subscribeTa(state.ta || $('#latex-input'));
+  subscribeTa($('#notepad-input'));
+  subscribeTa(getTargetTextarea());
+  applySync();
+
+  if (typeof document?.addEventListener === 'function') {
+    on(document, 'focusin', e => {
+      const t = e.target;
+      if (t && t.tagName === 'TEXTAREA') {
+        subscribeTa(t);
+        applySync();
+      }
+    }, true, sig);
+  }
+  on(window, 'notepad:state', applySync, false, sig);
 
   const preventBlur = e => { e.preventDefault(); };
   for (const btn of [undoBtn, redoBtn]) {
     on(btn, 'mousedown', preventBlur, false, sig);
-    on(btn, 'pointerdown', preventBlur, false, sig);
+    on(btn, 'pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const target = getTargetTextarea();
+      if (!target) return;
+      const action = btn.dataset.historyAction;
+      const changed = action === 'redo' ? redoTextarea(target) : undoTextarea(target);
+      if (changed) {
+        if (state.mobileKbdHaptic !== false) {
+          try { navigator.vibrate?.(4); } catch { }
+        }
+        applySync();
+      }
+    }, { passive: false }, sig);
   }
 
-  on(undoBtn, 'click', e => {
-    e.preventDefault();
-    const target = getTargetTextarea();
-    if (undoTextarea(target)) {
-      try { navigator.vibrate?.(4); } catch { }
-    }
-  }, false, sig);
-
-  on(redoBtn, 'click', e => {
-    e.preventDefault();
-    const target = getTargetTextarea();
-    if (redoTextarea(target)) {
-      try { navigator.vibrate?.(4); } catch { }
-    }
-  }, false, sig);
+  return { sync: applySync };
 }
 
-function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
+/**
+ * Turns `#mg-mobile-keyboard`'s central Spacebar into an integrated swipe-cursor trackpad:
+ * horizontal drag scrubs the textarea cursor cleanly without inserting spaces; tap inserts `' '`.
+ *
+ * @param {HTMLElement | null} trackpad
+ * @param {() => HTMLTextAreaElement | null} getTargetTextarea
+ * @param {AbortSignal} sig
+ * @param {{ labelEl?: HTMLElement | null, getIdleLabel?: () => string }} [opts]
+ * @returns {void}
+ */
+export function bindSpacebarTrackpad(trackpad, getTargetTextarea, sig, opts = {}) {
+  if (!trackpad) return;
   let drag = null;
-  const defaultLabel = 'Space · Σύρετε για κέρσορα';
+  const labelEl = opts.labelEl || trackpad.querySelector?.('.mg-spacebar-label') || null;
+  const hasArrowIcon = Boolean(
+    opts.hasArrowIcon ||
+    labelEl?.classList?.contains?.('mg-spacebar-arrows') ||
+    labelEl?.querySelector?.('svg')
+  );
+  const getIdleLabel = typeof opts.getIdleLabel === 'function' ? opts.getIdleLabel : () => '';
 
   const resetVisuals = () => {
     trackpad.classList.remove('is-scrubbing', 'is-scrub-left', 'is-scrub-right');
-    if (labelEl) labelEl.textContent = defaultLabel;
+    if (labelEl && !hasArrowIcon) labelEl.textContent = getIdleLabel();
   };
 
   const applySteps = steps => {
@@ -301,7 +283,9 @@ function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
     if (!res) return false;
     if (res.nextPos !== res.prevStart || res.prevStart !== res.prevEnd) {
       syncCursorSideEffects(ta, res.nextPos);
-      try { navigator.vibrate?.(3); } catch { }
+      if (state.mobileKbdHaptic !== false) {
+        try { navigator.vibrate?.(3); } catch { }
+      }
       return true;
     }
     return false;
@@ -314,18 +298,15 @@ function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
   on(trackpad, 'pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    e.stopPropagation();
     const ta = getTargetTextarea();
     if (ta) focusTextareaNoScroll(ta);
-
-    const nudgeEl = e.target?.closest?.('.mg-spacebar-nudge');
-    const nudge = nudgeEl ? parseInt(nudgeEl.dataset.nudge || '0', 10) : 0;
 
     drag = {
       pointerId: e.pointerId,
       startX: e.clientX,
       lastStepX: e.clientX,
       scrubbing: false,
-      nudge,
     };
     try { trackpad.setPointerCapture(e.pointerId); } catch { }
   }, { passive: false }, sig);
@@ -340,7 +321,7 @@ function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
       drag.scrubbing = true;
       drag.lastStepX = drag.startX + Math.sign(dxTotal) * 2;
       trackpad.classList.add('is-scrubbing');
-      if (labelEl) labelEl.textContent = 'Μετακίνηση κέρσορα';
+      if (labelEl && !hasArrowIcon) labelEl.textContent = '‹  ›';
     }
 
     const dx = e.clientX - drag.lastStepX;
@@ -363,11 +344,10 @@ function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
     resetVisuals();
 
     if (e?.type === 'pointerup' && !cur.scrubbing) {
-      if (cur.nudge === -1 || cur.nudge === 1) {
-        applySteps(cur.nudge);
-      } else {
-        insertSpaceIntoTextarea(getTargetTextarea());
+      if (state.mobileKbdHaptic !== false) {
+        try { navigator.vibrate?.(4); } catch { }
       }
+      insertSpaceIntoTextarea(getTargetTextarea());
     }
   };
 
@@ -377,41 +357,8 @@ function wireSpacebarTrackpad({ trackpad, labelEl }, getTargetTextarea, sig) {
   on(window, 'blur', endDrag, false, sig);
 }
 
-function mountUtilityBarBefore(footerEl, barEl) {
-  if (!footerEl || !barEl) return;
-  if (footerEl.parentNode) {
-    footerEl.parentNode.insertBefore(barEl, footerEl);
-  } else {
-    footerEl.insertBefore(barEl, footerEl.firstChild);
-  }
-}
-
 /**
- * Mounts the separate mobile/touch Utility Bar (Undo, Redo & Spacebar Cursor Trackpad)
- * immediately above both the Editor footer and the Notepad footer so it stays visible
- * even when the main Action Bar is hidden.
- *
- * @param {AbortController} ac
+ * Legacy entry-point compatibility helper (utility bars have been retired into `#mg-mobile-keyboard`).
  * @returns {void}
  */
-export function initMobileSpacebar(ac) {
-  const sig = ac.signal;
-  const editorFooter = $('footer');
-  const notepadFooter = $('.notepad-footer');
-
-  if (editorFooter && !$('#editor-utility-bar') && !editorFooter.querySelector('.mg-spacebar-row')) {
-    const ui = buildUtilityBar('editor');
-    mountUtilityBarBefore(editorFooter, ui.bar);
-    const getEditorTa = () => state.ta || $('#latex-input');
-    wireHistoryButtons(ui, getEditorTa, sig);
-    wireSpacebarTrackpad(ui, getEditorTa, sig);
-  }
-
-  if (notepadFooter && !$('#notepad-utility-bar') && !notepadFooter.querySelector('.mg-spacebar-row')) {
-    const ui = buildUtilityBar('notepad');
-    mountUtilityBarBefore(notepadFooter, ui.bar);
-    const getNpTa = () => $('#notepad-input');
-    wireHistoryButtons(ui, getNpTa, sig);
-    wireSpacebarTrackpad(ui, getNpTa, sig);
-  }
-}
+export function initMobileSpacebar() {}

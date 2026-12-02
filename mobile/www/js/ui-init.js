@@ -25,6 +25,17 @@
             tb.classList.add('hidden');
         }
 
+        const dsSel = document.getElementById('toolbar-dataset-select');
+        const storedDataset = localStorage.getItem('latex_toolbar_dataset');
+        if (dsSel && storedDataset) {
+            const normalizedDataset = storedDataset === 'codecogs_alike'
+                ? 'advanced'
+                : (storedDataset === 'science' ? 'stem' : storedDataset);
+            if (normalizedDataset === 'basic' || normalizedDataset === 'advanced' || normalizedDataset === 'stem') {
+                dsSel.value = normalizedDataset;
+            }
+        }
+
         const npTb = document.getElementById('phpbb-toolbar');
         const npTbBtn = document.getElementById('notepad-toolbar-toggle-btn');
         const npTbHidden = localStorage.getItem('latex_notepad_toolbar_hidden') === 'true';

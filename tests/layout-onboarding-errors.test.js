@@ -317,7 +317,7 @@ test('Editor shares identical custom violet blinking caret markup, CSS, and over
   assert.match(caretJs, /window\.__refreshLatexCaret/);
 });
 
-test('v3.5.4 version parity is aligned across Extension, Desktop, Android APK, Updater, and README', async () => {
+test('v3.7.0 version parity is aligned across Extension, Desktop, Android APK, Updater, and README', async () => {
   const fs = await import('node:fs');
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
@@ -327,18 +327,18 @@ test('v3.5.4 version parity is aligned across Extension, Desktop, Android APK, U
   const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   const { CURRENT_VERSION } = await import('../js/popup/updater/index.js');
 
-  assert.equal(pkg.version, '3.5.4');
-  assert.equal(manifest.version, '3.5.4');
-  assert.equal(desktopPkg.version, '3.5.4');
-  assert.equal(mobilePkg.version, '3.5.4');
-  assert.equal(CURRENT_VERSION, '3.5.4');
-  assert.match(gradle, /versionCode\s+354/);
-  assert.match(gradle, /versionName\s+'3\.5\.4'/);
-  assert.match(readme, /^# MathGlass \(v3\.5\.4\)/);
-  assert.match(readme, /MathGlass-Web-Extension-3\.5\.4\.zip/);
-  assert.match(readme, /MathGlass-Desktop-3\.5\.4-win-x64\.exe/);
-  assert.match(readme, /MathGlass-Android-3\.5\.4-universal\.apk/);
-  assert.equal(/3\.5\.3/.test(readme), false);
+  assert.equal(pkg.version, '3.7.0');
+  assert.equal(manifest.version, '3.7.0');
+  assert.equal(desktopPkg.version, '3.7.0');
+  assert.equal(mobilePkg.version, '3.7.0');
+  assert.equal(CURRENT_VERSION, '3.7.0');
+  assert.match(gradle, /versionCode\s+370/);
+  assert.match(gradle, /versionName\s+'3\.7\.0'/);
+  assert.match(readme, /^# MathGlass \(v3\.7\.0\)/);
+  assert.match(readme, /MathGlass-Web-Extension-3\.7\.0\.zip/);
+  assert.match(readme, /MathGlass-Desktop-3\.7\.0-win-x64\.exe/);
+  assert.match(readme, /MathGlass-Android-3\.7\.0-universal\.apk/);
+  assert.equal(/3\.6\.0/.test(readme), false);
 });
 
 test('toolbar dataset persists across sessions on Desktop/APK (localStorage), Chrome callbacks, and Firefox Promises', async () => {

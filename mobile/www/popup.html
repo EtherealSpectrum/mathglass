@@ -53,16 +53,16 @@
         <div class="resizer" id="resizer-middle" title="Σύρετε για αλλαγή ύψους προεπισκόπησης"></div>
         <div class="preview-outer">
             <div class="preview-controls">
+                <button class="mg-follow-led active" id="follow-led-btn" type="button" aria-pressed="true"
+                    aria-label="Παρακολούθηση Προεπισκόπησης"
+                    title="Παρακολούθηση Προεπισκόπησης: ΑΚΟΛΟΥΘΗΣΗ (Alt+5)">
+                    <span class="mg-follow-led-dot" aria-hidden="true"></span>
+                </button>
                 <button id="preview-inline-btn" type="button" title="Αριστερή στοίχιση (Alt+A)" aria-pressed="false">
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 2v10M5 7h7M9 4l3 3-3 3" />
                     </svg>
-                </button>
-                <button class="mg-follow-led active" id="follow-led-btn" type="button" aria-pressed="true"
-                    aria-label="Παρακολούθηση Προεπισκόπησης"
-                    title="Παρακολούθηση Προεπισκόπησης: ΑΚΟΛΟΥΘΗΣΗ (Alt+5)">
-                    <span class="mg-follow-led-dot" aria-hidden="true"></span>
                 </button>
             </div>
             <div class="preview-wrap" id="preview-wrap" tabindex="-1">
@@ -346,6 +346,32 @@
         <button class="syntax-toggle-btn active" id="preview-caret-toggle" type="button"
             aria-pressed="true" title="Εμφάνιση/Απόκρυψη παλλόμενου κέρσορα μέσα στη ζωντανή προεπισκόπηση (Alt+9)">Κέρσορας Προεπισκόπησης: ΕΜΦΑΝΗΣ</button>
 
+        <div class="mobile-kbd-settings" id="mobile-kbd-settings">
+            <div class="settings-group-title">Πληκτρολόγιο Εφαρμογής</div>
+            <button class="syntax-toggle-btn active" id="mobile-kbd-enabled-toggle" type="button"
+                aria-pressed="true" title="Χρήση του ενσωματωμένου πληκτρολογίου MathGlass και απόκρυψη του πληκτρολογίου συστήματος στο κινητό">Ενσωματωμένο Πληκτρολόγιο: ΕΝΕΡΓΟ</button>
+            <div class="settings-section-label settings-section-label--spaced">Αρχική Γλώσσα / Διάταξη</div>
+            <select id="mobile-kbd-layer-select" class="settings-select" aria-label="Αρχική διάταξη πληκτρολογίου">
+                <option value="latex" selected>LaTeX (Μαθηματικά)</option>
+                <option value="el">Ελληνικά (ΕΛ)</option>
+                <option value="en">Αγγλικά (EN)</option>
+                <option value="sym">Αριθμοί &amp; Σύμβολα (123)</option>
+            </select>
+            <div class="settings-section-label settings-section-label--spaced">Μέγεθος Πλήκτρων</div>
+            <div class="toolbar-size-control" role="group" aria-label="Μέγεθος πλήκτρων πληκτρολογίου">
+                <button id="mobile-kbd-size-down" type="button" title="Μικρότερα πλήκτρα">A−</button>
+                <input type="number" id="mobile-kbd-size-label" min="75" max="145" step="5" value="100" title="Μέγεθος πλήκτρων (%)">
+                <button id="mobile-kbd-size-up" type="button" title="Μεγαλύτερα πλήκτρα">A+</button>
+            </div>
+            <div class="settings-section-label settings-section-label--spaced">Ύψος Πληκτρολογίου</div>
+            <div class="mobile-kbd-height-row">
+                <input type="range" id="mobile-kbd-height-slider" min="160" max="380" step="4" value="236" aria-label="Ύψος πληκτρολογίου εφαρμογής">
+                <span id="mobile-kbd-height-val" class="mobile-kbd-height-val">236px</span>
+            </div>
+            <button class="syntax-toggle-btn active" id="mobile-kbd-haptic-toggle" type="button"
+                aria-pressed="true" title="Ελαφριά δόνηση κατά το πάτημα πλήκτρων">Δόνηση Πλήκτρων: ΕΝΕΡΓΗ</button>
+        </div>
+
         <div class="settings-group-title">Ενημερώσεις (Auto-Update)</div>
         <button class="syntax-toggle-btn active" id="updater-enabled-toggle" type="button"
             aria-pressed="true" title="Αυτόματος έλεγχος για νέες εκδόσεις MathGlass κάθε 24 ώρες">Αυτόματες Ενημερώσεις: ΕΝΕΡΓΕΣ</button>
@@ -464,6 +490,10 @@
                 <div>
                     <label id="phpbb-media-url-label" class="phpbb-media-label" for="phpbb-media-url">Διεύθυνση URL:</label>
                     <input type="text" id="phpbb-media-url" class="phpbb-media-input" placeholder="https://...">
+                </div>
+                <div id="phpbb-media-file-wrap" class="phpbb-media-file-wrap" style="display:none;">
+                    <label class="phpbb-media-label" for="phpbb-media-file">Ή επιλέξτε τοπική εικόνα:</label>
+                    <input type="file" id="phpbb-media-file" class="phpbb-media-file-input" accept="image/*">
                 </div>
                 <div id="phpbb-media-text-wrap">
                     <label class="phpbb-media-label" for="phpbb-media-text">Κείμενο συνδέσμου (προαιρετικό):</label>

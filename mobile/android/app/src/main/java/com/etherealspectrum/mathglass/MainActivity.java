@@ -2,21 +2,29 @@ package com.etherealspectrum.mathglass;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.View;
 import android.view.Window;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -41,23 +49,34 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity {
     private static final long MAX_APK_BYTES = 150L * 1024L * 1024L;
+    private static final long MAX_IMAGE_BYTES = 25L * 1024L * 1024L;
     private static final int MAX_REDIRECTS = 5;
 
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean updateInProgress = new AtomicBoolean(false);
     private volatile File pendingApkFile = null;
     private volatile boolean awaitingInstallPermission = false;
+    private volatile boolean suppressOsKeyboard = true;
+    private ActivityResultLauncher<String[]> imagePickerLauncher;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        imagePickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),
+            this::handlePickedImageUri
+        );
         configureSystemBars();
         configureWebViewBridge();
+        configureBackHandler();
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        if (suppressOsKeyboard) {
+            hideSoftKeyboardInternal();
+        }
         if (awaitingInstallPermission && pendingApkFile != null) {
             awaitingInstallPermission = false;
             File apk = pendingApkFile;
@@ -101,6 +120,8 @@ public class MainActivity extends BridgeActivity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setSupportZoom(false);
@@ -108,6 +129,104 @@ public class MainActivity extends BridgeActivity {
         webView.setFocusableInTouchMode(true);
 
         webView.addJavascriptInterface(new MathGlassAndroidBridge(), "MathGlassAndroid");
+    }
+
+    private String resolveDisplayName(Uri uri) {
+        String name = null;
+        try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) name = cursor.getString(idx);
+            }
+        } catch (Exception ignored) { }
+        if (name == null || name.trim().isEmpty()) {
+            name = "image_" + System.currentTimeMillis() + ".png";
+        }
+        String safe = name.trim().replaceAll("[^A-Za-z0-9._-]+", "_").replaceAll("^\\.+", "");
+        if (safe.isEmpty()) safe = "image_" + System.currentTimeMillis() + ".png";
+        return safe;
+    }
+
+    private void handlePickedImageUri(Uri uri) {
+        if (uri == null) return;
+        updateExecutor.execute(() -> {
+            try {
+                File dir = new File(getFilesDir(), "picked-images");
+                if (!dir.exists() && !dir.mkdirs()) {
+                    throw new IOException("Αδυναμία δημιουργίας φακέλου εικόνων.");
+                }
+                String safeName = System.currentTimeMillis() + "_" + resolveDisplayName(uri);
+                File destFile = new File(dir, safeName);
+                String canonicalRoot = dir.getCanonicalPath() + File.separator;
+                if (!destFile.getCanonicalPath().startsWith(canonicalRoot)) {
+                    throw new SecurityException("Μη έγκυρη διαδρομή εικόνας.");
+                }
+
+                long total = 0L;
+                byte[] buf = new byte[16384];
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream fos = new FileOutputStream(destFile)) {
+                    if (in == null) throw new IOException("Αδυναμία ανάγνωσης εικόνας.");
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        total += n;
+                        if (total > MAX_IMAGE_BYTES) {
+                            throw new SecurityException("Η εικόνα υπερβαίνει το όριο των 25MB.");
+                        }
+                        fos.write(buf, 0, n);
+                    }
+                    fos.flush();
+                }
+
+                final String fileUrlJson = JSONObject.quote("file://" + destFile.getAbsolutePath());
+                runOnUiThread(() -> {
+                    WebView webView = bridge != null ? bridge.getWebView() : null;
+                    if (webView == null) return;
+                    webView.evaluateJavascript(
+                        "if (window.__onMathGlassAndroidImagePicked) { window.__onMathGlassAndroidImagePicked(" + fileUrlJson + "); }",
+                        null
+                    );
+                });
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private void configureBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = bridge != null ? bridge.getWebView() : null;
+                if (webView == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                webView.evaluateJavascript(
+                    "(function(){try{return !!(window.__handleAndroidBack && window.__handleAndroidBack());}catch(e){return false;}})()",
+                    value -> {
+                        if (!"true".equals(value)) {
+                            moveTaskToBack(true);
+                        }
+                    }
+                );
+            }
+        });
+    }
+
+    private void hideSoftKeyboardInternal() {
+        runOnUiThread(() -> {
+            try {
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm == null) return;
+                View focusView = getCurrentFocus();
+                if (focusView != null && focusView.getWindowToken() != null) {
+                    imm.hideSoftInputFromWindow(focusView.getWindowToken(), 0);
+                }
+                WebView webView = bridge != null ? bridge.getWebView() : null;
+                if (webView != null && webView.getWindowToken() != null) {
+                    imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+                }
+            } catch (Exception ignored) { }
+        });
     }
 
     private boolean canInstallPackagesCompat() {
@@ -193,6 +312,30 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class MathGlassAndroidBridge {
+        @JavascriptInterface
+        public void hideSoftKeyboard() {
+            hideSoftKeyboardInternal();
+        }
+
+        @JavascriptInterface
+        public void setSoftKeyboardSuppressed(boolean suppressed) {
+            suppressOsKeyboard = suppressed;
+            if (suppressed) {
+                hideSoftKeyboardInternal();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean pickLocalImage() {
+            if (imagePickerLauncher == null) return false;
+            runOnUiThread(() -> {
+                try {
+                    imagePickerLauncher.launch(new String[]{"image/*"});
+                } catch (Exception ignored) { }
+            });
+            return true;
+        }
+
         @JavascriptInterface
         public String downloadAndInstallApk(String apkUrl, String fileName, String expectedSha256) {
             if (apkUrl == null || apkUrl.trim().isEmpty()) {

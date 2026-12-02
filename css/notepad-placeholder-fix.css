@@ -161,7 +161,8 @@ body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #toolbars-contai
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) .phpbb-toolbar,
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-highlight-wrap,
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-resizer,
-body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) .mg-utility-bar,
+body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #mg-mobile-keyboard,
+body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) .mg-kbd-reopen-bar,
 body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) .notepad-footer {
   display: none !important;
 }

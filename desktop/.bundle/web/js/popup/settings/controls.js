@@ -1,5 +1,5 @@
 import { KEYS, LIMITS, DEFAULTS, normalizeDatasetKey } from '../../core/constants.js';
-import { $, on } from '../../core/dom.js';
+import { $, on, clamp } from '../../core/dom.js';
 import { get, mirrorGet, onChanged } from '../../core/storage.js';
 import { computeAutoScale } from '../../core/scale.js';
 import { state, SCALE_PROP, persist, openDonatePage, loadScalesFromSnapshot } from './state.js';
@@ -11,6 +11,15 @@ import {
   applyPreviewFollow, applyPreviewCaret, applySlotHints,
   applyUpdaterEnabled, setSize,
 } from './visuals.js';
+import {
+  MOBILE_KBD_LAYERS,
+  applyMobileKeyboardPrefs,
+  setMobileKeyboardEnabled,
+  setMobileKeyboardHeight,
+  setMobileKeyboardKeyScale,
+  setMobileKeyboardLayer,
+  setMobileKeyboardHaptic,
+} from '../editor/mobile-keyboard.js';
 import { resetAllDefaults } from './defaults.js';
 
 /**
@@ -60,6 +69,22 @@ export async function load() {
       state[prop] = val;
       state[`${prop}Auto`] = auto;
     });
+
+    const kbdEn = r[KEYS.mobileKbdEnabled] ?? mirrorGet(KEYS.mobileKbdEnabled, 'bool');
+    state.mobileKbdEnabled = kbdEn === undefined ? DEFAULTS.mobileKbdEnabled : Boolean(kbdEn);
+    const kbdH = r[KEYS.mobileKbdHeight] ?? mirrorGet(KEYS.mobileKbdHeight, 'num');
+    state.mobileKbdHeight = typeof kbdH === 'number'
+      ? clamp(Math.round(kbdH), LIMITS.mobileKbdHeight.min, LIMITS.mobileKbdHeight.max)
+      : DEFAULTS.mobileKbdHeight;
+    const kbdScale = r[KEYS.mobileKbdKeyScale] ?? mirrorGet(KEYS.mobileKbdKeyScale, 'num');
+    state.mobileKbdKeyScale = typeof kbdScale === 'number'
+      ? clamp(kbdScale, LIMITS.mobileKbdKeyScale.min, LIMITS.mobileKbdKeyScale.max)
+      : DEFAULTS.mobileKbdKeyScale;
+    const kbdLayer = r[KEYS.mobileKbdLayer] ?? mirrorGet(KEYS.mobileKbdLayer);
+    state.mobileKbdLayer = MOBILE_KBD_LAYERS.includes(kbdLayer) ? kbdLayer : DEFAULTS.mobileKbdLayer;
+    const kbdHaptic = r[KEYS.mobileKbdHaptic] ?? mirrorGet(KEYS.mobileKbdHaptic, 'bool');
+    state.mobileKbdHaptic = kbdHaptic === undefined ? DEFAULTS.mobileKbdHaptic : Boolean(kbdHaptic);
+    applyMobileKeyboardPrefs();
   } catch (e) {
     console.warn('[settings.load] Failed:', e);
   }
@@ -179,6 +204,37 @@ export function bindControls(ac) {
     window.__checkForUpdatesNow?.();
   }, false, sig);
 
+  on($('#mobile-kbd-enabled-toggle'), 'click', e => {
+    e.stopPropagation();
+    setMobileKeyboardEnabled(state.mobileKbdEnabled === false, true);
+  }, false, sig);
+  on($('#mobile-kbd-haptic-toggle'), 'click', e => {
+    e.stopPropagation();
+    setMobileKeyboardHaptic(state.mobileKbdHaptic === false, true);
+  }, false, sig);
+  on($('#mobile-kbd-layer-select'), 'change', e => {
+    setMobileKeyboardLayer(e.target.value, true);
+  }, false, sig);
+  on($('#mobile-kbd-size-down'), 'click', () => {
+    setMobileKeyboardKeyScale((Number(state.mobileKbdKeyScale) || DEFAULTS.mobileKbdKeyScale) - LIMITS.mobileKbdKeyScale.step, true);
+  }, false, sig);
+  on($('#mobile-kbd-size-up'), 'click', () => {
+    setMobileKeyboardKeyScale((Number(state.mobileKbdKeyScale) || DEFAULTS.mobileKbdKeyScale) + LIMITS.mobileKbdKeyScale.step, true);
+  }, false, sig);
+  const kbdSizeInput = $('#mobile-kbd-size-label');
+  if (kbdSizeInput) {
+    on(kbdSizeInput, 'change', () => {
+      const v = parseInt(kbdSizeInput.value, 10);
+      if (!Number.isNaN(v)) setMobileKeyboardKeyScale(v / 100, true);
+    }, false, sig);
+    on(kbdSizeInput, 'keydown', e => { if (e.key === 'Enter') kbdSizeInput.blur(); }, false, sig);
+  }
+  const kbdHeightSlider = $('#mobile-kbd-height-slider');
+  if (kbdHeightSlider) {
+    on(kbdHeightSlider, 'input', () => setMobileKeyboardHeight(Number(kbdHeightSlider.value), false), false, sig);
+    on(kbdHeightSlider, 'change', () => setMobileKeyboardHeight(Number(kbdHeightSlider.value), true), false, sig);
+  }
+
   const unsub = onChanged(c => {
     if (c[KEYS.theme]) {
       const nextTheme = c[KEYS.theme].newValue === 'light' ? 'light' : 'dark';
@@ -198,6 +254,11 @@ export function bindControls(ac) {
     if (c[KEYS.previewFollow]) applyPreviewFollow(c[KEYS.previewFollow].newValue, false);
     if (c[KEYS.previewCaret]) applyPreviewCaret(c[KEYS.previewCaret].newValue, false);
     if (c[KEYS.updaterEnabled]) applyUpdaterEnabled(c[KEYS.updaterEnabled].newValue, false);
+    if (c[KEYS.mobileKbdEnabled]) setMobileKeyboardEnabled(c[KEYS.mobileKbdEnabled].newValue, false);
+    if (c[KEYS.mobileKbdHeight]) setMobileKeyboardHeight(c[KEYS.mobileKbdHeight].newValue, false);
+    if (c[KEYS.mobileKbdKeyScale]) setMobileKeyboardKeyScale(c[KEYS.mobileKbdKeyScale].newValue, false);
+    if (c[KEYS.mobileKbdLayer]) setMobileKeyboardLayer(c[KEYS.mobileKbdLayer].newValue, false);
+    if (c[KEYS.mobileKbdHaptic]) setMobileKeyboardHaptic(c[KEYS.mobileKbdHaptic].newValue, false);
     if (c[KEYS.dataset]) {
       const nextDataset = normalizeDatasetKey(c[KEYS.dataset].newValue ?? DEFAULTS.dataset);
       if (state.dataset !== nextDataset) {

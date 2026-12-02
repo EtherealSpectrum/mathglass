@@ -115,7 +115,16 @@ function renderLatexAutocompletePopup(ta, caretPos) {
     descSpan.className = 'latex-ac-desc';
     descSpan.textContent = item.desc;
     btn.append(icon, cmdSpan, descSpan);
-    on(btn, 'mousedown', e => { e.preventDefault(); e.stopPropagation(); acceptLatexAutocomplete(i); });
+    let accepted = false;
+    const selectItem = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (accepted) return;
+      accepted = true;
+      acceptLatexAutocomplete(i);
+    };
+    on(btn, 'pointerdown', selectItem);
+    on(btn, 'mousedown', selectItem);
     frag.appendChild(btn);
   });
   popup.replaceChildren(frag);
@@ -123,13 +132,16 @@ function renderLatexAutocompletePopup(ta, caretPos) {
 
   const rect = measureCaretRectInTextarea(ta, caretPos);
   if (rect) {
-    const pw = popup.offsetWidth || 240;
-    const ph = popup.offsetHeight || 180;
+    const kbdEl = $('#mg-mobile-keyboard.active');
+    const kbdRect = kbdEl?.getBoundingClientRect?.();
+    const maxBottom = (kbdRect && kbdRect.height > 0) ? Math.min(innerHeight, kbdRect.top) - 6 : innerHeight - 8;
+    const pw = popup.offsetWidth || 200;
+    const ph = popup.offsetHeight || 140;
     const left = clamp(rect.left, 8, Math.max(8, innerWidth - pw - 8));
     let top = rect.top + rect.height + 4;
-    if (top + ph > innerHeight - 8 && rect.top - ph - 4 >= 8) top = rect.top - ph - 4;
+    if (top + ph > maxBottom && rect.top - ph - 4 >= 8) top = rect.top - ph - 4;
     popup.style.left = `${Math.round(left)}px`;
-    popup.style.top = `${Math.round(clamp(top, 8, Math.max(8, innerHeight - ph - 8)))}px`;
+    popup.style.top = `${Math.round(clamp(top, 8, Math.max(8, maxBottom - ph)))}px`;
   }
 }
 
@@ -169,6 +181,9 @@ export function updateLatexAutocompleteFor(ta) {
 export function wireAutocomplete(ta, sig) {
   if (!ta) return;
   on(ta, 'input', () => updateLatexAutocompleteFor(ta), false, sig);
+  on(ta, 'pointerdown', () => {
+    if (acState.open && acState.target === ta) closeLatexAutocomplete();
+  }, true, sig);
   on(ta, 'blur', () => setTimeout(() => { if (document.activeElement !== ta) closeLatexAutocomplete(); }, 90), false, sig);
   on(ta, 'keydown', e => {
     if (!acState.open || acState.target !== ta || !acState.matches.length) return;
@@ -195,6 +210,10 @@ export function wireAutocomplete(ta, sig) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
+      closeLatexAutocomplete();
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') {
       closeLatexAutocomplete();
     }
   }, true, sig);

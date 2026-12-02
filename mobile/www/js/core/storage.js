@@ -2,9 +2,11 @@
 // (το mirror υπάρχει ΜΟΝΟ για το pre-init/ui-init που τρέχουν πριν το await)
 import { KEYS } from './constants.js';
 
-const api = (typeof browser !== 'undefined' && browser.storage?.local)
-  ? browser.storage.local
-  : (typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null);
+function getApi() {
+  if (typeof browser !== 'undefined' && browser.storage?.local) return browser.storage.local;
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) return chrome.storage.local;
+  return null;
+}
 
 export function mirrorGet(key, type) {
   try {
@@ -22,21 +24,50 @@ export function mirrorSet(key, value) {
 function mirrorRemove(key) { try { localStorage.removeItem(key); } catch {} }
 
 export async function get(keys) {
+  const api = getApi();
   if (!api) return {};
-  return new Promise(res => { try { api.get(keys, r => res(r || {})); } catch { res({}); } });
+  return new Promise(res => {
+    let settled = false;
+    const finish = r => {
+      if (settled) return;
+      settled = true;
+      res(r && typeof r === 'object' ? r : {});
+    };
+    try {
+      const maybePromise = api.get(keys, finish);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(finish, () => finish({}));
+      }
+    } catch {
+      finish({});
+    }
+  });
 }
 
 export function set(key, value) {
   mirrorSet(key, value);
-  if (api) { try { api.set({ [key]: value }); } catch {} }
+  const api = getApi();
+  if (api) {
+    try {
+      const p = api.set({ [key]: value });
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  }
 }
 
 export function remove(key) {
   mirrorRemove(key);
-  if (api) { try { api.remove(key); } catch {} }
+  const api = getApi();
+  if (api) {
+    try {
+      const p = api.remove(key);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  }
 }
 
 export function onChanged(cb) {
+  const api = getApi();
   if (!api) return () => {};
   const storageRoot = (typeof browser !== 'undefined' && browser.storage)
     ? browser.storage

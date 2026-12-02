@@ -61,6 +61,11 @@ export const state = {
   transparencyDragActive: false,
   userScrolled: false,
   notepadUserScrolled: false,
+  mobileKbdEnabled: DEFAULTS.mobileKbdEnabled,
+  mobileKbdHeight: DEFAULTS.mobileKbdHeight,
+  mobileKbdKeyScale: DEFAULTS.mobileKbdKeyScale,
+  mobileKbdLayer: DEFAULTS.mobileKbdLayer,
+  mobileKbdHaptic: DEFAULTS.mobileKbdHaptic,
 };
 
 /**

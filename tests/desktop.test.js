@@ -809,3 +809,77 @@ test('desktop build configuration embeds valid multi-size icon.ico and 256x256 i
   assert.equal(pngBuf.readUInt32BE(20), 256);
   assert.equal(pngBuf[25], 6); // 8-bit RGBA
 });
+
+test('P2.2 Desktop Maximize keeps Windows taskbar visible (workArea) while Ctrl+F11 toggles True Fullscreen', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const { createSnapManager } = require('../desktop/snap-manager.js');
+
+  let maximized = false;
+  let fullScreen = false;
+  let workAreaMaximized = false;
+  let curBounds = { x: 120, y: 80, width: 920, height: 700 };
+  const workArea = { x: 0, y: 0, width: 1920, height: 1032 };
+  const setBoundsCalls = [];
+
+  const mockWin = {
+    isDestroyed: () => false,
+    isMaximized: () => maximized,
+    isFullScreen: () => fullScreen,
+    getBounds: () => ({ ...curBounds }),
+    setBounds(b) {
+      curBounds = { ...b };
+      setBoundsCalls.push({ ...b });
+    },
+    setResizable() {},
+    setMovable() {},
+    setMinimumSize() {},
+    maximize() {
+      maximized = true;
+      // Simulate frameless Win32 quirk expanding into taskbar 1080px
+      curBounds = { x: -8, y: -8, width: 1936, height: 1096 };
+    },
+    unmaximize() {
+      maximized = false;
+    },
+    setFullScreen(flag) {
+      fullScreen = Boolean(flag);
+    },
+  };
+
+  const snapMgr = createSnapManager({
+    BrowserWindow: function () {},
+    screen: { getDisplayMatching: () => ({ workArea }) },
+    getWindow: () => mockWin,
+    isFullOrMaximized: () => maximized || fullScreen || workAreaMaximized,
+    syncWindowLockState: () => {},
+    emitWindowState: () => {},
+    setWorkAreaMaximized: flag => { workAreaMaximized = Boolean(flag); },
+  });
+
+  // 1. Plain Maximize / F11 maximizes inside display.workArea without hiding taskbar or entering fullscreen
+  snapMgr.applyZone('maximize');
+  assert.equal(fullScreen, false);
+  assert.equal(workAreaMaximized, true);
+  assert.deepEqual(curBounds, workArea, 'Oversized frameless maximize bounds must clamp strictly to display.workArea');
+
+  // Even if OS clears win.isMaximized() after setBounds(workArea), restoring via applyZone('maximize') returns to preSnapBounds
+  maximized = false;
+  snapMgr.applyZone('maximize');
+  assert.equal(workAreaMaximized, false);
+  assert.deepEqual(curBounds, { x: 120, y: 80, width: 920, height: 700 });
+  assert.ok(setBoundsCalls.length >= 2);
+
+  // 2. Verify F11 vs Ctrl+F11 shortcut dispatch & desktop main.js / ipc-handlers.js separation
+  const fs = await import('node:fs');
+  const ipcSrc = fs.readFileSync(new URL('../desktop/ipc-handlers.js', import.meta.url), 'utf8');
+  const mainSrc = fs.readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
+  const shortcutsSrc = fs.readFileSync(new URL('../js/popup/shortcuts/index.js', import.meta.url), 'utf8');
+
+  assert.match(ipcSrc, /else if\s*\(action\s*===\s*'maximize'\)\s*snapManager\.applyZone\('maximize'\)/);
+  assert.match(ipcSrc, /else if\s*\(action\s*===\s*'fullscreen'\)\s*\{[\s\S]*?nextFs\s*=\s*!win\.isFullScreen\(\)[\s\S]*?win\.setFullScreen\(nextFs\)/);
+  assert.match(ipcSrc, /if\s*\(opts\??\.maximize\)\s*\{[\s\S]*?snapManager\.applyZone\('maximize'/);
+  assert.match(mainSrc, /input\.key\s*===\s*'F11'/);
+  assert.match(shortcutsSrc, /e\.key\s*===\s*'F11'[\s\S]*?wantFullscreen\s*=\s*Boolean\(e\.ctrlKey\s*\|\|\s*e\.metaKey\)[\s\S]*?winAction\(wantFullscreen\s*\?\s*'fullscreen'\s*:\s*'maximize'\)/);
+});
+

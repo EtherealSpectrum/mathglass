@@ -21,6 +21,11 @@ export function hideUpdateBanner() {
   bannerEl = null;
 }
 
+if (typeof window !== 'undefined') {
+  window.__isUpdateBannerOpen = isUpdateBannerOpen;
+  window.__hideUpdateBanner = hideUpdateBanner;
+}
+
 /**
  * Displays a non-blocking update notification toast with action buttons:
  * `[ Τι νέο υπάρχει; ]`, `[ Λήψη ]`, and `[ Αργότερα ]`.

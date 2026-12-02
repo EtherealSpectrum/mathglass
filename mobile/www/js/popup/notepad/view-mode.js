@@ -2,6 +2,7 @@ import { KEYS, MSG } from '../../core/constants.js';
 import { $, clamp, on } from '../../core/dom.js';
 import { mirrorGet } from '../../core/storage.js';
 import { npState } from './state.js';
+import { syncDesktopVisualState } from '../settings/adaptive-theme.js';
 import { updateNotepadEditorCaret } from './caret-overlay.js';
 
 let lastSavedViewMode = 'split';
@@ -76,6 +77,12 @@ export function setNotepadViewMode(mode, opts = {}) {
 
   document.body.classList.toggle('notepad-reader-mode', target === 'reader');
   document.body.classList.remove('notepad-reader-edit');
+  if (target === 'reader') {
+    $('#settings-popup')?.classList.remove('active');
+    $('#recent-popup')?.classList.remove('active');
+    $('#mg-snap-flyout')?.classList.remove('open');
+  }
+  syncDesktopVisualState();
 
   const readerBtn = $('#notepad-reader-btn');
   if (readerBtn) {

@@ -81,8 +81,8 @@ export function reportNaturalSize(delay) {
     const tsH = tsEl ? tsEl.offsetHeight : 0;
     const rzEl = q('#resizer-middle');
     const rzH = (rzEl && !rzEl.classList.contains('hidden')) ? rzEl.offsetHeight : 0;
-    const ubEl = q('#editor-utility-bar');
-    const ubH = (ubEl && getComputedStyle(ubEl).display !== 'none') ? ubEl.offsetHeight : 0;
+    const kbdEl = q('#mg-mobile-keyboard');
+    const ubH = (kbdEl && kbdEl.classList.contains('active') && getComputedStyle(kbdEl).display !== 'none') ? kbdEl.offsetHeight : 0;
     const ftEl = q('footer');
     const ftH = (ftEl && !ftEl.classList.contains('hidden')) ? (ftEl.offsetHeight || 120) : 0;
     const pvHidden = q('.preview-outer')?.classList.contains('hidden');

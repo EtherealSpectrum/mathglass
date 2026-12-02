@@ -99,7 +99,9 @@ export function bindDesktopBridge(ac) {
     }
     if (maxBtn) {
       maxBtn.classList.toggle('active', Boolean(st.maximized));
-      maxBtn.title = st.maximized ? 'Επαναφορά παραθύρου' : 'Μεγιστοποίηση / Διάταξη παραθύρου';
+      maxBtn.title = st.maximized
+        ? 'Επαναφορά παραθύρου (F11)'
+        : 'Μεγιστοποίηση παραθύρου (F11) / Πλήρης οθόνη (Ctrl+F11)';
     }
     document.querySelectorAll('.mg-snap-tile[data-snap-zone]').forEach(tile => {
       tile.classList.toggle('is-active', tile.getAttribute('data-snap-zone') === st.snapZone);

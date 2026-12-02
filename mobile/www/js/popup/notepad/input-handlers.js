@@ -350,9 +350,14 @@ export function initNotepadInputs(ac) {
   });
 
   on(ta, 'keydown', e => {
-    if (NAV_KEYS.has(e.key) && state.previewFollowEnabled) {
-      state.notepadUserScrolled = false;
-      pendingNavScroll = true;
+    if (NAV_KEYS.has(e.key)) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
+        window.__closeLatexAutocomplete?.();
+      }
+      if (state.previewFollowEnabled) {
+        state.notepadUserScrolled = false;
+        pendingNavScroll = true;
+      }
     }
     if (e.isComposing || e.keyCode === 229) return;
 
@@ -460,6 +465,7 @@ export function initNotepadInputs(ac) {
 
   on(ta, 'pointerdown', () => {
     recentPointerAt = performance.now();
+    window.__closeLatexAutocomplete?.();
   }, true, sig);
 
   const flushNpSelSideEffects = rafThrottle(() => {
@@ -467,7 +473,6 @@ export function initNotepadInputs(ac) {
     if (performance.now() - recentPointerAt > 180) {
       window.__ensureNotepadCaretVisible?.();
     }
-    window.__updateLatexAutocompleteFor?.(ta);
   });
 
   for (const ev of ['keyup', 'mouseup', 'click', 'select', 'focus']) on(ta, ev, syncCursorMove, false, sig);
