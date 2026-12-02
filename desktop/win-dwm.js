@@ -69,6 +69,7 @@ function createWinDwm({ loadKoffi, platform = process.platform } = {}) {
   let taskbarBindings = null;
   let taskbarInitAttempted = false;
   const appliedRegions = new Map();
+  const appliedBackdrops = new Map();
   const hiddenTaskbarHwnds = new Map();
 
   function ensureBindings() {
@@ -134,7 +135,7 @@ function createWinDwm({ loadKoffi, platform = process.platform } = {}) {
       if (!prev || !prev.nonOccluding) return;
       const rgnApi = ensureRegionBindings();
       if (rgnApi) {
-        try { rgnApi.SetWindowRgn(hwnd, 0, 1); } catch { }
+        try { rgnApi.SetWindowRgn(hwnd, 0, 0); } catch { }
       }
       appliedRegions.set(key, { w: 0, h: 0, nonOccluding: false });
       return;
@@ -159,7 +160,7 @@ function createWinDwm({ loadKoffi, platform = process.platform } = {}) {
       if (full && notch) {
         const regionType = rgnApi.CombineRgn(full, full, notch, RGN_DIFF);
         rgnApi.DeleteObject(notch);
-        if (regionType === 3 && rgnApi.SetWindowRgn(hwnd, full, 1) !== 0) {
+        if (regionType === 3 && rgnApi.SetWindowRgn(hwnd, full, 0) !== 0) {
           appliedRegions.set(key, { w, h, nonOccluding: true });
           return;
         }
@@ -297,23 +298,38 @@ function createWinDwm({ loadKoffi, platform = process.platform } = {}) {
       const hwnd = readHwndValue(win.getNativeWindowHandle());
       if (hwnd === null || hwnd === 0 || hwnd === 0n) return 'dwm-unavailable';
 
-      const glassMargins = { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
-      api.DwmExtendFrameIntoClientArea(hwnd, glassMargins);
+      const key = String(hwnd);
+      const prev = appliedBackdrops.get(key);
+      const nextAcrylic = Boolean(acrylic);
+      const nextRound = Boolean(roundCorners);
+      const nextNoBorder = Boolean(noBorder);
 
-      const backdropType = acrylic ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
-      api.DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, new Int32Array([backdropType]), 4);
+      if (
+        forceRegion ||
+        !prev ||
+        prev.acrylic !== nextAcrylic ||
+        prev.roundCorners !== nextRound ||
+        prev.noBorder !== nextNoBorder
+      ) {
+        const glassMargins = { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+        api.DwmExtendFrameIntoClientArea(hwnd, glassMargins);
 
-      const cornerPref = roundCorners ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
-      api.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, new Int32Array([cornerPref]), 4);
+        const backdropType = nextAcrylic ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
+        api.DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, new Int32Array([backdropType]), 4);
 
-      if (noBorder) {
-        try {
-          api.DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, new Int32Array([DWMWA_COLOR_NONE]), 4);
-        } catch { }
+        const cornerPref = nextRound ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
+        api.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, new Int32Array([cornerPref]), 4);
+
+        if (nextNoBorder) {
+          try {
+            api.DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, new Int32Array([DWMWA_COLOR_NONE]), 4);
+          } catch { }
+        }
+
+        // Re-assert sheet-of-glass frame margins so Chromium transparent swapchain never turns opaque white.
+        api.DwmExtendFrameIntoClientArea(hwnd, glassMargins);
+        appliedBackdrops.set(key, { acrylic: nextAcrylic, roundCorners: nextRound, noBorder: nextNoBorder });
       }
-
-      // Re-assert sheet-of-glass frame margins so Chromium transparent swapchain never turns opaque white.
-      api.DwmExtendFrameIntoClientArea(hwnd, glassMargins);
 
       applyNonOccludingRegion(hwnd, Boolean(nonOccluding), Boolean(forceRegion));
       return 'dwm-ok';

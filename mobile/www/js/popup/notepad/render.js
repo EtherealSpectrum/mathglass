@@ -163,13 +163,14 @@ export function renderHybridPreview(force = false, shouldScroll = false, forceSc
 
   npState.progScrolling = true;
   try {
-    const showPreviewCaret = state.previewCaretEnabled !== false;
+    const inReaderOnly = document.body.classList.contains('notepad-reader-mode');
+    const showPreviewCaret = !inReaderOnly && state.previewCaretEnabled !== false;
     if (!src.trim()) {
       previewEl.innerHTML = '<span class="np-placeholder">Η υβριδική προεπισκόπηση (phpBB + KaTeX) θα εμφανιστεί εδώ…</span>';
     } else {
       previewEl.innerHTML = renderPhpbbHtml(src, isLight, {
-        trackCursor: !sel.active,
-        caretOffset: (!sel.active && showPreviewCaret) ? cursorPos : null,
+        trackCursor: !sel.active && !inReaderOnly,
+        caretOffset: (!inReaderOnly && !sel.active && showPreviewCaret) ? cursorPos : null,
         selection: sel.active ? { start: sel.start, end: sel.end } : null,
       });
       if (sel.active) applyPlainSelectionHighlight(previewEl);

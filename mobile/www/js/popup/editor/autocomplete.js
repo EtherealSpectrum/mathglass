@@ -98,6 +98,12 @@ export function acceptLatexAutocomplete(idx = acState.activeIdx) {
 function renderLatexAutocompletePopup(ta, caretPos) {
   const popup = $('#latex-ac-popup');
   if (!popup) return;
+  if (!popup._mgScrollBound && typeof popup.addEventListener === 'function') {
+    popup._mgScrollBound = true;
+    popup.addEventListener('scroll', () => { popup._mgLastScrollAt = Date.now(); }, { passive: true });
+    popup.addEventListener('mousedown', e => e.preventDefault());
+  }
+
   const frag = document.createDocumentFragment();
   acState.matches.forEach((item, i) => {
     const btn = document.createElement('button');
@@ -115,19 +121,71 @@ function renderLatexAutocompletePopup(ta, caretPos) {
     descSpan.className = 'latex-ac-desc';
     descSpan.textContent = item.desc;
     btn.append(icon, cmdSpan, descSpan);
-    let accepted = false;
-    const selectItem = e => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (accepted) return;
-      accepted = true;
+
+    let gesture = null;
+    let lastPointerAcceptedAt = 0;
+    const commitTap = e => {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
       acceptLatexAutocomplete(i);
     };
-    on(btn, 'pointerdown', selectItem);
-    on(btn, 'mousedown', selectItem);
+
+    // Preserve textarea focus on desktop mouse click without blocking native touch pan-y scrolling
+    on(btn, 'mousedown', e => {
+      e.preventDefault();
+    });
+    on(btn, 'pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      gesture = {
+        pointerId: e.pointerId,
+        startX: Number(e.clientX) || 0,
+        startY: Number(e.clientY) || 0,
+        startScrollTop: popup.scrollTop || 0,
+        moved: false,
+      };
+    });
+    on(btn, 'pointermove', e => {
+      if (!gesture) return;
+      if (e.pointerId !== undefined && gesture.pointerId !== undefined && e.pointerId !== gesture.pointerId) return;
+      const dx = (Number(e.clientX) || gesture.startX) - gesture.startX;
+      const dy = (Number(e.clientY) || gesture.startY) - gesture.startY;
+      const scrollDelta = Math.abs((popup.scrollTop || 0) - gesture.startScrollTop);
+      if (Math.hypot(dx, dy) > 6 || scrollDelta > 2) {
+        gesture.moved = true;
+      }
+    });
+    on(btn, 'pointercancel', () => {
+      if (gesture) gesture.moved = true;
+    });
+    on(btn, 'pointerup', e => {
+      if (!gesture) return;
+      if (e.pointerId !== undefined && gesture.pointerId !== undefined && e.pointerId !== gesture.pointerId) return;
+      const cur = gesture;
+      gesture = null;
+      const scrollDelta = Math.abs((popup.scrollTop || 0) - cur.startScrollTop);
+      const recentlyScrolled = (Date.now() - (popup._mgLastScrollAt || 0)) <= 120;
+      if (cur.moved || scrollDelta > 2 || recentlyScrolled) return;
+      lastPointerAcceptedAt = Date.now();
+      commitTap(e);
+    });
+    on(btn, 'click', e => {
+      if ((Date.now() - lastPointerAcceptedAt) <= 250) {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+        return;
+      }
+      const recentlyScrolled = (Date.now() - (popup._mgLastScrollAt || 0)) <= 120;
+      if (recentlyScrolled || gesture?.moved) {
+        gesture = null;
+        return;
+      }
+      gesture = null;
+      commitTap(e);
+    });
     frag.appendChild(btn);
   });
   popup.replaceChildren(frag);
+  popup.scrollTop = 0;
   popup.classList.add('active');
 
   const rect = measureCaretRectInTextarea(ta, caretPos);
@@ -163,7 +221,7 @@ export function updateLatexAutocompleteFor(ta) {
   if (ta.id === 'notepad-input' && !isCursorInsideKaTeX(val, s)) { closeLatexAutocomplete(); return; }
 
   const qRaw = m[1];
-  const matches = filterAutocompleteCommands(qRaw, getAutocompleteCatalog(), getAcRecentList(), 12);
+  const matches = filterAutocompleteCommands(qRaw, getAutocompleteCatalog(), getAcRecentList());
   const singleExactNoArgs = matches.length === 1 && matches[0].cmd === '\\' + qRaw && matches[0].back === 0
     && !matches[0].ins.includes('{') && !matches[0].ins.includes('(');
 

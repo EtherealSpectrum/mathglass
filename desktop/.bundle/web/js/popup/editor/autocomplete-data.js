@@ -13,6 +13,25 @@ export const LATEX_AC_ITEMS = [
   { cmd: '\\lim', ins: '\\lim_{x \\to }', back: 1, tex: '\\lim_{x \\to 0}', desc: 'Όριο' },
   { cmd: '\\infty', ins: '\\infty', back: 0, tex: '\\infty', desc: 'Άπειρο' },
   { cmd: '\\to', ins: '\\to ', back: 0, tex: '\\to', desc: 'Βέλος' },
+  { cmd: '\\rightarrow', ins: '\\rightarrow', back: 0, tex: '\\rightarrow', desc: 'Δεξί βέλος' },
+  { cmd: '\\leftarrow', ins: '\\leftarrow', back: 0, tex: '\\leftarrow', desc: 'Αριστερό βέλος' },
+  { cmd: '\\leftrightarrow', ins: '\\leftrightarrow', back: 0, tex: '\\leftrightarrow', desc: 'Αμφίδρομο βέλος' },
+  { cmd: '\\Rightarrow', ins: '\\Rightarrow', back: 0, tex: '\\Rightarrow', desc: 'Διπλό δεξί βέλος' },
+  { cmd: '\\Leftarrow', ins: '\\Leftarrow', back: 0, tex: '\\Leftarrow', desc: 'Διπλό αριστερό βέλος' },
+  { cmd: '\\Leftrightarrow', ins: '\\Leftrightarrow', back: 0, tex: '\\Leftrightarrow', desc: 'Διπλό αμφίδρομο βέλος' },
+  { cmd: '\\longrightarrow', ins: '\\longrightarrow', back: 0, tex: '\\longrightarrow', desc: 'Μακρύ δεξί βέλος' },
+  { cmd: '\\longleftarrow', ins: '\\longleftarrow', back: 0, tex: '\\longleftarrow', desc: 'Μακρύ αριστερό βέλος' },
+  { cmd: '\\longleftrightarrow', ins: '\\longleftrightarrow', back: 0, tex: '\\longleftrightarrow', desc: 'Μακρύ αμφίδρομο βέλος' },
+  { cmd: '\\Longrightarrow', ins: '\\Longrightarrow', back: 0, tex: '\\Longrightarrow', desc: 'Μακρύ διπλό δεξί βέλος' },
+  { cmd: '\\Longleftarrow', ins: '\\Longleftarrow', back: 0, tex: '\\Longleftarrow', desc: 'Μακρύ διπλό αριστερό βέλος' },
+  { cmd: '\\Longleftrightarrow', ins: '\\Longleftrightarrow', back: 0, tex: '\\Longleftrightarrow', desc: 'Μακρύ διπλό αμφίδρομο βέλος' },
+  { cmd: '\\uparrow', ins: '\\uparrow', back: 0, tex: '\\uparrow', desc: 'Πάνω βέλος' },
+  { cmd: '\\downarrow', ins: '\\downarrow', back: 0, tex: '\\downarrow', desc: 'Κάτω βέλος' },
+  { cmd: '\\updownarrow', ins: '\\updownarrow', back: 0, tex: '\\updownarrow', desc: 'Πάνω-κάτω βέλος' },
+  { cmd: '\\Uparrow', ins: '\\Uparrow', back: 0, tex: '\\Uparrow', desc: 'Διπλό πάνω βέλος' },
+  { cmd: '\\Downarrow', ins: '\\Downarrow', back: 0, tex: '\\Downarrow', desc: 'Διπλό κάτω βέλος' },
+  { cmd: '\\Updownarrow', ins: '\\Updownarrow', back: 0, tex: '\\Updownarrow', desc: 'Διπλό πάνω-κάτω βέλος' },
+  { cmd: '\\nLeftrightarrow', ins: '\\nLeftrightarrow', back: 0, tex: '\\nLeftrightarrow', desc: 'Όχι διπλό αμφίδρομο' },
   { cmd: '\\implies', ins: '\\implies ', back: 0, tex: '\\implies', desc: 'Συνεπάγεται' },
   { cmd: '\\iff', ins: '\\iff ', back: 0, tex: '\\iff', desc: 'Ισοδυναμία' },
   { cmd: '\\equiv', ins: '\\equiv ', back: 0, tex: '\\equiv', desc: 'Ισοδύναμο / mod' },
@@ -73,6 +92,7 @@ export const LATEX_AC_ITEMS = [
   { cmd: '\\rho', ins: '\\rho', back: 0, tex: '\\rho', desc: 'Ελληνικό ρ' },
   { cmd: '\\sigma', ins: '\\sigma', back: 0, tex: '\\sigma', desc: 'Ελληνικό σ' },
   { cmd: '\\tau', ins: '\\tau', back: 0, tex: '\\tau', desc: 'Ελληνικό τ' },
+  { cmd: '\\upsilon', ins: '\\upsilon', back: 0, tex: '\\upsilon', desc: 'Ελληνικό υ' },
   { cmd: '\\phi', ins: '\\phi', back: 0, tex: '\\phi', desc: 'Ελληνικό φ' },
   { cmd: '\\varphi', ins: '\\varphi', back: 0, tex: '\\varphi', desc: 'Ελληνικό φ (καμπύλο)' },
   { cmd: '\\chi', ins: '\\chi', back: 0, tex: '\\chi', desc: 'Ελληνικό χ' },
@@ -82,10 +102,18 @@ export const LATEX_AC_ITEMS = [
   { cmd: '\\Delta', ins: '\\Delta', back: 0, tex: '\\Delta', desc: 'Κεφαλαίο Δ' },
   { cmd: '\\Theta', ins: '\\Theta', back: 0, tex: '\\Theta', desc: 'Κεφαλαίο Θ' },
   { cmd: '\\Lambda', ins: '\\Lambda', back: 0, tex: '\\Lambda', desc: 'Κεφαλαίο Λ' },
+  { cmd: '\\Xi', ins: '\\Xi', back: 0, tex: '\\Xi', desc: 'Κεφαλαίο Ξ' },
   { cmd: '\\Pi', ins: '\\Pi', back: 0, tex: '\\Pi', desc: 'Κεφαλαίο Π' },
   { cmd: '\\Sigma', ins: '\\Sigma', back: 0, tex: '\\Sigma', desc: 'Κεφαλαίο Σ' },
+  { cmd: '\\Upsilon', ins: '\\Upsilon', back: 0, tex: '\\Upsilon', desc: 'Κεφαλαίο Υ' },
   { cmd: '\\Phi', ins: '\\Phi', back: 0, tex: '\\Phi', desc: 'Κεφαλαίο Φ' },
+  { cmd: '\\Psi', ins: '\\Psi', back: 0, tex: '\\Psi', desc: 'Κεφαλαίο Ψ' },
   { cmd: '\\Omega', ins: '\\Omega', back: 0, tex: '\\Omega', desc: 'Κεφαλαίο Ω' },
+  { cmd: '\\Re', ins: '\\Re', back: 0, tex: '\\Re', desc: 'Πραγματικό μέρος' },
+  { cmd: '\\Im', ins: '\\Im', back: 0, tex: '\\Im', desc: 'Φανταστικό μέρος' },
+  { cmd: '\\S', ins: '\\S', back: 0, tex: '\\S', desc: 'Παράγραφος (§)' },
+  { cmd: '\\P', ins: '\\P', back: 0, tex: '\\P', desc: 'Σύμβολο παραγράφου (¶)' },
+  { cmd: '\\Pr', ins: '\\Pr', back: 0, tex: '\\Pr', desc: 'Πιθανότητα' },
   { cmd: '\\begin{cases}', ins: '\\begin{cases}\n & \\\\\n & \n\\end{cases}', back: 12, tex: '\\begin{cases} a \\\\ b \\end{cases}', desc: 'Σύστημα / κλαδική' },
   { cmd: '\\begin{aligned}', ins: '\\begin{aligned}\n &= \n\\end{aligned}', back: 14, tex: '\\begin{aligned} x &= 1 \\end{aligned}', desc: 'Στοίχιση εξισώσεων' },
   { cmd: '\\begin{pmatrix}', ins: '\\begin{pmatrix}\n & \\\\\n & \n\\end{pmatrix}', back: 14, tex: '\\begin{pmatrix} a & b \\end{pmatrix}', desc: 'Μήτρα (...)' },
@@ -205,7 +233,9 @@ export function getAutocompleteCatalog() {
 
   const registerItem = (rawEntry, aliasesStr = '') => {
     if (!rawEntry || !rawEntry.cmd) return;
-    const key = rawEntry.cmd.toLowerCase();
+    // Preserve exact case because KaTeX commands are strictly case-sensitive
+    // (e.g. \Leftrightarrow vs \leftrightarrow, \Rightarrow vs \rightarrow, \Delta vs \delta)
+    const key = rawEntry.cmd;
     const existing = map.get(key);
     if (existing) {
       if (aliasesStr) {
@@ -214,11 +244,15 @@ export function getAutocompleteCatalog() {
       }
       return;
     }
-    const cmdNorm = normalizeSearchStr(rawEntry.cmd);
+    const cmdExact = rawEntry.cmd;
+    const cmdExactNoSlash = cmdExact.startsWith('\\') ? cmdExact.slice(1) : cmdExact;
+    const cmdNorm = normalizeSearchStr(cmdExact);
     const descNorm = normalizeSearchStr(rawEntry.desc || '');
     const combinedAlias = normalizeSearchStr(`${rawEntry.desc || ''} ${aliasesStr || ''}`);
     map.set(key, {
       ...rawEntry,
+      cmdExact,
+      cmdExactNoSlash,
       cmdNorm,
       cmdNoSlash: cmdNorm.startsWith('\\') ? cmdNorm.slice(1) : cmdNorm,
       descNorm,
@@ -254,34 +288,57 @@ export function getAutocompleteCatalog() {
 }
 
 /**
- * Ranks and filters LaTeX autocomplete commands for a Greek/Latin query string.
+ * Ranks and filters LaTeX autocomplete commands for a Greek/Latin query string,
+ * strictly respecting KaTeX command case-sensitivity for Latin command queries.
  *
  * @param {string} query - Query without leading backslash.
  * @param {Array<object>} [catalog] - Optional catalog override.
  * @param {string[]} [recentList] - Optional MRU command names.
- * @param {number} [limit=12] - Max results.
+ * @param {number} [limit=Infinity] - Optional max results limit.
  * @returns {Array<object>} Ranked autocomplete entries.
  */
-export function filterAutocompleteCommands(query, catalog = getAutocompleteCatalog(), recentList = getAcRecentList(), limit = 12) {
-  const qNorm = normalizeSearchStr(String(query ?? '').replace(/^\\+/, ''));
-  if (!qNorm) return [];
-  const qSlashNorm = '\\' + qNorm;
+export function filterAutocompleteCommands(query, catalog = getAutocompleteCatalog(), recentList = getAcRecentList(), limit = Infinity) {
+  const qClean = String(query ?? '').replace(/^\\+/, '').trim();
+  if (!qClean) return [];
+  const qSlashExact = '\\' + qClean;
+  const hasLatin = /[a-zA-Z]/.test(qClean);
+  const hasUpper = /[A-Z]/.test(qClean);
+  const qNorm = normalizeSearchStr(qClean);
   const recentRank = new Map((recentList || []).map((c, idx) => [c, idx]));
 
   const scored = [];
   for (const item of catalog) {
+    const cmdExact = item.cmdExact || item.cmd;
+    const cmdExactNoSlash = item.cmdExactNoSlash || (cmdExact.startsWith('\\') ? cmdExact.slice(1) : cmdExact);
     let score = 0;
-    if (item.cmdNorm === qSlashNorm) score = 1500;
-    else if (item.cmdNorm.startsWith(qSlashNorm)) score = 1000 - Math.min(260, item.cmdNoSlash.length * 5);
-    else if (item.cmdNoSlash.startsWith('begin{' + qNorm) || item.cmdNoSlash.startsWith('mathbb{' + qNorm)) score = 720;
-    else if (item.cmdNoSlash.includes(qNorm)) score = 420 - Math.min(120, item.cmdNoSlash.length * 2);
-    else if (item.aliasWords.some(w => w.startsWith(qNorm))) score = 340;
-    else if (item.aliasesNorm.includes(qNorm)) score = 200;
+
+    if (hasLatin) {
+      if (cmdExact === qSlashExact) {
+        score = 2000;
+      } else if (cmdExactNoSlash.startsWith(qClean)) {
+        score = 1200 - Math.min(260, cmdExactNoSlash.length * 4);
+      } else if (
+        cmdExactNoSlash.startsWith('begin{' + qClean)
+        || cmdExactNoSlash.startsWith('mathbb{' + qClean)
+      ) {
+        score = 820 - Math.min(120, cmdExactNoSlash.length * 2);
+      } else if (cmdExactNoSlash.includes(qClean) && (hasUpper || cmdExactNoSlash === cmdExactNoSlash.toLowerCase())) {
+        score = 420 - Math.min(120, cmdExactNoSlash.length * 2);
+      } else if (!hasUpper && qClean.length >= 3 && cmdExactNoSlash === cmdExactNoSlash.toLowerCase()) {
+        if (item.aliasWords.some(w => w.startsWith(qNorm))) score = 260;
+        else if (item.aliasesNorm.includes(qNorm)) score = 160;
+      }
+    } else if (qNorm) {
+      if (item.aliasWords.some(w => w.startsWith(qNorm))) score = 340;
+      else if (item.aliasesNorm.includes(qNorm)) score = 200;
+    }
+
     if (score <= 0) continue;
     if (recentRank.has(item.cmd)) score += Math.max(30, 150 - recentRank.get(item.cmd) * 8);
     scored.push({ item, score });
   }
 
   scored.sort((a, b) => b.score - a.score || a.item.cmd.length - b.item.cmd.length);
-  return scored.slice(0, limit).map(x => x.item);
+  const out = (Number.isFinite(limit) && limit > 0) ? scored.slice(0, limit) : scored;
+  return out.map(x => x.item);
 }

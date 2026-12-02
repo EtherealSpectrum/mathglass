@@ -21,6 +21,7 @@ import {
   setMobileKeyboardLayer,
   setMobileKeyboardHaptic,
   setMobileKeyboardEnabled,
+  recordClipboardClip,
   LONG_PRESS_DELAY_MS,
   LONG_PRESS_SLIDE_DEADZONE_PX,
   DEFAULT_KBD_HEIGHT_PX,
@@ -32,6 +33,11 @@ import {
   closeLatexAutocomplete,
   updateLatexAutocompleteFor,
 } from '../js/popup/editor/autocomplete.js';
+import {
+  filterAutocompleteCommands,
+  getAutocompleteCatalog,
+  invalidateAutocompleteCatalog,
+} from '../js/popup/editor/autocomplete-data.js';
 
 function makeMockEl(tagName = 'div') {
   const listeners = new Map();
@@ -421,13 +427,17 @@ test('P1.1, P1.2 & P2.1 Mobile Keyboard: Gboard long-press tonos, 4-mode uniform
     assert.equal(topUndoBtn.hidden, true);
     assert.equal(topRedoBtn.hidden, true);
 
-    // Bottom row geometry: [123/ABC, TeX, globe, space ↔, comma, period, enter] + clean Spacebar text with double-arrow SVG
+    // Bottom row geometry: [?123/ABC, TeX, Globe, Spacebar ↔, ,/<, ./>, Enter]
     const bottomBtns = kbdEl.querySelector('.mg-kbd-row-bottom').children;
     assert.equal(bottomBtns.length, 7);
     assert.equal(bottomBtns[0].dataset.kbdBottom, 'sym');
-    assert.equal(bottomBtns[0].textContent, '123');
+    assert.equal(bottomBtns[0].textContent, '?123');
     assert.equal(bottomBtns[1].dataset.kbdBottom, 'latex');
+    assert.equal(bottomBtns[1].dataset.kbdAction, 'layer');
+    assert.equal(bottomBtns[1].dataset.kbdTargetLayer, 'latex');
     assert.equal(bottomBtns[1].textContent, 'TeX');
+    assert.equal(bottomBtns[1].classList.contains('is-latex-switch'), true);
+    assert.equal(bottomBtns[1].classList.contains('active'), true);
     assert.equal(bottomBtns[2].dataset.kbdBottom, 'globe');
     assert.equal(bottomBtns[2].dataset.kbdAction, 'globe');
     assert.equal(bottomBtns[3].dataset.kbdBottom, 'space');
@@ -435,46 +445,142 @@ test('P1.1, P1.2 & P2.1 Mobile Keyboard: Gboard long-press tonos, 4-mode uniform
     assert.equal(spaceLabel.textContent, '');
     assert.match(spaceLabel.innerHTML, /<svg[^>]*>.*<\/svg>/);
     assert.equal(bottomBtns[4].dataset.kbdBottom, 'comma');
+    assert.equal(bottomBtns[4].dataset.kbdChar, ',');
+    assert.equal(bottomBtns[4].classList.contains('has-variants'), true);
     assert.equal(bottomBtns[5].dataset.kbdBottom, 'period');
+    assert.equal(bottomBtns[5].dataset.kbdChar, '.');
     assert.equal(bottomBtns[6].dataset.kbdBottom, 'enter');
 
     const symBottomBtn = bottomBtns[0];
+    const latexBtn = bottomBtns[1];
+    const commaBtn = bottomBtns[4];
+    const periodBtn = bottomBtns[5];
+    const previewPopup = kbdEl.querySelector('.mg-kbd-key-popup');
+    const longPressPopup = kbdEl.querySelector('.mg-kbd-longpress-popup');
 
-    // Bottom-left '123' toggles to 'sym' ('ABC') and Spacebar remains clean (SVG arrows only, zero language/mode text)
+    // Bottom-left '?123' toggles to 'sym' page 1 ('ABC'), matching Image 1 layout
     kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 8, clientX: 20, target: symBottomBtn });
     assert.equal(state.mobileKbdLayer, 'sym');
     assert.equal(symBottomBtn.textContent, 'ABC');
     assert.equal(symBottomBtn.classList.contains('active'), true);
-    assert.equal(spaceLabel.textContent, '');
-    assert.match(spaceLabel.innerHTML, /<svg[^>]*>/);
+    assert.equal(latexBtn.classList.contains('active'), false);
+    assert.equal(commaBtn.textContent, ',');
+    assert.equal(periodBtn.textContent, '.');
+    const symPage1Rows = kbdEl.querySelectorAll('.mg-kbd-row').slice(0, 3);
+    assert.deepEqual(
+      symPage1Rows[0].children.map(k => k.textContent),
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']
+    );
+    assert.deepEqual(
+      symPage1Rows[1].children.map(k => k.textContent),
+      ['@', '#', '$', '_', '&', '-', '+', '(', ')', '/']
+    );
+    assert.equal(symPage1Rows[1].children[2].classList.contains('is-accent'), true);
+    assert.equal(symPage1Rows[1].children[3].classList.contains('is-accent'), true);
+    assert.deepEqual(
+      symPage1Rows[2].children.map(k => k.textContent),
+      ['=\\<', '*', '"', '\'', ':', ';', '!', '?', '⌫']
+    );
 
-    // Clicking TeX switches to 'latex', Globe cycles 'el' <-> 'en' (violet active highlight on active key)
-    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 55, target: bottomBtns[1] });
+    // Tapping '=\\<' switches to symbol page 2 (Image 2), highlights LaTeX-renderable symbols in violet,
+    // and dynamically switches bottom-row comma/period to '<' / '>'
+    const symPageToggleBtn = symPage1Rows[2].children[0];
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 18, clientX: 24, target: symPageToggleBtn });
+    const symPage2Rows = kbdEl.querySelectorAll('.mg-kbd-row').slice(0, 3);
+    assert.deepEqual(
+      symPage2Rows[0].children.map(k => k.textContent),
+      ['~', '`', '|', '•', '√', 'π', '÷', '×', '§', 'Δ']
+    );
+    assert.deepEqual(
+      symPage2Rows[1].children.map(k => k.textContent),
+      ['£', '¢', '€', '¥', '^', '°', '=', '{', '}', '\\']
+    );
+    assert.deepEqual(
+      symPage2Rows[2].children.map(k => k.textContent),
+      ['?123', '%', '©', '®', '™', '✓', '[', ']', '⌫']
+    );
+    // LaTeX-renderable keys use violet class styling while plain symbols do not
+    assert.equal(symPage2Rows[0].children[4].classList.contains('is-cmd-sym'), true); // √ -> \sqrt{}
+    assert.equal(symPage2Rows[0].children[5].classList.contains('is-cmd-sym'), true); // π -> \pi
+    assert.equal(symPage2Rows[1].children[1].classList.contains('is-cmd-sym'), false); // ¢ plain
+    assert.equal(symPage2Rows[1].children[2].classList.contains('is-cmd-sym'), false); // € plain
+    assert.equal(symPage2Rows[2].children[5].classList.contains('is-cmd-sym'), true); // ✓ -> \checkmark
+    assert.equal(commaBtn.textContent, '<');
+    assert.equal(commaBtn.dataset.kbdChar, '<');
+    assert.equal(periodBtn.textContent, '>');
+    assert.equal(periodBtn.dataset.kbdChar, '>');
+
+    // Quick tap on '<' key inserts '<' on symbol page 2
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 255, clientY: 540, target: commaBtn });
+    assert.equal(previewPopup.classList.contains('active'), true);
+    assert.equal(previewPopup.textContent, '<');
+    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 9, clientX: 255, clientY: 540 });
+    assert.equal(latexTa.value, '<');
+    latexTa.value = '';
+    latexTa.setSelectionRange(0, 0);
+
+    // Tapping standalone TeX key switches directly to 'latex' layer and lights up TeX button
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 19, clientX: 60, clientY: 540, target: latexBtn });
     assert.equal(state.mobileKbdLayer, 'latex');
-    assert.equal(bottomBtns[1].classList.contains('active'), true);
-    assert.equal(symBottomBtn.textContent, '123');
-    assert.equal(spaceLabel.textContent, '');
+    assert.equal(latexBtn.classList.contains('active'), true);
+    assert.equal(symBottomBtn.textContent, '?123');
+    assert.equal(commaBtn.textContent, ',');
+    assert.equal(periodBtn.textContent, '.');
 
-    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 85, target: bottomBtns[2] });
+    // Long press on comma key in non-page-2 layer opens [';', ':'] (no 'TeX' pill)
+    timers.clear();
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 20, clientX: 255, clientY: 540, target: commaBtn });
+    const commaLpEntry = Array.from(timers.entries()).find(([, t]) => t.ms === LONG_PRESS_DELAY_MS);
+    assert.ok(commaLpEntry, 'Expected 280ms long-press timer on comma key');
+    commaLpEntry[1].fn();
+    assert.equal(longPressPopup.classList.contains('active'), true);
+    assert.deepEqual(longPressPopup.children.map(c => c.textContent), [';', ':']);
+    longPressPopup.children.forEach((pill, i) => {
+      pill.getBoundingClientRect = () => ({ left: 240 + i * 44, width: 38, right: 278 + i * 44, top: 10, bottom: 50, height: 40 });
+    });
+    dispatchWin('pointermove', { type: 'pointermove', pointerType: 'touch', pointerId: 20, clientX: 300, clientY: 540 });
+    assert.equal(longPressPopup.dataset.selectedIdx, '1');
+    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 20, clientX: 300, clientY: 540 });
+    assert.equal(latexTa.value, ':');
+    latexTa.value = '';
+    latexTa.setSelectionRange(0, 0);
+
+    // Globe cycles 'el' <-> 'en' and spacebar sub-label updates dynamically ('Ελληνικά' <-> 'QWERTY')
+    const spaceLangLabel = bottomBtns[3].querySelector('.mg-spacebar-lang');
+    assert.ok(spaceLangLabel, 'Expected .mg-spacebar-lang sub-label below Spacebar arrows');
+
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 95, target: bottomBtns[2] });
     assert.equal(state.mobileKbdLayer, 'el');
     assert.equal(bottomBtns[2].classList.contains('active'), true);
     assert.equal(spaceLabel.textContent, '');
+    assert.equal(spaceLangLabel.textContent, 'Ελληνικά');
 
-    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 85, target: bottomBtns[2] });
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 95, target: bottomBtns[2] });
     assert.equal(state.mobileKbdLayer, 'en');
     assert.equal(spaceLabel.textContent, '');
+    assert.equal(spaceLangLabel.textContent, 'QWERTY');
 
-    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 85, target: bottomBtns[2] });
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 95, target: bottomBtns[2] });
     assert.equal(state.mobileKbdLayer, 'el');
-    assert.equal(symBottomBtn.textContent, '123');
+    assert.equal(spaceLangLabel.textContent, 'Ελληνικά');
+    assert.equal(symBottomBtn.textContent, '?123');
     assert.equal(kbdEl.querySelectorAll('.mg-kbd-key').some(b => b.dataset.kbdAction === 'tonos'), false);
+
+    // ABC from ?123 MUST always return to basic language mode (el/en), NEVER to TeX
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 15, clientX: 20, target: latexBtn });
+    assert.equal(state.mobileKbdLayer, 'latex');
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 16, clientX: 20, target: symBottomBtn });
+    assert.equal(state.mobileKbdLayer, 'sym');
+    assert.equal(symBottomBtn.textContent, 'ABC');
+    assert.equal(symBottomBtn.dataset.kbdTargetLayer, 'el');
+    kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 17, clientX: 20, target: symBottomBtn });
+    assert.equal(state.mobileKbdLayer, 'el');
+    assert.equal(bottomBtns[2].classList.contains('active'), true);
 
     const iotaBtn = kbdEl.querySelectorAll('.mg-kbd-key').find(b => b.dataset.kbdChar === 'ι');
     assert.ok(iotaBtn && iotaBtn.classList.contains('has-variants'), 'Greek vowel ι must carry Gboard accent variants');
 
     // Quick tap (< 280ms) shows key preview bubble and commits plain 'ι' on pointerup
-    const previewPopup = kbdEl.querySelector('.mg-kbd-key-popup');
-    const longPressPopup = kbdEl.querySelector('.mg-kbd-longpress-popup');
     kbdEl.dispatch('pointerdown', { pointerType: 'touch', pointerId: 11, clientX: 120, clientY: 500, target: iotaBtn });
     assert.equal(previewPopup.classList.contains('active'), true);
     assert.equal(previewPopup.textContent, 'ι');
@@ -482,8 +588,8 @@ test('P1.1, P1.2 & P2.1 Mobile Keyboard: Gboard long-press tonos, 4-mode uniform
     assert.equal(previewPopup.classList.contains('active'), false);
     assert.equal(latexTa.value, 'ι');
 
-    // Long press (>= 280ms) on 'ι' opens [ί, ϊ, ΐ], small finger tremor within deadzone stays locked on 'ί',
-    // then intentional slide selects 'ΐ', release commits ONLY 'ΐ'
+    // Long press (>= 280ms) on 'ι' opens [ί, ϊ, ΐ]; sliding smoothly highlights EVERY intermediate variant (0 -> 1 -> 2),
+    // never snaps back before deadzone once finger moved, and commits final 'ΐ'
     assert.ok(LONG_PRESS_SLIDE_DEADZONE_PX >= 10);
     latexTa.value = '';
     latexTa.setSelectionRange(0, 0);
@@ -499,16 +605,21 @@ test('P1.1, P1.2 & P2.1 Mobile Keyboard: Gboard long-press tonos, 4-mode uniform
 
     // Assign distinct rects to variant pills: small wobble (< LONG_PRESS_SLIDE_DEADZONE_PX) keeps index 0 ('ί')
     longPressPopup.children.forEach((pill, i) => {
-      pill.getBoundingClientRect = () => ({ left: 100 + i * 40, width: 36, right: 136 + i * 40, top: 10, bottom: 46, height: 36 });
+      pill.getBoundingClientRect = () => ({ left: 82 + i * 42, width: 38, right: 120 + i * 42, top: 10, bottom: 50, height: 40 });
     });
     dispatchWin('pointermove', { type: 'pointermove', pointerType: 'touch', pointerId: 12, clientX: 111, clientY: 502 });
     assert.equal(longPressPopup.dataset.selectedIdx, '0', 'Finger tremor inside deadzone must remain on default accent ί');
 
-    // Drag right past deadzone onto pill 2 ('ΐ')
-    dispatchWin('pointermove', { type: 'pointermove', pointerType: 'touch', pointerId: 12, clientX: 196, clientY: 500 });
+    // Slide to intermediate pill 1 ('ϊ') -> MUST highlight index 1 cleanly without skipping
+    dispatchWin('pointermove', { type: 'pointermove', pointerType: 'touch', pointerId: 12, clientX: 142, clientY: 500 });
+    assert.equal(longPressPopup.dataset.selectedIdx, '1', 'Sliding over intermediate pill ϊ must highlight index 1');
+    assert.equal(longPressPopup.children[1].classList.contains('is-selected'), true);
+
+    // Continue sliding to pill 2 ('ΐ')
+    dispatchWin('pointermove', { type: 'pointermove', pointerType: 'touch', pointerId: 12, clientX: 184, clientY: 500 });
     assert.equal(longPressPopup.dataset.selectedIdx, '2');
     assert.equal(longPressPopup.children[2].classList.contains('is-selected'), true);
-    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 12, clientX: 196, clientY: 500 });
+    dispatchWin('pointerup', { type: 'pointerup', pointerType: 'touch', pointerId: 12, clientX: 184, clientY: 500 });
     assert.equal(longPressPopup.classList.contains('active'), false);
     assert.equal(latexTa.value, 'ΐ');
 
@@ -796,18 +907,20 @@ test('P3 & Parity: Editor Follow LED sits on the left and Layout picker sits on 
   assert.ok(fs.existsSync(path.join(root, 'desktop/.bundle/web/js/popup/editor/mobile-keyboard.js')));
 });
 
-test('P2 Web Extension True Fullscreen (Ctrl+F11): dispatches true fullscreen vs F11 viewport maximize across iframe, floating-panel, and background', async () => {
+test('P3 Web Extension removes Ctrl+F11 while preserving F11 viewport maximize in extension iframe', async () => {
   const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   const floatingJs = fs.readFileSync(path.join(root, 'js/content/floating-panel.js'), 'utf8');
   const backgroundJs = fs.readFileSync(path.join(root, 'js/background.js'), 'utf8');
+  const shortcutsJs = fs.readFileSync(path.join(root, 'js/popup/shortcuts/index.js'), 'utf8');
 
-  assert.match(floatingJs, /iframe\.allowFullscreen\s*=\s*true/);
-  assert.match(floatingJs, /allow',\s*'clipboard-write;\s*fullscreen'/);
-  assert.match(floatingJs, /latex-panel-toggle-true-fullscreen/);
-  assert.match(floatingJs, /requestFullscreen/);
-  assert.match(floatingJs, /latex-toggle-browser-fullscreen/);
-  assert.match(backgroundJs, /latex-toggle-browser-fullscreen/);
-  assert.match(backgroundJs, /state:\s*'fullscreen'/);
+  assert.match(floatingJs, /latex-panel-toggle-fullscreen/);
+  assert.equal(floatingJs.includes('latex-panel-toggle-true-fullscreen'), false);
+  assert.equal(floatingJs.includes('latex-toggle-browser-fullscreen'), false);
+  assert.equal(floatingJs.includes('Ctrl+F11'), false);
+  assert.equal(backgroundJs.includes('latex-toggle-browser-fullscreen'), false);
+  assert.equal(backgroundJs.includes("state: 'fullscreen'"), false);
+  assert.equal(shortcutsJs.includes('latex-panel-toggle-true-fullscreen'), false);
+  assert.equal(shortcutsJs.includes('wantFullscreen'), false);
 
   // Verify iframe and standalone shortcut routing in shortcuts/index.js
   const prevWin = globalThis.window;
@@ -851,7 +964,7 @@ test('P2 Web Extension True Fullscreen (Ctrl+F11): dispatches true fullscreen vs
     });
     assert.equal(handledF11, true);
 
-    // Ctrl+F11 inside iframe -> true fullscreen message
+    // Ctrl+F11 is no longer handled (removed in favor of plain F11)
     const handledCtrlF11 = mockWin.__handlePanelShortcut({
       key: 'F11',
       code: 'F11',
@@ -860,14 +973,13 @@ test('P2 Web Extension True Fullscreen (Ctrl+F11): dispatches true fullscreen vs
       altKey: false,
       shiftKey: false,
     });
-    assert.equal(handledCtrlF11, true);
+    assert.equal(handledCtrlF11, false);
 
     assert.deepEqual(postedMessages, [
       { type: 'latex-panel-toggle-fullscreen' },
-      { type: 'latex-panel-toggle-true-fullscreen' },
     ]);
 
-    // Standalone (window.parent === window) Ctrl+F11 -> requestFullscreen()
+    // Standalone (window.parent === window) Ctrl+F11 does not trigger requestFullscreen
     mockWin.parent = mockWin;
     const handledStandalone = mockWin.__handlePanelShortcut({
       key: 'F11',
@@ -877,10 +989,413 @@ test('P2 Web Extension True Fullscreen (Ctrl+F11): dispatches true fullscreen vs
       altKey: false,
       shiftKey: false,
     });
-    assert.equal(handledStandalone, true);
-    assert.equal(requestedFullscreen, 1);
+    assert.equal(handledStandalone, false);
+    assert.equal(requestedFullscreen, 0);
   } finally {
     globalThis.window = prevWin;
     globalThis.document = prevDoc;
   }
 });
+
+test('P1 & P2 Mobile Autocomplete swipe scroll, unlimited matches, KaTeX keyboard keys, Reading Mode cleanup, and Settings cleanup', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevChrome = globalThis.chrome;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevKatex = globalThis.katex;
+  const prevTa = state.ta;
+
+  // 1. Unlimited autocomplete matches (no 12-item cap)
+  const manyHits = filterAutocompleteCommands('a');
+  assert.ok(manyHits.length > 12, `Expected all matching KaTeX commands (>12), got ${manyHits.length}`);
+
+  // 2. Autocomplete swipe scroll does NOT commit touched item; stationary tap DOES commit item
+  const acPopup = makeMockEl('div');
+  acPopup.id = 'latex-ac-popup';
+  const edTa = makeMockEl('textarea');
+  edTa.id = 'latex-input';
+  edTa.value = '\\a';
+  edTa.selectionStart = 2;
+  edTa.selectionEnd = 2;
+  edTa.setRangeText = (rep, start, end) => {
+    edTa.value = edTa.value.slice(0, start) + rep + edTa.value.slice(end);
+  };
+  edTa.setSelectionRange = (s, e) => {
+    edTa.selectionStart = s;
+    edTa.selectionEnd = e;
+  };
+  state.ta = edTa;
+
+  globalThis.chrome = undefined;
+  globalThis.requestAnimationFrame = fn => { fn(); return 1; };
+  globalThis.katex = {
+    render: (tex, el) => {
+      const span = makeMockEl('span');
+      span.className = 'katex';
+      span.textContent = `RENDERED:${tex}`;
+      el.appendChild(span);
+    },
+  };
+  globalThis.getComputedStyle = () => ({
+    fontFamily: 'monospace',
+    fontSize: '16px',
+    lineHeight: '22px',
+    padding: '8px',
+  });
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    __renderPreview: () => {},
+    __refreshSyntaxHighlight: () => {},
+    __refreshLatexCaret: () => {},
+  };
+  globalThis.document = {
+    activeElement: edTa,
+    body: makeMockEl('body'),
+    documentElement: makeMockEl('html'),
+    createElement: tag => makeMockEl(tag),
+    createTextNode: () => makeMockEl('#text'),
+    createDocumentFragment: () => ({ _isFragment: true, children: [], appendChild(c) { this.children.push(c); return c; } }),
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector: sel => {
+      if (sel === '#latex-input') return edTa;
+      if (sel === '#latex-ac-popup') return acPopup;
+      return null;
+    },
+    querySelectorAll: () => [],
+  };
+
+  try {
+    updateLatexAutocompleteFor(edTa);
+    assert.equal(acPopup.classList.contains('active'), true);
+    assert.ok(acPopup.children.length > 12, 'Popup must render all matching KaTeX items without truncating at 12');
+
+    const firstItem = acPopup.children[0];
+    // Simulate vertical swipe scroll on first item: pointerdown -> pointermove (>6px & scrollTop changes) -> pointerup
+    firstItem.dispatch('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 50, clientY: 200 });
+    acPopup.scrollTop = 36;
+    firstItem.dispatch('pointermove', { pointerType: 'touch', pointerId: 1, clientX: 50, clientY: 164 });
+    firstItem.dispatch('pointerup', { pointerType: 'touch', pointerId: 1, clientX: 50, clientY: 164 });
+    assert.equal(edTa.value, '\\a', 'Swiping to scroll must NOT insert the first autocomplete suggestion');
+    assert.equal(acPopup.classList.contains('active'), true);
+
+    // Simulate stationary tap on second item: pointerdown -> pointerup
+    const secondItem = acPopup.children[1];
+    const expectedCmd = secondItem.querySelector('.latex-ac-cmd').textContent;
+    secondItem.dispatch('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 50, clientY: 240 });
+    secondItem.dispatch('pointerup', { pointerType: 'touch', pointerId: 2, clientX: 51, clientY: 241 });
+    assert.equal(acPopup.classList.contains('active'), false);
+    assert.ok(edTa.value.startsWith(expectedCmd.slice(0, 3)), 'Stationary tap must accept the tapped command');
+
+    // 3. Rendered KaTeX keys on Mobile Keyboard TeX layer
+    const notepadView = makeMockEl('section');
+    notepadView.id = 'notepad-view';
+    globalThis.document.body.appendChild(edTa);
+    globalThis.document.body.appendChild(notepadView);
+    globalThis.document.querySelector = sel => {
+      if (sel === '#notepad-view') return notepadView;
+      if (sel === '#latex-input') return edTa;
+      if (sel === '#latex-ac-popup') return acPopup;
+      if (sel === '#mg-mobile-keyboard') return globalThis.document.body.querySelector('#mg-mobile-keyboard');
+      if (sel === '.mg-kbd-reopen-bar') return globalThis.document.body.querySelector('.mg-kbd-reopen-bar');
+      return null;
+    };
+    const ac = new AbortController();
+    initMobileKeyboard(ac);
+    setMobileKeyboardLayer('latex', false);
+    const kbdEl = globalThis.document.body.querySelector('#mg-mobile-keyboard');
+    const fracBtn = kbdEl.querySelectorAll('.mg-kbd-key').find(b => b.dataset.kbdBefore === '\\frac{');
+    assert.ok(fracBtn, 'Expected fraction key on TeX layer');
+    assert.equal(fracBtn.dataset.kbdTex, '\\frac{a}{b}');
+    assert.ok(fracBtn.querySelector('.mg-kbd-katex'), 'Fraction key must render KaTeX inside .mg-kbd-katex instead of raw a/b');
+    ac.abort();
+  } finally {
+    closeMobileKeyboard();
+    state.ta = prevTa;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.chrome = prevChrome;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.katex = prevKatex;
+  }
+
+  // 4. Static checks for Reading Mode cleanup & Desktop/Web Settings cleanup
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const notepadCss = fs.readFileSync(path.join(root, 'css/notepad-placeholder-fix.css'), 'utf8');
+  const notepadRenderJs = fs.readFileSync(path.join(root, 'js/popup/notepad/render.js'), 'utf8');
+  const cursorSyncJs = fs.readFileSync(path.join(root, 'js/popup/notepad/cursor-sync.js'), 'utf8');
+  const popupHtml = fs.readFileSync(path.join(root, 'popup.html'), 'utf8');
+  const addCss = fs.readFileSync(path.join(root, 'css/v350-additions.css'), 'utf8');
+
+  assert.match(notepadRenderJs, /inReaderOnly\s*=\s*document\.body\.classList\.contains\('notepad-reader-mode'\)/);
+  assert.match(cursorSyncJs, /if\s*\(inReaderOnly\)\s*\{[\s\S]*restoreActiveMathBlock\(\);[\s\S]*clearActiveSlotHighlight\(previewEl\);/);
+  assert.match(notepadCss, /body\.notepad-open\.notepad-reader-mode\s+\.mg-katex-caret/);
+  assert.match(notepadCss, /body\.notepad-open\.notepad-reader-mode\s+\.mg-slot-box/);
+  assert.match(notepadCss, /body\.notepad-open\.notepad-reader-mode\s+\.np-math-empty-box/);
+
+  assert.match(popupHtml, /class="mobile-kbd-android-only"[\s\S]*id="mobile-kbd-size-down"[\s\S]*id="mobile-kbd-height-slider"/);
+  assert.match(addCss, /html:not\(\[data-mobile="true"\]\)\s+\.mobile-kbd-android-only\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(addCss, /touch-action:\s*pan-y/);
+});
+
+test('P1 Autocomplete strictly respects KaTeX case-sensitivity and lists all matching options', () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevChrome = globalThis.chrome;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevKatex = globalThis.katex;
+  const prevTa = state.ta;
+
+  try {
+    invalidateAutocompleteCatalog();
+    const catalog = getAutocompleteCatalog();
+    const cmds = new Set(catalog.map(c => c.cmd));
+
+    // Both uppercase and lowercase case-sensitive KaTeX siblings exist distinctly
+    for (const expected of [
+      '\\Leftrightarrow',
+      '\\leftrightarrow',
+      '\\Rightarrow',
+      '\\rightarrow',
+      '\\Leftarrow',
+      '\\leftarrow',
+      '\\Delta',
+      '\\delta',
+      '\\Gamma',
+      '\\gamma',
+      '\\Sigma',
+      '\\sigma',
+      '\\Lambda',
+      '\\lambda',
+      '\\Phi',
+      '\\phi',
+      '\\Omega',
+      '\\omega',
+    ]) {
+      assert.ok(cmds.has(expected), `Expected catalog to include exact-case command ${expected}`);
+    }
+
+    // Typing uppercase single first letter \L returns ALL matching uppercase-L commands, never lowercase
+    const upperLHits = filterAutocompleteCommands('L').map(c => c.cmd);
+    assert.ok(upperLHits.includes('\\Lambda'));
+    assert.ok(upperLHits.includes('\\Leftarrow'));
+    assert.ok(upperLHits.includes('\\Leftrightarrow'));
+    assert.ok(upperLHits.includes('\\Longleftarrow'));
+    assert.ok(upperLHits.includes('\\Longleftrightarrow'));
+    assert.equal(upperLHits.includes('\\lambda'), false, 'Typing \\L must NOT suggest lowercase \\lambda');
+    assert.equal(upperLHits.includes('\\leftarrow'), false, 'Typing \\L must NOT suggest lowercase \\leftarrow');
+    assert.equal(upperLHits.includes('\\leftrightarrow'), false, 'Typing \\L must NOT suggest lowercase \\leftrightarrow');
+
+    // Typing lowercase single first letter \l returns lowercase-l matches, never uppercase
+    const lowerLHits = filterAutocompleteCommands('l').map(c => c.cmd);
+    assert.ok(lowerLHits.includes('\\lambda'));
+    assert.ok(lowerLHits.includes('\\leftarrow'));
+    assert.ok(lowerLHits.includes('\\leftrightarrow'));
+    assert.equal(lowerLHits.includes('\\Lambda'), false, 'Typing \\l must NOT suggest uppercase \\Lambda');
+    assert.equal(lowerLHits.includes('\\Leftarrow'), false, 'Typing \\l must NOT suggest uppercase \\Leftarrow');
+    assert.equal(lowerLHits.includes('\\Leftrightarrow'), false, 'Typing \\l must NOT suggest uppercase \\Leftrightarrow');
+
+    // Full case-sensitive command prefixes & exact matches (never forcing lowercase siblings)
+    const upperEquivHits = filterAutocompleteCommands('Leftrightarrow').map(c => c.cmd);
+    assert.equal(upperEquivHits[0], '\\Leftrightarrow');
+    assert.equal(upperEquivHits.includes('\\leftrightarrow'), false);
+    const lowerEquivHits = filterAutocompleteCommands('leftrightarrow').map(c => c.cmd);
+    assert.deepEqual(lowerEquivHits, ['\\leftrightarrow', '\\longleftrightarrow']);
+    assert.equal(lowerEquivHits.includes('\\Longleftrightarrow'), false);
+    assert.equal(filterAutocompleteCommands('Rightarrow')[0]?.cmd, '\\Rightarrow');
+    assert.equal(filterAutocompleteCommands('Rightarrow').some(c => c.cmd === '\\rightarrow'), false);
+    assert.equal(filterAutocompleteCommands('Delta')[0]?.cmd, '\\Delta');
+    assert.equal(filterAutocompleteCommands('Delta').some(c => c.cmd === '\\delta'), false);
+    assert.equal(filterAutocompleteCommands('delta')[0]?.cmd, '\\delta');
+    assert.equal(filterAutocompleteCommands('delta').some(c => c.cmd === '\\Delta'), false);
+
+    // Greek keyword fallback continues working
+    assert.ok(filterAutocompleteCommands('ριζ').some(c => c.cmd === '\\sqrt'));
+
+    // Popup rendering in DOM strictly renders \Leftrightarrow first (never forcing \leftrightarrow)
+    const acPopup = makeMockEl('div');
+    acPopup.id = 'latex-ac-popup';
+    const edTa = makeMockEl('textarea');
+    edTa.id = 'latex-input';
+    edTa.value = '\\Leftrightarrow';
+    edTa.selectionStart = 15;
+    edTa.selectionEnd = 15;
+    state.ta = edTa;
+
+    globalThis.chrome = undefined;
+    globalThis.requestAnimationFrame = fn => { fn(); return 1; };
+    globalThis.katex = {
+      render: (tex, el) => {
+        const span = makeMockEl('span');
+        span.className = 'katex';
+        span.textContent = `RENDERED:${tex}`;
+        el.appendChild(span);
+      },
+    };
+    globalThis.getComputedStyle = () => ({
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      lineHeight: '22px',
+      padding: '8px',
+    });
+    globalThis.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      __renderPreview: () => {},
+      __refreshSyntaxHighlight: () => {},
+      __refreshLatexCaret: () => {},
+    };
+    globalThis.document = {
+      activeElement: edTa,
+      body: makeMockEl('body'),
+      documentElement: makeMockEl('html'),
+      createElement: tag => makeMockEl(tag),
+      createTextNode: () => makeMockEl('#text'),
+      createDocumentFragment: () => ({ _isFragment: true, children: [], appendChild(c) { this.children.push(c); return c; } }),
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector: sel => {
+        if (sel === '#latex-input') return edTa;
+        if (sel === '#latex-ac-popup') return acPopup;
+        return null;
+      },
+      querySelectorAll: () => [],
+    };
+
+    updateLatexAutocompleteFor(edTa);
+    assert.equal(acPopup.classList.contains('active'), true);
+    const renderedCmds = acPopup.children.map(item => item.querySelector('.latex-ac-cmd')?.textContent);
+    assert.equal(renderedCmds[0], '\\Leftrightarrow');
+    assert.equal(renderedCmds.includes('\\leftrightarrow'), false);
+  } finally {
+    if (globalThis.document) closeLatexAutocomplete();
+    invalidateAutocompleteCatalog();
+    state.ta = prevTa;
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+    globalThis.chrome = prevChrome;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.katex = prevKatex;
+  }
+});
+
+test('P2 Mobile Keyboard places icon-only Clipboard button on Undo/Redo topbar and pastes verbatim', async () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const mainActivity = fs.readFileSync(
+    path.join(root, 'mobile/android/app/src/main/java/com/etherealspectrum/mathglass/MainActivity.java'),
+    'utf8'
+  );
+  assert.match(mainActivity, /@JavascriptInterface[\s\S]*public\s+String\s+readClipboardText\(\)/);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevChrome = globalThis.chrome;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevNav = globalThis.navigator;
+  const prevTa = state.ta;
+
+  const body = makeMockEl('body');
+  const notepadView = makeMockEl('section');
+  notepadView.id = 'notepad-view';
+  const latexTa = makeMockEl('textarea');
+  latexTa.id = 'latex-input';
+  latexTa.value = 'x = ';
+  latexTa.selectionStart = 4;
+  latexTa.selectionEnd = 4;
+  body.appendChild(latexTa);
+  body.appendChild(notepadView);
+  state.ta = latexTa;
+
+  const docEl = makeMockEl('html');
+  docEl.setAttribute('data-mobile', 'true');
+
+  globalThis.chrome = undefined;
+  globalThis.requestAnimationFrame = fn => { fn(); return 1; };
+  globalThis.window = {
+    MathGlassAndroid: {
+      setSoftKeyboardSuppressed: () => {},
+      hideSoftKeyboard: () => {},
+      readClipboardText: () => '\\Leftrightarrow + \\frac{a}{b}',
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    __renderPreview: () => {},
+    __refreshSyntaxHighlight: () => {},
+    __refreshLatexCaret: () => {},
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      clipboard: {
+        readText: () => Promise.resolve('\\Rightarrow + c'),
+      },
+    },
+  });
+  globalThis.document = {
+    activeElement: latexTa,
+    documentElement: docEl,
+    body,
+    createElement: tag => makeMockEl(tag),
+    createDocumentFragment: () => ({ _isFragment: true, children: [], appendChild(c) { this.children.push(c); return c; } }),
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector: sel => {
+      if (sel === '#notepad-view') return notepadView;
+      if (sel === '#latex-input') return latexTa;
+      if (sel === '#mg-mobile-keyboard') return body.querySelector('#mg-mobile-keyboard');
+      if (sel === '.mg-kbd-reopen-bar') return body.querySelector('.mg-kbd-reopen-bar');
+      return null;
+    },
+    querySelectorAll: sel => (sel.includes('#latex-input') ? [latexTa] : []),
+  };
+
+  const ac = new AbortController();
+  try {
+    recordClipboardClip('\\sum_{i=1}^n i');
+    initMobileKeyboard(ac);
+    openMobileKeyboard();
+
+    const kbdEl = body.querySelector('#mg-mobile-keyboard');
+    const topbar = kbdEl.querySelector('.mg-kbd-topbar');
+    assert.ok(topbar, 'Expected .mg-kbd-topbar');
+    const clipboardBtn = topbar.querySelector('[data-kbd-tool="clipboard"]');
+    assert.ok(clipboardBtn, 'Clipboard button must sit inside .mg-kbd-topbar alongside Undo/Redo');
+    assert.equal(clipboardBtn.closest('.mg-kbd-topbar'), topbar);
+    assert.equal(clipboardBtn.textContent.trim(), '', 'Clipboard button must be icon-only with no text');
+    assert.match(clipboardBtn.innerHTML, /<svg[^>]*>.*<\/svg>/, 'Clipboard button must render an SVG icon');
+
+    // Opening clipboard panel populates items from Android bridge + async navigator.clipboard + history
+    clipboardBtn.dispatch('pointerdown', { pointerType: 'touch', pointerId: 1 });
+    clipboardBtn.dispatch('pointerup', { pointerType: 'touch', pointerId: 1 });
+    await Promise.resolve();
+
+    assert.equal(kbdEl.classList.contains('is-clipboard-open'), true);
+    const clipItems = kbdEl.querySelectorAll('.mg-kbd-clipboard-item');
+    assert.ok(clipItems.length >= 2, `Expected multiple clipboard history items, got ${clipItems.length}`);
+    const verbatimBtn = clipItems.find(item => item.textContent === '\\Leftrightarrow + \\frac{a}{b}');
+    assert.ok(verbatimBtn, 'Expected Android clipboard text preserved verbatim');
+
+    // Swiping inside clipboard list must NOT paste
+    verbatimBtn.dispatch('pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 40, clientY: 120 });
+    verbatimBtn.dispatch('pointermove', { pointerType: 'touch', pointerId: 2, clientX: 40, clientY: 145 });
+    verbatimBtn.dispatch('pointerup', { pointerType: 'touch', pointerId: 2, clientX: 40, clientY: 145 });
+    assert.equal(latexTa.value, 'x = ');
+
+    // Stationary tap pastes verbatim into active textarea and closes clipboard panel
+    verbatimBtn.dispatch('pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 40, clientY: 120 });
+    verbatimBtn.dispatch('pointerup', { pointerType: 'touch', pointerId: 3, clientX: 40, clientY: 120 });
+    assert.equal(latexTa.value, 'x = \\Leftrightarrow + \\frac{a}{b}');
+    assert.equal(kbdEl.classList.contains('is-clipboard-open'), false);
+  } finally {
+    closeMobileKeyboard();
+    ac.abort();
+    state.ta = prevTa;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.chrome = prevChrome;
+    globalThis.requestAnimationFrame = prevRaf;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: prevNav });
+  }
+});
+

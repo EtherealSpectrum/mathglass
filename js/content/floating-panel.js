@@ -262,7 +262,7 @@
 
   let theme = 'dark', transparency = 35, blurEnabled = true, toolbarHidden = false, previewHidden = false, actionsHidden = false, headerBtnScale = 1;
   let sansFont = 'default', monoFont = 'default';
-  let minimized = false, fullscreen = false, trueFullscreen = false, viewportMaxBeforeTrueFs = false, usedBrowserFs = false;
+  let minimized = false, fullscreen = false;
   let readerOpenedFs = false, readerModeActive = false, preFsGeo = null, dynamicMinH = 380;
   let isDraggingSlider = false;
 
@@ -373,7 +373,7 @@
   divider.style.cssText = 'width:1px;height:16px;background:var(--lfp-line);margin:0 2px;flex-shrink:0';
 
   const btnMin = mkBarBtn(ICON.min, 'Ελαχιστοποίηση', 14, 14, true);
-  const btnFull = mkBarBtn(ICON.full, 'Μεγιστοποίηση (F11) / Πλήρης Οθόνη (Ctrl+F11)', 14, 14, true);
+  const btnFull = mkBarBtn(ICON.full, 'Μεγιστοποίηση (F11)', 14, 14, true);
   const btnClose = mkBarBtn(ICON.close, 'Κλείσιμο', 14, 14, true);
 
   Object.assign(wrapper.style, {
@@ -459,14 +459,6 @@
     const isPanelEsc = inPanel && e.key === 'Escape';
     const isPanelF1 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F1';
     const isPanelF11 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F11';
-    const isPanelCtrlF11 = inPanel && isMod && !e.altKey && !e.shiftKey && e.code === 'F11';
-    if (isPanelCtrlF11) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleTrueFullscreen();
-      requestAnimationFrame(focusEditorInPanel);
-      return;
-    }
     if (isPanelF11) {
       e.preventDefault();
       e.stopPropagation();
@@ -1092,11 +1084,6 @@
       requestAnimationFrame(focusEditorInPanel);
       return;
     }
-    if (d?.type === 'latex-panel-toggle-true-fullscreen') {
-      toggleTrueFullscreen();
-      requestAnimationFrame(focusEditorInPanel);
-      return;
-    }
     if (d?.type === 'latex-panel-reader-mode') {
       syncReaderHeaderVisibility(d.active);
       if (d.active) {
@@ -1232,7 +1219,7 @@
       wrapper.style.borderRadius = '10px'; handle.style.cursor = 'grab';
       savedHeight = wrapper.offsetHeight;
       setIcon(btnMin, ICON.min, 'Ελαχιστοποίηση');
-      setIcon(btnFull, ICON.full, 'Μεγιστοποίηση (F11) / Πλήρης Οθόνη (Ctrl+F11)');
+      setIcon(btnFull, ICON.full, 'Μεγιστοποίηση (F11)');
       persist();
     }
     updateResponsiveBar();
@@ -1247,83 +1234,13 @@
     });
   }
 
-  function exitTrueFullscreen(restoreViewport = true) {
-    if (!trueFullscreen && document.fullscreenElement !== wrapper && !usedBrowserFs) return;
-    const prevWasMax = viewportMaxBeforeTrueFs;
-    trueFullscreen = false;
-    viewportMaxBeforeTrueFs = false;
-    if (document.fullscreenElement === wrapper) {
-      try { Promise.resolve(document.exitFullscreen?.()).catch(() => {}); } catch { }
-    }
-    if (usedBrowserFs) {
-      usedBrowserFs = false;
-      try { Promise.resolve(runtimeApi?.sendMessage?.({ action: 'latex-toggle-browser-fullscreen', fullscreen: false })).catch(() => {}); } catch { }
-    }
-    if (restoreViewport && !prevWasMax && fullscreen) {
-      setViewportMaximize(false);
-    }
-  }
-
-  function toggleTrueFullscreen() {
-    if (trueFullscreen || document.fullscreenElement === wrapper) {
-      exitTrueFullscreen(true);
-      return;
-    }
-    viewportMaxBeforeTrueFs = fullscreen;
-    if (!fullscreen) setViewportMaximize(true);
-    trueFullscreen = true;
-    const reqFs = wrapper.requestFullscreen || wrapper.webkitRequestFullscreen;
-    const fallbackBrowserFs = () => {
-      if (!trueFullscreen) return;
-      usedBrowserFs = true;
-      try {
-        Promise.resolve(runtimeApi?.sendMessage?.({ action: 'latex-toggle-browser-fullscreen', fullscreen: true })).catch(() => {});
-      } catch { }
-    };
-    if (typeof reqFs === 'function') {
-      try {
-        Promise.resolve(reqFs.call(wrapper)).catch(fallbackBrowserFs);
-      } catch {
-        fallbackBrowserFs();
-      }
-    } else {
-      fallbackBrowserFs();
-    }
-  }
-
-  add(document, 'fullscreenchange', () => {
-    if (document.fullscreenElement === wrapper) {
-      if (fullscreen) {
-        wrapper.style.left = '0px';
-        wrapper.style.top = '0px';
-        wrapper.style.width = (document.documentElement.clientWidth || window.innerWidth) + 'px';
-        wrapper.style.height = (document.documentElement.clientHeight || window.innerHeight) + 'px';
-        updateResponsiveBar();
-        syncPanelAnchors();
-      }
-      return;
-    }
-    if (trueFullscreen && !usedBrowserFs) {
-      const prevWasMax = viewportMaxBeforeTrueFs;
-      trueFullscreen = false;
-      viewportMaxBeforeTrueFs = false;
-      if (!prevWasMax && fullscreen) setViewportMaximize(false);
-      requestAnimationFrame(focusEditorInPanel);
-    }
-  });
-
   btnFull.addEventListener('click', e => {
     e.stopPropagation();
-    if (trueFullscreen || document.fullscreenElement === wrapper) {
-      exitTrueFullscreen(true);
-      return;
-    }
     setViewportMaximize(!fullscreen);
   });
 
   btnClose.addEventListener('click', e => {
     e.stopPropagation();
-    exitTrueFullscreen(false);
     try { iframe.contentWindow.postMessage({ type: M_CLOSE }, '*'); } catch { }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       teardown();

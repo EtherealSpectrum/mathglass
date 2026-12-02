@@ -36,10 +36,20 @@ export async function init(ac, onComplete) {
     return;
   }
 
+  const finishOnboarding = () => {
+    if (ac.signal.aborted) return;
+    state.firstRun = false;
+    set(KEYS.firstRun, false);
+    try { localStorage.setItem('latex_dataset_chosen', 'true'); } catch { }
+    try { localStorage.setItem('latex_tutorial_seen', 'true'); } catch { }
+    onComplete?.();
+  };
+
   const showDatasetStep = () => {
     if (ac.signal.aborted) return;
     openDatasetChooser(true, {
       onComplete: showFontStep,
+      onSkip: finishOnboarding,
     });
   };
 
@@ -49,6 +59,7 @@ export async function init(ac, onComplete) {
       force: true,
       onComplete: startTutorialStep,
       onBack: showDatasetStep,
+      onSkip: finishOnboarding,
     });
   };
 
@@ -61,10 +72,7 @@ export async function init(ac, onComplete) {
       openTutorial(true, {
         isOnboardingStep: true,
         onBack: showFontStep,
-        onClose: () => {
-          if (ac.signal.aborted) return;
-          onComplete?.();
-        },
+        onClose: finishOnboarding,
       });
     }, 80);
   };

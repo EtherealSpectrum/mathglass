@@ -41,16 +41,7 @@ function registerDesktopIpcHandlers({
     if (!win || win.isDestroyed()) return;
     if (action === 'minimize') win.minimize();
     else if (action === 'maximize') snapManager.applyZone('maximize');
-    else if (action === 'fullscreen') {
-      const nextFs = !win.isFullScreen();
-      setWorkAreaMaximized?.(false);
-      snapManager.clearCurrentZone();
-      try { win.setResizable(true); } catch { }
-      win.setFullScreen(nextFs);
-      syncWindowLockState();
-      emitWindowState();
-      applyDesktopBlurState?.();
-    }
+    else if (action === 'fullscreen') snapManager.toggleFullscreen();
     else if (action === 'pin') pinManager.setPinned(!pinManager.isPinned());
     else if (action === 'close') win.close();
   });
@@ -102,11 +93,12 @@ function registerDesktopIpcHandlers({
       dragSession.snappedOnStart = false;
       snapManager.clearCurrentZone();
 
-      if (isFullOrMaximized()) {
+      if (isDesktopFullscreenActive?.()) {
+        snapManager.exitFullscreen?.({ restoreBounds: false });
+      } else if (isFullOrMaximized()) {
         setWorkAreaMaximized?.(false);
         try { win.setResizable(true); } catch { }
         if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
-        if (win.isFullScreen()) win.setFullScreen(false);
         if (win.isMaximized()) win.unmaximize();
       }
       try { win.setMinimumSize(480, 400); } catch { }
@@ -129,7 +121,7 @@ function registerDesktopIpcHandlers({
     });
     win.setBounds(nextBounds, false);
     headerBlurManager?.syncPosition?.();
-    backdropSampler?.nudge?.(0);
+    backdropSampler?.nudge?.(180);
 
     const display = screen.getDisplayNearestPoint(cursor);
     const wa = display?.workArea || { x: 0, y: 0, width: 1280, height: 800 };
@@ -147,7 +139,7 @@ function registerDesktopIpcHandlers({
     snapManager.hidePreview();
     if (hoveredZone) snapManager.applyZone(hoveredZone, activeDisplay);
     headerBlurManager?.syncPosition?.();
-    backdropSampler?.nudge?.(0);
+    backdropSampler?.nudge?.(120);
   });
 
   ipcMain.on('mathglass:snap-zone', (_e, zone) => {
@@ -170,7 +162,7 @@ function registerDesktopIpcHandlers({
     if ([x, y, width, height].every(Number.isFinite)) {
       win.setBounds(clampToNearestDisplay({ x, y, width, height }), false);
       headerBlurManager?.syncPosition?.();
-      backdropSampler?.nudge?.(0);
+      backdropSampler?.nudge?.(180);
     }
   });
 
@@ -181,11 +173,12 @@ function registerDesktopIpcHandlers({
       if (!isFullOrMaximized()) snapManager.applyZone('maximize');
       return;
     }
-    if (isFullOrMaximized()) {
+    if (isDesktopFullscreenActive?.()) {
+      snapManager.exitFullscreen?.({ restoreBounds: false });
+    } else if (isFullOrMaximized()) {
       setWorkAreaMaximized?.(false);
       try { win.setResizable(true); } catch { }
       if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
-      if (win.isFullScreen()) win.setFullScreen(false);
       if (win.isMaximized()) win.unmaximize();
     }
     const display = screen.getDisplayMatching(win.getBounds());
@@ -208,9 +201,10 @@ function registerDesktopIpcHandlers({
   ipcMain.handle('mathglass:get-state', () => {
     const win = getMainWindow();
     if (!win || win.isDestroyed()) return { maximized: false, fullscreen: false, snapped: false, snapZone: null, alwaysOnTop: false };
+    const fs = Boolean(isDesktopFullscreenActive?.());
     return {
-      maximized: isFullOrMaximized(),
-      fullscreen: typeof isDesktopFullscreenActive === 'function' ? Boolean(isDesktopFullscreenActive()) : Boolean(win.isFullScreen()),
+      maximized: !fs && isFullOrMaximized(),
+      fullscreen: fs,
       snapped: Boolean(snapManager.getCurrentZone()),
       snapZone: snapManager.getCurrentZone(),
       alwaysOnTop: pinManager.isPinned(),

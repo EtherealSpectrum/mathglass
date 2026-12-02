@@ -127,37 +127,17 @@ function handleShortcutEvent(e, isFromHost = false) {
     window.__openTutorial?.(true);
     return true;
   }
-  if (e.key === 'F11' && !e.altKey && !e.shiftKey) {
-    const wantFullscreen = Boolean(e.ctrlKey || e.metaKey);
+  if (e.key === 'F11' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (window.mathglassDesktop?.isDesktop) {
       if (!isFromHost) e.preventDefault?.();
-      window.mathglassDesktop.winAction(wantFullscreen ? 'fullscreen' : 'maximize');
+      window.mathglassDesktop.winAction('fullscreen');
       return true;
     }
     if (window.parent !== window) {
       if (!isFromHost) e.preventDefault?.();
       try {
-        window.parent.postMessage(
-          { type: wantFullscreen ? 'latex-panel-toggle-true-fullscreen' : 'latex-panel-toggle-fullscreen' },
-          '*'
-        );
+        window.parent.postMessage({ type: 'latex-panel-toggle-fullscreen' }, '*');
       } catch { }
-      return true;
-    }
-    if (wantFullscreen) {
-      if (!isFromHost) e.preventDefault?.();
-      const docEl = document.documentElement;
-      const tryOsFallback = () => {
-        try { chrome?.runtime?.sendMessage?.({ action: 'latex-toggle-browser-fullscreen' }); } catch { }
-        try { browser?.runtime?.sendMessage?.({ action: 'latex-toggle-browser-fullscreen' }); } catch { }
-      };
-      if (document.fullscreenElement) {
-        Promise.resolve(document.exitFullscreen?.()).catch(tryOsFallback);
-      } else if (typeof docEl?.requestFullscreen === 'function') {
-        Promise.resolve(docEl.requestFullscreen()).catch(tryOsFallback);
-      } else {
-        tryOsFallback();
-      }
       return true;
     }
   }

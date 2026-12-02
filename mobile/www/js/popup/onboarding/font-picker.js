@@ -23,6 +23,7 @@ let selectedFont = 'default';
 let selectedMonoFont = 'default';
 let pendingCallback = null;
 let pendingBackCallback = null;
+let pendingSkipCallback = null;
 
 function escAttr(str) {
   return String(str || '').replace(/"/g, '&quot;');
@@ -54,7 +55,7 @@ export function isFontPickerOpen() {
  * @param {boolean} applyChoice - True to save chosen fonts, false to reset both to defaults.
  * @returns {void}
  */
-export function closeFontPicker(applyChoice = true) {
+export function closeFontPicker(applyChoice = true, isSkip = !applyChoice) {
   if (!pickerOpen) return;
   pickerOpen = false;
   const chosenSans = applyChoice ? selectedFont : 'default';
@@ -67,10 +68,18 @@ export function closeFontPicker(applyChoice = true) {
   modalEl?.classList.remove('active');
   document.body.classList.remove('onboarding-open');
   const cb = pendingCallback;
+  const skipCb = pendingSkipCallback;
   pendingCallback = null;
   pendingBackCallback = null;
-  if (typeof cb === 'function') cb(chosenSans, chosenMono, applyChoice);
-  else requestAnimationFrame(() => window.__focusActiveEditor?.());
+  pendingSkipCallback = null;
+  if (isSkip) {
+    if (typeof skipCb === 'function') skipCb(chosenSans, chosenMono, applyChoice);
+    else requestAnimationFrame(() => window.__focusActiveEditor?.());
+  } else if (typeof cb === 'function') {
+    cb(chosenSans, chosenMono, applyChoice);
+  } else {
+    requestAnimationFrame(() => window.__focusActiveEditor?.());
+  }
 }
 
 /**
@@ -88,6 +97,7 @@ export function goBackFontPicker() {
   const backCb = pendingBackCallback;
   pendingCallback = null;
   pendingBackCallback = null;
+  pendingSkipCallback = null;
   if (typeof backCb === 'function') setTimeout(backCb, 60);
   else requestAnimationFrame(() => window.__focusActiveEditor?.());
 }
@@ -180,11 +190,11 @@ function renderPickerModal() {
 
 /**
  * Opens the first-run dual font selection modal (Sans + Monospace code font).
- * @param {{ force?: boolean, onComplete?: (sansId: string, monoId: string, applyChoice?: boolean) => void, onBack?: () => void }} [options]
+ * @param {{ force?: boolean, onComplete?: (sansId: string, monoId: string, applyChoice?: boolean) => void, onBack?: () => void, onSkip?: (sansId: string, monoId: string, applyChoice?: boolean) => void }} [options]
  * @returns {boolean} True if modal was opened.
  */
 export function openFontPicker(options = {}) {
-  const { force = false, onComplete = null, onBack = null } = options;
+  const { force = false, onComplete = null, onBack = null, onSkip = null } = options;
   if (!force && state.firstRun === false) return false;
   if (pickerOpen) return true;
 
@@ -192,6 +202,7 @@ export function openFontPicker(options = {}) {
   selectedMonoFont = ONBOARDING_MONO_FONT_OPTIONS.some(o => o.id === state.monoFont) ? state.monoFont : 'default';
   pendingCallback = onComplete;
   pendingBackCallback = typeof onBack === 'function' ? onBack : null;
+  pendingSkipCallback = typeof onSkip === 'function' ? onSkip : null;
   pickerOpen = true;
 
   if (!modalEl || !document.body.contains(modalEl)) {
@@ -240,6 +251,9 @@ export async function initFontPicker(ac, onDone, opts = {}) {
 
   ac.signal.addEventListener('abort', () => {
     pickerOpen = false;
+    pendingCallback = null;
+    pendingBackCallback = null;
+    pendingSkipCallback = null;
     document.body.classList.remove('onboarding-open');
     modalEl?.remove();
     modalEl = null;

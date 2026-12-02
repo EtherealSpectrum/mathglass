@@ -357,16 +357,18 @@
                 <option value="en">Αγγλικά (EN)</option>
                 <option value="sym">Αριθμοί &amp; Σύμβολα (123)</option>
             </select>
-            <div class="settings-section-label settings-section-label--spaced">Μέγεθος Πλήκτρων</div>
-            <div class="toolbar-size-control" role="group" aria-label="Μέγεθος πλήκτρων πληκτρολογίου">
-                <button id="mobile-kbd-size-down" type="button" title="Μικρότερα πλήκτρα">A−</button>
-                <input type="number" id="mobile-kbd-size-label" min="75" max="145" step="5" value="100" title="Μέγεθος πλήκτρων (%)">
-                <button id="mobile-kbd-size-up" type="button" title="Μεγαλύτερα πλήκτρα">A+</button>
-            </div>
-            <div class="settings-section-label settings-section-label--spaced">Ύψος Πληκτρολογίου</div>
-            <div class="mobile-kbd-height-row">
-                <input type="range" id="mobile-kbd-height-slider" min="160" max="380" step="4" value="236" aria-label="Ύψος πληκτρολογίου εφαρμογής">
-                <span id="mobile-kbd-height-val" class="mobile-kbd-height-val">236px</span>
+            <div class="mobile-kbd-android-only">
+                <div class="settings-section-label settings-section-label--spaced">Μέγεθος Πλήκτρων</div>
+                <div class="toolbar-size-control" role="group" aria-label="Μέγεθος πλήκτρων πληκτρολογίου">
+                    <button id="mobile-kbd-size-down" type="button" title="Μικρότερα πλήκτρα">A−</button>
+                    <input type="number" id="mobile-kbd-size-label" min="75" max="145" step="5" value="100" title="Μέγεθος πλήκτρων (%)">
+                    <button id="mobile-kbd-size-up" type="button" title="Μεγαλύτερα πλήκτρα">A+</button>
+                </div>
+                <div class="settings-section-label settings-section-label--spaced">Ύψος Πληκτρολογίου</div>
+                <div class="mobile-kbd-height-row">
+                    <input type="range" id="mobile-kbd-height-slider" min="160" max="380" step="4" value="236" aria-label="Ύψος πληκτρολογίου εφαρμογής">
+                    <span id="mobile-kbd-height-val" class="mobile-kbd-height-val">236px</span>
+                </div>
             </div>
             <button class="syntax-toggle-btn active" id="mobile-kbd-haptic-toggle" type="button"
                 aria-pressed="true" title="Ελαφριά δόνηση κατά το πάτημα πλήκτρων">Δόνηση Πλήκτρων: ΕΝΕΡΓΗ</button>

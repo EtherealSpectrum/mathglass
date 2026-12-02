@@ -107,7 +107,8 @@ export function render(shouldScroll = false, forceScroll = false) {
       const showEmptyCaret = false;
       state.preview.innerHTML = '<span class="placeholder">Η προεπισκόπηση θα εμφανιστεί εδώ…</span>';
     } else {
-      const showCaret = !sel.active && state.previewCaretEnabled !== false;
+      const inReaderOnly = Boolean(document.body?.classList?.contains?.('notepad-reader-mode'));
+      const showCaret = !sel.active && !inReaderOnly && state.previewCaretEnabled !== false;
       const res = renderLatexWithCaret(raw, showCaret ? cursorPos : null, state.alignLeft, true, isLight);
       if (res.ok) {
         state.previewWrap.classList.remove('error');
@@ -150,6 +151,8 @@ export function render(shouldScroll = false, forceScroll = false) {
           alignLeft: state.alignLeft,
           buildBalancedCandidate,
         });
+      } else if (inReaderOnly) {
+        clearActiveSlotHighlight(targetRoot);
       } else {
         if (state.previewCaretEnabled !== false) {
           markCaretElement(state.preview);

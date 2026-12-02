@@ -5,7 +5,7 @@ const SNAP_LABELS = {
   'bottom-left': 'Κάτω Αριστερά (1/4)',
   'top-right': 'Πάνω Δεξιά (1/4)',
   'bottom-right': 'Κάτω Δεξιά (1/4)',
-  maximize: 'Πλήρης Οθόνη',
+  maximize: 'Μεγιστοποίηση',
 };
 
 function getSnapTargetRect(zone, wa) {
@@ -57,15 +57,16 @@ function detectSnapZoneFromCursor(cursor, wa, vx = 0, vy = 0) {
 }
 
 /**
- * Manages Electron Aero-Snap preview overlay and window snap zones.
+ * Manages Electron Aero-Snap preview overlay and classic maximize/restore snap zones.
  *
  * @param {{ BrowserWindow: typeof Electron.BrowserWindow, screen: Electron.Screen, getWindow: () => Electron.BrowserWindow | null, isFullOrMaximized: () => boolean, syncWindowLockState: () => void, emitWindowState: () => void }} deps
  * @returns {object} Snap manager API.
  */
-function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized, syncWindowLockState, emitWindowState, setWorkAreaMaximized }) {
+function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized, syncWindowLockState, emitWindowState, setWorkAreaMaximized, onFullscreenChange }) {
   let snapPreviewWindow = null;
   let currentSnapZone = null;
   let preSnapBounds = null;
+  let preFullscreenState = null;
 
   function ensurePreviewWindow() {
     if (snapPreviewWindow && !snapPreviewWindow.isDestroyed()) return snapPreviewWindow;
@@ -123,16 +124,93 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
     }
   }
 
+  function exitFullscreen({ restoreBounds = true } = {}) {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) {
+      preFullscreenState = null;
+      return;
+    }
+    const prev = preFullscreenState;
+    preFullscreenState = null;
+    if (typeof win.setFullScreen === 'function' && win.isFullScreen?.()) {
+      win.setFullScreen(false);
+    }
+    onFullscreenChange?.(false);
+
+    if (restoreBounds) {
+      if (prev?.wasSnapped && prev.snapZone) {
+        applyZone(prev.snapZone);
+        return;
+      }
+      if (prev?.wasMaximized) {
+        try { win.setResizable(true); } catch { }
+        win.maximize();
+        setWorkAreaMaximized?.(true);
+        const cur = win.getBounds();
+        const wa = screen.getDisplayMatching(cur)?.workArea;
+        if (wa && (cur.width > wa.width || cur.height > wa.height || cur.x < wa.x || cur.y < wa.y)) {
+          win.setBounds(wa, false);
+        }
+      } else {
+        const restoreRect = prev?.bounds || preSnapBounds;
+        setWorkAreaMaximized?.(false);
+        if (win.isMaximized?.()) win.unmaximize();
+        if (restoreRect && typeof win.setBounds === 'function') {
+          win.setBounds(restoreRect, true);
+        }
+      }
+    }
+    syncWindowLockState();
+    emitWindowState();
+  }
+
+  function toggleFullscreen() {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return false;
+    const isCurrentlyFs = Boolean(win.isFullScreen?.() || preFullscreenState?.active);
+    if (isCurrentlyFs) {
+      exitFullscreen({ restoreBounds: true });
+      return false;
+    }
+
+    hidePreview();
+    const wasMaximized = Boolean(isFullOrMaximized() && !win.isFullScreen?.());
+    const wasSnapped = Boolean(currentSnapZone);
+    const snapZone = currentSnapZone;
+    const bounds = (!wasMaximized && !wasSnapped) ? win.getBounds() : preSnapBounds;
+    if (!wasMaximized && !wasSnapped) preSnapBounds = bounds;
+    preFullscreenState = { active: true, wasMaximized, wasSnapped, snapZone, bounds };
+
+    currentSnapZone = null;
+    setWorkAreaMaximized?.(false);
+    try { win.setMinimumSize(480, 400); } catch { }
+    try { win.setResizable(true); } catch { }
+    if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
+
+    const display = screen.getDisplayMatching(win.getBounds());
+    if (typeof win.setFullScreen === 'function') win.setFullScreen(true);
+    if (display?.bounds && typeof win.setBounds === 'function') {
+      try { win.setBounds(display.bounds, false); } catch { }
+    }
+    onFullscreenChange?.(true);
+    syncWindowLockState();
+    emitWindowState();
+    return true;
+  }
+
   function applyZone(zone, displayHint) {
     const win = getWindow();
     if (!win || win.isDestroyed() || !zone) return;
 
     if (zone === 'maximize') {
+      if (win.isFullScreen?.() || preFullscreenState?.active) {
+        exitFullscreen({ restoreBounds: true });
+        return;
+      }
       if (isFullOrMaximized()) {
         setWorkAreaMaximized?.(false);
         try { win.setResizable(true); } catch { }
         if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
-        if (win.isFullScreen()) win.setFullScreen(false);
         if (win.isMaximized()) win.unmaximize();
         currentSnapZone = null;
         const restoreRect = preSnapBounds;
@@ -172,6 +250,12 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
     const rect = getSnapTargetRect(zone, wa);
     if (!rect) return;
 
+    if (win.isFullScreen?.() || preFullscreenState?.active) {
+      preFullscreenState = null;
+      if (typeof win.setFullScreen === 'function' && win.isFullScreen?.()) win.setFullScreen(false);
+      onFullscreenChange?.(false);
+    }
+
     if (!currentSnapZone && !isFullOrMaximized()) preSnapBounds = win.getBounds();
     currentSnapZone = null;
     setWorkAreaMaximized?.(false);
@@ -179,7 +263,6 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
     if (isFullOrMaximized()) {
       try { win.setResizable(true); } catch { }
       if (typeof win.setMovable === 'function') try { win.setMovable(true); } catch { }
-      if (win.isFullScreen()) win.setFullScreen(false);
       if (win.isMaximized()) win.unmaximize();
     }
     try { win.setMinimumSize(Math.min(480, rect.width), Math.min(400, rect.height)); } catch { }
@@ -203,6 +286,9 @@ function createSnapManager({ BrowserWindow, screen, getWindow, isFullOrMaximized
     showPreview,
     hidePreview,
     applyZone,
+    toggleFullscreen,
+    exitFullscreen,
+    clearPreFullscreenState: () => { preFullscreenState = null; },
     destroyPreview,
     getCurrentZone: () => currentSnapZone,
     clearCurrentZone: () => { currentSnapZone = null; },

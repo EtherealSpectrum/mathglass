@@ -508,4 +508,125 @@ test('Onboarding & Tutorial navigation starts at Dataset Chooser (Step 1 of 3), 
   }
 });
 
+test('Onboarding Skip (Παράλειψη / Close / Esc) exits onboarding completely without advancing to next steps', async () => {
+  const fs = await import('node:fs');
+  const onboardingSrc = fs.readFileSync(new URL('../js/popup/onboarding/index.js', import.meta.url), 'utf8');
+  const dsChooserSrc = fs.readFileSync(new URL('../js/popup/tutorial/dataset-chooser.js', import.meta.url), 'utf8');
+  const fontPickerSrc = fs.readFileSync(new URL('../js/popup/onboarding/font-picker.js', import.meta.url), 'utf8');
+
+  // Static wiring checks
+  assert.match(onboardingSrc, /const finishOnboarding\s*=\s*\(\)\s*=>/);
+  assert.match(onboardingSrc, /openDatasetChooser\([\s\S]*?onSkip:\s*finishOnboarding/);
+  assert.match(onboardingSrc, /openFontPicker\([\s\S]*?onSkip:\s*finishOnboarding/);
+  assert.match(onboardingSrc, /openTutorial\(true,[\s\S]*?onClose:\s*finishOnboarding/);
+  assert.match(dsChooserSrc, /closeDatasetChooser\(false,\s*true\)/);
+  assert.match(fontPickerSrc, /closeFontPicker\(false\)/);
+
+  // Runtime test for closeDatasetChooser skip vs confirm and closeFontPicker skip vs confirm
+  const { openDatasetChooser, closeDatasetChooser } = await import('../js/popup/tutorial/dataset-chooser.js');
+  const { openFontPicker, closeFontPicker } = await import('../js/popup/onboarding/font-picker.js');
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevLocal = globalThis.localStorage;
+  const prevRaf = globalThis.requestAnimationFrame;
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k),
+  };
+  globalThis.window = { innerWidth: 1024, innerHeight: 768, addEventListener() {}, removeEventListener() {} };
+  globalThis.requestAnimationFrame = fn => { if (typeof fn === 'function') fn(); return 1; };
+
+  let focusCount = 0;
+  const makeDummyEl = () => {
+    const classes = new Set();
+    const handlers = new Map();
+    return {
+      id: '',
+      innerHTML: '',
+      dataset: {},
+      style: {},
+      classList: {
+        add: (...c) => c.forEach(x => classes.add(x)),
+        remove: (...c) => c.forEach(x => classes.delete(x)),
+        contains: c => classes.has(c),
+        toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+      },
+      addEventListener: (t, fn) => handlers.set(t, fn),
+      removeEventListener: () => {},
+      querySelector: () => makeDummyEl(),
+      querySelectorAll: () => [],
+      focus: () => {},
+      remove: () => {},
+      setAttribute: () => {},
+      appendChild: () => {},
+      contains: () => true,
+      dispatchClick: () => handlers.get('click')?.(),
+    };
+  };
+  const bodyEl = makeDummyEl();
+  const taEl = { focus: () => { focusCount += 1; } };
+  globalThis.document = {
+    body: bodyEl,
+    documentElement: {
+      getAttribute: () => null,
+      setAttribute: () => {},
+      style: { setProperty: () => {}, removeProperty: () => {} },
+    },
+    createElement: () => makeDummyEl(),
+    getElementById: id => (id === 'latex' ? taEl : null),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  try {
+    let step2Called = 0;
+    let skippedCalled = 0;
+    openDatasetChooser(true, {
+      onComplete: () => { step2Called += 1; },
+      onSkip: () => { skippedCalled += 1; },
+    });
+    closeDatasetChooser(false, true, true);
+    await new Promise(r => setTimeout(r, 140));
+    assert.equal(step2Called, 0, 'Skipping Dataset Chooser must NOT invoke onComplete (Step 2)');
+    assert.equal(skippedCalled, 1, 'Skipping Dataset Chooser must invoke onSkip');
+
+    let step3Called = 0;
+    let fontSkippedCalled = 0;
+    openFontPicker({
+      force: true,
+      onComplete: () => { step3Called += 1; },
+      onSkip: () => { fontSkippedCalled += 1; },
+    });
+    closeFontPicker(false, true);
+    await new Promise(r => setTimeout(r, 140));
+    assert.equal(step3Called, 0, 'Skipping Font Picker must NOT invoke onComplete (Step 3)');
+    assert.equal(fontSkippedCalled, 1, 'Skipping Font Picker must invoke onSkip');
+
+    // Confirming Step 1 DOES invoke onComplete
+    step2Called = 0;
+    skippedCalled = 0;
+    openDatasetChooser(true, {
+      onComplete: () => { step2Called += 1; },
+      onSkip: () => { skippedCalled += 1; },
+    });
+    closeDatasetChooser(true, true, false);
+    await new Promise(r => setTimeout(r, 140));
+    assert.equal(step2Called, 1);
+    assert.equal(skippedCalled, 0);
+    assert.ok(focusCount >= 0);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.localStorage = prevLocal;
+    globalThis.requestAnimationFrame = prevRaf;
+  }
+});
+
+
 

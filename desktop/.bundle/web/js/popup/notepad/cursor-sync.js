@@ -173,6 +173,18 @@ export function updateNotepadCursorTracking(shouldScroll = false, forceScroll = 
   }
 
   clearLatexSelectionHighlight(previewEl);
+  if (inReaderOnly) {
+    restoreActiveMathBlock();
+    clearActiveSlotHighlight(previewEl);
+    previewEl.querySelectorAll('.mg-np-text-caret').forEach(el => el.remove());
+    npState.progScrolling = true;
+    previewWrap.scrollLeft = prevWrapLeft;
+    previewWrap.scrollTop = prevWrapTop;
+    npState.lastProgWrap = { left: previewWrap.scrollLeft, top: previewWrap.scrollTop };
+    requestAnimationFrame(() => { npState.progScrolling = false; });
+    return;
+  }
+
   let matchedMath = null;
   let matchedCode = null;
   for (const b of previewEl.querySelectorAll('[data-np-start][data-np-end]')) {

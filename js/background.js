@@ -6,7 +6,6 @@
     INSERT: 'latex-insert-into-page',
     TRACKER: 'latex-inject-tracker',
     CAPTURE_TAB: 'latex-capture-visible-tab',
-    TRUE_FS: 'latex-toggle-browser-fullscreen',
   };
   const CONTENT_PANEL = 'js/content/floating-panel.js';
   const CONTENT_TRACKER = 'js/content/tracker.js';
@@ -150,67 +149,12 @@
     }
   }
 
-  const preTrueFsState = new Map();
-  async function handleToggleBrowserFullscreen(sender, msg) {
-    const winApi = (typeof browser !== 'undefined' && browser.windows)
-      ? browser.windows
-      : ((typeof chrome !== 'undefined' && chrome.windows) ? chrome.windows : null);
-    if (!winApi?.get || !winApi?.update) return { ok: false, reason: 'windows-unsupported' };
-
-    const getWin = wid => new Promise((resolve, reject) => {
-      try {
-        const fn = wid != null ? winApi.get(wid, {}, w => {
-          const err = typeof chrome !== 'undefined' && chrome.runtime?.lastError;
-          if (err) reject(new Error(err.message)); else resolve(w);
-        }) : winApi.getLastFocused({}, w => {
-          const err = typeof chrome !== 'undefined' && chrome.runtime?.lastError;
-          if (err) reject(new Error(err.message)); else resolve(w);
-        });
-        if (fn && typeof fn.then === 'function') fn.then(resolve, reject);
-      } catch (e) { reject(e); }
-    });
-
-    const updateWin = (wid, info) => new Promise((resolve, reject) => {
-      try {
-        const fn = winApi.update(wid, info, w => {
-          const err = typeof chrome !== 'undefined' && chrome.runtime?.lastError;
-          if (err) reject(new Error(err.message)); else resolve(w);
-        });
-        if (fn && typeof fn.then === 'function') fn.then(resolve, reject);
-      } catch (e) { reject(e); }
-    });
-
-    try {
-      const wid = sender?.tab?.windowId ?? null;
-      const win = await getWin(wid);
-      if (!win?.id) return { ok: false, reason: 'no-window' };
-      const wantFs = typeof msg?.fullscreen === 'boolean' ? msg.fullscreen : win.state !== 'fullscreen';
-      if (wantFs) {
-        if (win.state !== 'fullscreen') {
-          preTrueFsState.set(win.id, win.state || 'normal');
-          await updateWin(win.id, { state: 'fullscreen' });
-        }
-        return { ok: true, fullscreen: true };
-      }
-      const hasSaved = preTrueFsState.has(win.id);
-      const prevState = preTrueFsState.get(win.id) || 'normal';
-      preTrueFsState.delete(win.id);
-      if (win.state === 'fullscreen' && (hasSaved || msg?.force)) {
-        await updateWin(win.id, { state: prevState === 'fullscreen' ? 'normal' : prevState });
-      }
-      return { ok: true, fullscreen: false };
-    } catch (e) {
-      return { ok: false, error: String(e?.message || e) };
-    }
-  }
-
   const ffRuntime = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime : null;
   if (ffRuntime) {
     ffRuntime.onMessage.addListener((msg, sender) => {
       if (msg?.action === MSG.INSERT) return ffInsertIntoPage(msg.code);
       if (msg?.action === MSG.TRACKER) return ffInjectTracker();
       if (msg?.action === MSG.CAPTURE_TAB) return handleCaptureTab(sender, msg);
-      if (msg?.action === MSG.TRUE_FS) return handleToggleBrowserFullscreen(sender, msg);
     });
   }
 
@@ -248,17 +192,12 @@
   if (typeof chrome !== 'undefined' && chrome.windows?.onRemoved) {
     chrome.windows.onRemoved.addListener(wid => {
       openWindows.delete(wid);
-      preTrueFsState.delete(wid);
     });
   }
   if (!ffRuntime && typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg?.action === MSG.CAPTURE_TAB) {
         handleCaptureTab(sender, msg).then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
-        return true;
-      }
-      if (msg?.action === MSG.TRUE_FS) {
-        handleToggleBrowserFullscreen(sender, msg).then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
         return true;
       }
       if (msg?.action !== MSG.TRACKER) return;

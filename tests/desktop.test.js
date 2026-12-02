@@ -810,7 +810,7 @@ test('desktop build configuration embeds valid multi-size icon.ico and 256x256 i
   assert.equal(pngBuf[25], 6); // 8-bit RGBA
 });
 
-test('P2.2 Desktop Maximize keeps Windows taskbar visible (workArea) while Ctrl+F11 toggles True Fullscreen', async () => {
+test('P2 Desktop F11 True Fullscreen covers taskbar without polling timers, restores prior bounds/state cleanly, and preserves edge resize cursors', async () => {
   const { createRequire } = await import('node:module');
   const require = createRequire(import.meta.url);
   const { createSnapManager } = require('../desktop/snap-manager.js');
@@ -818,8 +818,10 @@ test('P2.2 Desktop Maximize keeps Windows taskbar visible (workArea) while Ctrl+
   let maximized = false;
   let fullScreen = false;
   let workAreaMaximized = false;
+  let desktopFsCallbackState = false;
   let curBounds = { x: 120, y: 80, width: 920, height: 700 };
   const workArea = { x: 0, y: 0, width: 1920, height: 1032 };
+  const fullBounds = { x: 0, y: 0, width: 1920, height: 1080 };
   const setBoundsCalls = [];
 
   const mockWin = {
@@ -834,52 +836,227 @@ test('P2.2 Desktop Maximize keeps Windows taskbar visible (workArea) while Ctrl+
     setResizable() {},
     setMovable() {},
     setMinimumSize() {},
+    setFullScreen(flag) {
+      fullScreen = Boolean(flag);
+    },
     maximize() {
       maximized = true;
-      // Simulate frameless Win32 quirk expanding into taskbar 1080px
       curBounds = { x: -8, y: -8, width: 1936, height: 1096 };
     },
     unmaximize() {
       maximized = false;
     },
-    setFullScreen(flag) {
-      fullScreen = Boolean(flag);
-    },
   };
 
   const snapMgr = createSnapManager({
     BrowserWindow: function () {},
-    screen: { getDisplayMatching: () => ({ workArea }) },
+    screen: { getDisplayMatching: () => ({ workArea, bounds: fullBounds }) },
     getWindow: () => mockWin,
-    isFullOrMaximized: () => maximized || fullScreen || workAreaMaximized,
+    isFullOrMaximized: () => fullScreen || desktopFsCallbackState || maximized || workAreaMaximized,
     syncWindowLockState: () => {},
     emitWindowState: () => {},
     setWorkAreaMaximized: flag => { workAreaMaximized = Boolean(flag); },
+    onFullscreenChange: active => { desktopFsCallbackState = Boolean(active); },
   });
 
-  // 1. Plain Maximize / F11 maximizes inside display.workArea without hiding taskbar or entering fullscreen
+  // 1. Plain Maximize still clamps cleanly inside display.workArea
+  assert.equal(typeof snapMgr.toggleFullscreen, 'function');
   snapMgr.applyZone('maximize');
-  assert.equal(fullScreen, false);
   assert.equal(workAreaMaximized, true);
-  assert.deepEqual(curBounds, workArea, 'Oversized frameless maximize bounds must clamp strictly to display.workArea');
+  assert.equal(fullScreen, false);
+  assert.deepEqual(curBounds, workArea, 'Plain maximize bounds must clamp strictly to display.workArea');
 
-  // Even if OS clears win.isMaximized() after setBounds(workArea), restoring via applyZone('maximize') returns to preSnapBounds
+  // Second plain maximize restores exact preSnapBounds
   maximized = false;
   snapMgr.applyZone('maximize');
   assert.equal(workAreaMaximized, false);
   assert.deepEqual(curBounds, { x: 120, y: 80, width: 920, height: 700 });
-  assert.ok(setBoundsCalls.length >= 2);
 
-  // 2. Verify F11 vs Ctrl+F11 shortcut dispatch & desktop main.js / ipc-handlers.js separation
+  // 2. F11 True Fullscreen enters fullscreen spanning full display.bounds (including Windows taskbar)
+  assert.equal(snapMgr.toggleFullscreen(), true);
+  assert.equal(fullScreen, true);
+  assert.equal(desktopFsCallbackState, true);
+  assert.deepEqual(curBounds, fullBounds, 'True Fullscreen must cover full display bounds including taskbar');
+
+  // Second F11 exits fullscreen and restores windowed bounds
+  assert.equal(snapMgr.toggleFullscreen(), false);
+  assert.equal(fullScreen, false);
+  assert.equal(desktopFsCallbackState, false);
+  assert.deepEqual(curBounds, { x: 120, y: 80, width: 920, height: 700 });
+  assert.ok(setBoundsCalls.length >= 4);
+
+  // Entering F11 from maximized restores back to workArea-maximized cleanly
+  snapMgr.applyZone('maximize');
+  assert.equal(workAreaMaximized, true);
+  assert.equal(snapMgr.toggleFullscreen(), true);
+  assert.equal(fullScreen, true);
+  assert.deepEqual(curBounds, fullBounds);
+  assert.equal(snapMgr.toggleFullscreen(), false);
+  assert.equal(fullScreen, false);
+  assert.equal(workAreaMaximized, true);
+  assert.deepEqual(curBounds, workArea);
+
+  // 3. Verify True Fullscreen wiring across Desktop modules & CSS without polling timers
   const fs = await import('node:fs');
   const ipcSrc = fs.readFileSync(new URL('../desktop/ipc-handlers.js', import.meta.url), 'utf8');
   const mainSrc = fs.readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
   const shortcutsSrc = fs.readFileSync(new URL('../js/popup/shortcuts/index.js', import.meta.url), 'utf8');
+  const hintsSrc = fs.readFileSync(new URL('../js/popup/shortcuts/hints.js', import.meta.url), 'utf8');
+  const bridgeSrc = fs.readFileSync(new URL('../js/desktop/window-bridge.js', import.meta.url), 'utf8');
+  const cssSrc = fs.readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
 
-  assert.match(ipcSrc, /else if\s*\(action\s*===\s*'maximize'\)\s*snapManager\.applyZone\('maximize'\)/);
-  assert.match(ipcSrc, /else if\s*\(action\s*===\s*'fullscreen'\)\s*\{[\s\S]*?nextFs\s*=\s*!win\.isFullScreen\(\)[\s\S]*?win\.setFullScreen\(nextFs\)/);
-  assert.match(ipcSrc, /if\s*\(opts\??\.maximize\)\s*\{[\s\S]*?snapManager\.applyZone\('maximize'/);
-  assert.match(mainSrc, /input\.key\s*===\s*'F11'/);
-  assert.match(shortcutsSrc, /e\.key\s*===\s*'F11'[\s\S]*?wantFullscreen\s*=\s*Boolean\(e\.ctrlKey\s*\|\|\s*e\.metaKey\)[\s\S]*?winAction\(wantFullscreen\s*\?\s*'fullscreen'\s*:\s*'maximize'\)/);
+  assert.match(ipcSrc, /else if\s*\(action\s*===\s*'fullscreen'\)\s*snapManager\.toggleFullscreen\(\)/);
+  assert.match(ipcSrc, /isDesktopFullscreenActive/);
+  assert.equal(mainSrc.includes('fullscreenMonitorTimer'), false, '250ms Win32 fullscreen polling loop must stay removed');
+  assert.match(mainSrc, /syncFullscreenTaskbar/);
+  assert.match(mainSrc, /enter-full-screen/);
+  assert.match(mainSrc, /leave-full-screen/);
+  assert.match(mainSrc, /mainWindow\.setResizable\(true\)/);
+  assert.match(mainSrc, /mainWindow\.setMovable\(true\)/);
+  assert.match(shortcutsSrc, /e\.key\s*===\s*'F11'/);
+  assert.match(shortcutsSrc, /winAction\('fullscreen'\)/);
+  assert.match(hintsSrc, /Πλήρης οθόνη/);
+  assert.match(bridgeSrc, /data-fullscreen/);
+  assert.match(bridgeSrc, /maxBtn\.classList\.toggle\('active',\s*Boolean\(st\.maximized\s*\|\|\s*st\.fullscreen\)\)/);
+  assert.match(bridgeSrc, /isResizeLocked\(\)/);
+  assert.match(cssSrc, /html\[data-desktop="true"\]\[data-fullscreen="true"\]\s+\.mg-edge-handle/);
+  assert.match(cssSrc, /\.mg-edge-n\s*\{[^}]*cursor:\s*ns-resize/);
+  assert.match(cssSrc, /\.mg-edge-e\s*\{[^}]*cursor:\s*ew-resize/);
+  assert.match(cssSrc, /\.mg-edge-ne\s*\{[^}]*cursor:\s*nesw-resize/);
+  assert.match(cssSrc, /\.mg-edge-nw\s*\{[^}]*cursor:\s*nwse-resize/);
 });
+
+test('P1 Desktop Anti-Freeze: win-dwm caches unchanged backdrops & passes bRedraw=0, backdrop-sampler throttles polling, and pin-manager avoids redundant moveTop', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const { createWinDwm } = require('../desktop/win-dwm.js');
+  const { createBackdropSampler } = require('../desktop/backdrop-sampler.js');
+  const { createPinManager } = require('../desktop/pin-manager.js');
+
+  // 1. win-dwm caches identical applyDwmBackdrop calls & uses bRedraw=0 on SetWindowRgn
+  let extendCalls = 0;
+  let attrCalls = 0;
+  const setRgnRedrawArgs = [];
+  const mockKoffi = {
+    struct: () => ({}),
+    load(dll) {
+      if (dll === 'dwmapi.dll') {
+        return {
+          func(sig) {
+            if (sig.includes('DwmExtendFrameIntoClientArea')) return () => { extendCalls += 1; return 0; };
+            if (sig.includes('DwmSetWindowAttribute')) return () => { attrCalls += 1; return 0; };
+            return () => 0;
+          },
+        };
+      }
+      if (dll === 'user32.dll') {
+        return {
+          func(sig) {
+            if (sig.includes('GetWindowRect')) return (_h, out) => { out.set([0, 0, 1920, 1032]); return 1; };
+            if (sig.includes('SetWindowRgn')) return (_h, _r, redraw) => { setRgnRedrawArgs.push(redraw); return 1; };
+            return () => 0;
+          },
+        };
+      }
+      if (dll === 'gdi32.dll') {
+        return {
+          func(sig) {
+            if (sig.includes('CreateRectRgn')) return () => 999;
+            if (sig.includes('CombineRgn')) return () => 3;
+            return () => 1;
+          },
+        };
+      }
+      return { func: () => () => 0 };
+    },
+  };
+
+  const dwm = createWinDwm({ platform: 'win32', loadKoffi: () => mockKoffi });
+  const hwndBuf = Buffer.alloc(8);
+  hwndBuf.writeBigUInt64LE(12345n, 0);
+  const mockWin = { isDestroyed: () => false, getNativeWindowHandle: () => hwndBuf };
+
+  assert.equal(dwm.applyDwmBackdrop(mockWin, { acrylic: true, roundCorners: true, nonOccluding: true }), 'dwm-ok');
+  const firstExtend = extendCalls;
+  const firstAttr = attrCalls;
+  assert.ok(firstExtend > 0 && firstAttr > 0);
+  assert.deepEqual(setRgnRedrawArgs, [0], 'SetWindowRgn must pass bRedraw=0 to avoid synchronous Win32 repaint stalls');
+
+  // Repeating identical backdrop options must skip redundant DWM calls
+  assert.equal(dwm.applyDwmBackdrop(mockWin, { acrylic: true, roundCorners: true, nonOccluding: true }), 'dwm-ok');
+  assert.equal(extendCalls, firstExtend);
+  assert.equal(attrCalls, firstAttr);
+  assert.equal(setRgnRedrawArgs.length, 1);
+
+  // Changing acrylic toggles DWM once
+  assert.equal(dwm.applyDwmBackdrop(mockWin, { acrylic: false, roundCorners: true, nonOccluding: true }), 'dwm-ok');
+  assert.ok(extendCalls > firstExtend);
+
+  // 2. backdrop-sampler throttles interval (>= 650ms) and skips hidden windows
+  const fs = await import('node:fs');
+  const samplerSrc = fs.readFileSync(new URL('../desktop/backdrop-sampler.js', import.meta.url), 'utf8');
+  assert.match(samplerSrc, /return\s+config\.panelAlpha\s*<=\s*0\.25\s*\?\s*650\s*:\s*1200/);
+  let captureCount = 0;
+  const hiddenSampler = createBackdropSampler({
+    desktopCapturer: { getSources: async () => { captureCount += 1; return []; } },
+    screen: { getDisplayMatching: () => ({ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }) },
+    getWindow: () => ({
+      isDestroyed: () => false,
+      isVisible: () => false,
+      getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }),
+      webContents: { send() {} },
+    }),
+  });
+  await hiddenSampler.sampleOnce();
+  assert.equal(captureCount, 0, 'Backdrop sampler must skip desktopCapturer when window is hidden');
+
+  // 3. pin-manager watchdog checks isAlwaysOnTop() before forcing moveTop() / setAlwaysOnTop()
+  const intervals = [];
+  const timeouts = [];
+  const origSetInterval = globalThis.setInterval;
+  const origClearInterval = globalThis.clearInterval;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  globalThis.setInterval = (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; };
+  globalThis.clearInterval = () => {};
+  globalThis.setTimeout = (fn, ms) => { timeouts.push({ fn, ms }); return timeouts.length; };
+  globalThis.clearTimeout = () => {};
+  try {
+    let moveTopCalls = 0;
+    let alwaysOnTop = false;
+    const pinWin = {
+      isDestroyed: () => false,
+      isMinimized: () => false,
+      isVisible: () => true,
+      isAlwaysOnTop: () => alwaysOnTop,
+      setAlwaysOnTop(v) { alwaysOnTop = Boolean(v); },
+      moveTop() { moveTopCalls += 1; },
+    };
+    const pinMgr = createPinManager({ getWindow: () => pinWin, onStateChange: () => {} });
+    pinMgr.setPinned(true);
+    assert.equal(intervals.length, 1);
+    assert.ok(intervals[0].ms >= 1500, 'Pin watchdog interval must be >= 1500ms');
+
+    const initialMoveTops = moveTopCalls;
+    intervals[0].fn();
+    assert.equal(moveTopCalls, initialMoveTops, 'Watchdog must NOT call moveTop when isAlwaysOnTop() is already true');
+
+    pinMgr.scheduleBlurReinforcement();
+    assert.equal(timeouts.length, 1, 'Blur reinforcement must schedule only a single lightweight check');
+    timeouts[0].fn();
+    assert.equal(moveTopCalls, initialMoveTops, 'Blur check must NOT call moveTop when isAlwaysOnTop() is already true');
+
+    alwaysOnTop = false;
+    intervals[0].fn();
+    assert.equal(moveTopCalls, initialMoveTops + 1, 'Watchdog re-asserts pin only if OS dropped AlwaysOnTop');
+    pinMgr.reset();
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+});
+
+
 

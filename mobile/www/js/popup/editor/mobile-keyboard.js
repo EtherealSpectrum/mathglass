@@ -14,7 +14,7 @@ export const DEFAULT_KBD_HEIGHT_PX = DEFAULTS.mobileKbdHeight; // 236
 export const MAGNET_SNAP_RADIUS_PX = 12;
 export const CLOSE_DRAG_THRESHOLD_PX = 24;
 export const LONG_PRESS_DELAY_MS = 280;
-export const LONG_PRESS_SLIDE_DEADZONE_PX = 12;
+export const LONG_PRESS_SLIDE_DEADZONE_PX = 14;
 
 export const LONG_PRESS_VARIANTS = {
   // Greek lowercase & uppercase vowels (Gboard-style accent & diaeresis slide menu)
@@ -36,6 +36,8 @@ export const LONG_PRESS_VARIANTS = {
   // Punctuation & shared keys
   ',': [{ label: ';', ch: ';' }, { label: ':', ch: ':' }],
   '.': [{ label: ',', ch: ',' }, { label: '?', ch: '?' }, { label: '!', ch: '!' }, { label: ':', ch: ':' }],
+  '~': [{ label: '∼', before: '\\sim', after: '' }, { label: '≈', before: '\\approx', after: '' }],
+  '\\%': [{ label: '%', ch: '%' }],
 
   // LaTeX quick variants
   '+': [{ label: '−', ch: '-' }, { label: '±', before: '\\pm', after: '' }, { label: '∓', before: '\\mp', after: '' }],
@@ -86,11 +88,11 @@ const LATEX_UPPER_ROWS = [
   {
     layout: '10',
     keys: [
-      { label: 'a/b', before: '\\frac{', after: '}{}', title: 'Κλάσμα (\\frac)', cls: 'is-cmd' },
-      { label: '√x', before: '\\sqrt{', after: '}', title: 'Ρίζα (\\sqrt)', cls: 'is-cmd' },
-      { label: 'xⁿ', before: '^{', after: '}', title: 'Εκθέτης (^{})', cls: 'is-cmd' },
-      { label: 'xₙ', before: '_{', after: '}', title: 'Δείκτης (_{})', cls: 'is-cmd' },
-      { label: '{ }', before: '{', after: '}', title: 'Άγκιστρα {}', cls: 'is-accent' },
+      { label: 'a/b', tex: '\\frac{a}{b}', before: '\\frac{', after: '}{}', title: 'Κλάσμα (\\frac)', cls: 'is-cmd' },
+      { label: '√x', tex: '\\sqrt{x}', before: '\\sqrt{', after: '}', title: 'Ρίζα (\\sqrt)', cls: 'is-cmd' },
+      { label: 'xⁿ', tex: 'x^n', before: '^{', after: '}', title: 'Εκθέτης (^{})', cls: 'is-cmd' },
+      { label: 'xₙ', tex: 'x_n', before: '_{', after: '}', title: 'Δείκτης (_{})', cls: 'is-cmd' },
+      { label: '{ }', tex: '\\{\\,\\}', before: '{', after: '}', title: 'Άγκιστρα {}', cls: 'is-accent' },
       { label: '( )', before: '(', after: ')', title: 'Παρενθέσεις ()' },
       { label: '[ ]', before: '[', after: ']', title: 'Αγκύλες []' },
       { ch: '\\', title: 'Backslash (\\)', cls: 'is-accent' },
@@ -101,11 +103,11 @@ const LATEX_UPPER_ROWS = [
   {
     layout: 'edge-7-edge',
     keys: [
-      { label: '±', before: '\\pm', after: '', title: '\\pm (παρατεταμένα ∓, ·, ×)', cls: 'is-mod is-cmd', variantKey: '\\pm' },
-      { label: '\\α', before: '\\alpha', after: '', title: '\\alpha (παρατεταμένα β, γ, δ)', cls: 'is-cmd', variantKey: '\\alpha' },
-      { label: 'π', before: '\\pi', after: '', title: '\\pi (παρατεταμένα φ, λ, μ)', cls: 'is-cmd', variantKey: '\\pi' },
-      { label: 'θ', before: '\\theta', after: '', title: '\\theta (παρατεταμένα ω, σ, ε)', cls: 'is-cmd', variantKey: '\\theta' },
-      { label: '∞', before: '\\infty', after: '', title: '\\infty (παρατεταμένα ∑, ∫, ∂)', cls: 'is-cmd', variantKey: '\\infty' },
+      { label: '±', tex: '\\pm', before: '\\pm', after: '', title: '\\pm (παρατεταμένα ∓, ·, ×)', cls: 'is-mod is-cmd', variantKey: '\\pm' },
+      { label: '\\α', tex: '\\alpha', before: '\\alpha', after: '', title: '\\alpha (παρατεταμένα β, γ, δ)', cls: 'is-cmd', variantKey: '\\alpha' },
+      { label: 'π', tex: '\\pi', before: '\\pi', after: '', title: '\\pi (παρατεταμένα φ, λ, μ)', cls: 'is-cmd', variantKey: '\\pi' },
+      { label: 'θ', tex: '\\theta', before: '\\theta', after: '', title: '\\theta (παρατεταμένα ω, σ, ε)', cls: 'is-cmd', variantKey: '\\theta' },
+      { label: '∞', tex: '\\infty', before: '\\infty', after: '', title: '\\infty (παρατεταμένα ∑, ∫, ∂)', cls: 'is-cmd', variantKey: '\\infty' },
       { ch: '=', title: 'Ίσο (= · παρατεταμένα ≠, ≤, ≥, ≈)', variantKey: '=' },
       { ch: 'x', title: 'x (παρατεταμένα z, n, a, b)', variantKey: 'x' },
       { ch: 'y', title: 'y (παρατεταμένα i, j, k, t)', variantKey: 'y' },
@@ -125,21 +127,23 @@ const SYM_PAGE_1_ROWS = [
   {
     layout: '10',
     keys: [
-      { ch: '+' }, { ch: '-' },
-      { label: '×', before: '\\times', after: '', title: '\\times', cls: 'is-cmd' },
-      { label: '÷', before: '\\div', after: '', title: '\\div', cls: 'is-cmd' },
-      { ch: '=', variantKey: '=' },
-      { label: '≠', before: '\\neq', after: '', title: '\\neq', cls: 'is-cmd' },
-      { ch: '<' }, { ch: '>' },
-      { label: '≤', before: '\\le', after: '', title: '\\le', cls: 'is-cmd' },
-      { label: '≥', before: '\\ge', after: '', title: '\\ge', cls: 'is-cmd' },
+      { ch: '@' },
+      { ch: '#' },
+      { ch: '$', title: 'Μαθηματικό $', cls: 'is-accent' },
+      { ch: '_', title: 'Κάτω δείκτης (_)', cls: 'is-accent' },
+      { ch: '&' },
+      { ch: '-' },
+      { ch: '+', title: 'Συν (+ · παρατεταμένα −, ±)', variantKey: '+' },
+      { ch: '(' },
+      { ch: ')' },
+      { ch: '/' },
     ],
   },
   {
     layout: 'edge-7-edge',
     keys: [
       { action: 'sympage', label: '=\\<', title: 'Περισσότερα σύμβολα', cls: 'is-mod is-sympage' },
-      { ch: '(' }, { ch: ')' }, { ch: '[' }, { ch: ']' }, { ch: '{' }, { ch: '}' }, { ch: '%' },
+      { ch: '*' }, { ch: '"' }, { ch: '\'' }, { ch: ':' }, { ch: ';' }, { ch: '!' }, { ch: '?' },
       { action: 'backspace', label: '⌫', title: 'Διαγραφή', cls: 'is-mod is-backspace' },
     ],
   },
@@ -149,22 +153,44 @@ const SYM_PAGE_2_ROWS = [
   {
     layout: '10',
     keys: [
-      { ch: '1' }, { ch: '2' }, { ch: '3' }, { ch: '4' }, { ch: '5' },
-      { ch: '6' }, { ch: '7' }, { ch: '8' }, { ch: '9' }, { ch: '0' },
+      { ch: '~', title: '~ (παρατεταμένα ∼, ≈)', variantKey: '~' },
+      { ch: '`' },
+      { ch: '|' },
+      { label: '•', tex: '\\bullet', before: '\\bullet', after: '', title: '\\bullet', cls: 'is-cmd is-cmd-sym' },
+      { label: '√', tex: '\\sqrt{\\phantom{x}}', before: '\\sqrt{', after: '}', title: 'Ρίζα (\\sqrt{})', cls: 'is-cmd is-cmd-sym' },
+      { label: 'π', tex: '\\pi', before: '\\pi', after: '', title: '\\pi (παρατεταμένα φ, λ, μ)', cls: 'is-cmd is-cmd-sym', variantKey: '\\pi' },
+      { label: '÷', tex: '\\div', before: '\\div', after: '', title: '\\div', cls: 'is-cmd is-cmd-sym' },
+      { label: '×', tex: '\\times', before: '\\times', after: '', title: '\\times', cls: 'is-cmd is-cmd-sym' },
+      { label: '§', tex: '\\S', before: '\\S', after: '', title: '\\S', cls: 'is-cmd is-cmd-sym' },
+      { label: 'Δ', tex: '\\Delta', before: '\\Delta', after: '', title: '\\Delta', cls: 'is-cmd is-cmd-sym' },
     ],
   },
   {
     layout: '10',
     keys: [
-      { ch: '\\' }, { ch: '$' }, { ch: '^' }, { ch: '_' }, { ch: '*' },
-      { ch: '/' }, { ch: '|' }, { ch: '&' }, { ch: '#' }, { ch: '~' },
+      { label: '£', tex: '\\pounds', before: '\\pounds', after: '', title: '\\pounds', cls: 'is-cmd is-cmd-sym' },
+      { ch: '¢' },
+      { ch: '€' },
+      { ch: '¥' },
+      { ch: '^', title: 'Εκθέτης (^)', cls: 'is-accent' },
+      { label: '°', tex: '^\\circ', before: '^\\circ', after: '', title: 'Μοίρες (^\\circ)', cls: 'is-cmd is-cmd-sym' },
+      { ch: '=', title: 'Ίσο (= · παρατεταμένα ≠, ≤, ≥, ≈)', variantKey: '=' },
+      { ch: '{', title: 'Άγκιστρο ({)', cls: 'is-accent' },
+      { ch: '}', title: 'Άγκιστρο (})', cls: 'is-accent' },
+      { ch: '\\', title: 'Backslash (\\)', cls: 'is-accent' },
     ],
   },
   {
     layout: 'edge-7-edge',
     keys: [
       { action: 'sympage', label: '?123', title: 'Επιστροφή στα βασικά σύμβολα', cls: 'is-mod is-sympage active' },
-      { ch: '!' }, { ch: '?' }, { ch: ':' }, { ch: ';' }, { ch: '"' }, { ch: '\'' }, { ch: '@' },
+      { label: '%', tex: '\\%', before: '\\%', after: '', title: '\\% (παρατεταμένα: απλό %)', cls: 'is-cmd is-cmd-sym', variantKey: '\\%' },
+      { label: '©', tex: '\\copyright', before: '\\copyright', after: '', title: '\\copyright', cls: 'is-cmd is-cmd-sym' },
+      { ch: '®' },
+      { ch: '™' },
+      { label: '✓', tex: '\\checkmark', before: '\\checkmark', after: '', title: '\\checkmark', cls: 'is-cmd is-cmd-sym' },
+      { ch: '[' },
+      { ch: ']' },
       { action: 'backspace', label: '⌫', title: 'Διαγραφή', cls: 'is-mod is-backspace' },
     ],
   },
@@ -232,7 +258,6 @@ let kbdOpen = false;
 let kbdVisibleHeight = DEFAULT_KBD_HEIGHT_PX;
 let shiftMode = 'off'; // 'off' | 'once' | 'caps'
 let symPage = 0; // 0 | 1
-let lastNonSymLayer = 'latex';
 let lastLangLayer = 'el';
 let suppressAutoOpenUntil = 0;
 let lastPointerTapAt = 0;
@@ -506,6 +531,22 @@ export function getUpperRowsForLayer(layer, curSymPage = 0) {
   return LATEX_UPPER_ROWS;
 }
 
+function renderKeyTexVisual(host, tex, fallbackLabel) {
+  if (tex && typeof katex !== 'undefined' && typeof katex.render === 'function') {
+    const katexWrap = document.createElement('span');
+    katexWrap.className = 'mg-kbd-katex';
+    katexWrap.setAttribute('aria-hidden', 'true');
+    try {
+      katex.render(tex, katexWrap, { throwOnError: true, displayMode: false });
+      host.replaceChildren?.(katexWrap);
+      if (!host.replaceChildren) host.appendChild(katexWrap);
+      return true;
+    } catch { }
+  }
+  host.textContent = fallbackLabel;
+  return false;
+}
+
 function buildKeyButton(def, layer) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -513,6 +554,7 @@ function buildKeyButton(def, layer) {
   btn.setAttribute('tabindex', '-1');
 
   let variantLookup = def.variantKey || '';
+  let fallbackLabel = def.label || '';
   if (def.action === 'shift') {
     btn.classList.toggle('active', shiftMode !== 'off');
     btn.classList.toggle('is-caps', shiftMode === 'caps');
@@ -529,13 +571,20 @@ function buildKeyButton(def, layer) {
   } else if (def.ch !== undefined) {
     const displayCh = resolveKeyDisplayChar(def);
     btn.dataset.kbdChar = displayCh;
-    btn.textContent = def.label || displayCh;
+    fallbackLabel = def.label || displayCh;
     if (!variantLookup && LONG_PRESS_VARIANTS[displayCh]) {
       variantLookup = displayCh;
     }
   }
 
-  if (!btn.textContent) btn.textContent = def.label || '';
+  btn.dataset.kbdLabel = fallbackLabel;
+  if (def.tex) {
+    btn.dataset.kbdTex = def.tex;
+    renderKeyTexVisual(btn, def.tex, fallbackLabel);
+  } else {
+    btn.textContent = fallbackLabel;
+  }
+
   if (variantLookup && LONG_PRESS_VARIANTS[variantLookup]?.length) {
     btn.dataset.kbdVariants = variantLookup;
     btn.classList.add('has-variants');
@@ -544,8 +593,8 @@ function buildKeyButton(def, layer) {
   if (def.title) {
     btn.title = def.title;
     btn.setAttribute('aria-label', def.title);
-  } else if (btn.textContent) {
-    btn.setAttribute('aria-label', btn.textContent);
+  } else if (fallbackLabel) {
+    btn.setAttribute('aria-label', fallbackLabel);
   }
   btn.dataset.kbdLayerKey = layer;
   return btn;
@@ -556,7 +605,7 @@ function renderKeyboardKeys() {
   const layer = MOBILE_KBD_LAYERS.includes(state.mobileKbdLayer) ? state.mobileKbdLayer : DEFAULTS.mobileKbdLayer;
   kbdRoot.dataset.kbdLayer = layer;
 
-  const returnLayer = MOBILE_KBD_LAYERS.includes(lastNonSymLayer) && lastNonSymLayer !== 'sym' ? lastNonSymLayer : 'latex';
+  const returnLayer = lastLangLayer === 'en' ? 'en' : 'el';
 
   const rows = getUpperRowsForLayer(layer, symPage);
   const rowNodes = [];
@@ -579,15 +628,17 @@ function renderKeyboardKeys() {
     kbdUpperHost.replaceChildren?.(...rowNodes);
   }
 
-  // Sync bottom row controls: [123/ABC] [TeX] [Globe] [Spacebar ↔] [,] [.] [Enter]
+  // Sync bottom row controls: [?123/ABC] [TeX] [Globe] [Spacebar ↔] [,/ <] [./ >] [Enter]
   if (kbdBottomRow) {
+    const isSym = layer === 'sym';
+    const isSymPage2 = isSym && symPage === 1;
+
     const symBtn = kbdBottomRow.querySelector('[data-kbd-bottom="sym"]');
     if (symBtn) {
-      const isSym = layer === 'sym';
       symBtn.classList?.toggle?.('active', isSym);
       symBtn.dataset.kbdTargetLayer = isSym ? returnLayer : 'sym';
-      symBtn.textContent = isSym ? 'ABC' : '123';
-      symBtn.title = isSym ? 'Επιστροφή στα γράμματα / LaTeX' : 'Αριθμοί & Σύμβολα';
+      symBtn.textContent = isSym ? 'ABC' : '?123';
+      symBtn.title = isSym ? 'Επιστροφή στα γράμματα (ABC)' : 'Αριθμοί & Σύμβολα (?123)';
       symBtn.setAttribute?.('aria-label', symBtn.title);
       symBtn.setAttribute?.('aria-pressed', String(isSym));
     }
@@ -611,19 +662,46 @@ function renderKeyboardKeys() {
       globeBtn.setAttribute?.('aria-pressed', String(isLang));
     }
 
+    const spaceLangLabel = kbdBottomRow.querySelector('.mg-spacebar-lang');
+    if (spaceLangLabel) {
+      spaceLangLabel.textContent = lastLangLayer === 'en' ? 'QWERTY' : 'Ελληνικά';
+    }
+
     const commaBtn = kbdBottomRow.querySelector('[data-kbd-bottom="comma"]');
     const periodBtn = kbdBottomRow.querySelector('[data-kbd-bottom="period"]');
     if (commaBtn) {
-      commaBtn.dataset.kbdChar = ',';
-      commaBtn.textContent = ',';
-      commaBtn.dataset.kbdVariants = ',';
-      commaBtn.classList.add('has-variants');
+      if (isSymPage2) {
+        commaBtn.dataset.kbdChar = '<';
+        delete commaBtn.dataset.kbdVariants;
+        commaBtn.classList.remove('has-variants');
+        commaBtn.textContent = '<';
+        commaBtn.title = 'Μικρότερο (<)';
+        commaBtn.setAttribute?.('aria-label', 'Μικρότερο (<)');
+      } else {
+        commaBtn.dataset.kbdChar = ',';
+        commaBtn.dataset.kbdVariants = ',';
+        commaBtn.classList.add('has-variants');
+        commaBtn.textContent = ',';
+        commaBtn.title = 'Κόμμα (παρατεταμένα ;, :)';
+        commaBtn.setAttribute?.('aria-label', 'Κόμμα (παρατεταμένα ;, :)');
+      }
     }
     if (periodBtn) {
-      periodBtn.dataset.kbdChar = '.';
-      periodBtn.textContent = '.';
-      periodBtn.dataset.kbdVariants = '.';
-      periodBtn.classList.add('has-variants');
+      if (isSymPage2) {
+        periodBtn.dataset.kbdChar = '>';
+        delete periodBtn.dataset.kbdVariants;
+        periodBtn.classList.remove('has-variants');
+        periodBtn.textContent = '>';
+        periodBtn.title = 'Μεγαλύτερο (>)';
+        periodBtn.setAttribute?.('aria-label', 'Μεγαλύτερο (>)');
+      } else {
+        periodBtn.dataset.kbdChar = '.';
+        periodBtn.dataset.kbdVariants = '.';
+        periodBtn.classList.add('has-variants');
+        periodBtn.textContent = '.';
+        periodBtn.title = 'Τελεία (παρατεταμένα , ? ! :)';
+        periodBtn.setAttribute?.('aria-label', 'Τελεία (παρατεταμένα , ? ! :)');
+      }
     }
   }
 }
@@ -644,9 +722,11 @@ function hideKeyPopups() {
 
 function showKeyPreviewBubble(keyBtn) {
   if (!kbdPreviewPopup || !kbdRoot || !keyBtn) return;
-  const label = (keyBtn.textContent || '').trim();
-  if (!label) return;
-  kbdPreviewPopup.textContent = label;
+  const mainEl = keyBtn.querySelector?.('.mg-kbd-mainchar');
+  const label = (mainEl?.textContent || keyBtn.dataset?.kbdLabel || keyBtn.dataset?.kbdChar || keyBtn.textContent || '').trim();
+  const tex = keyBtn.dataset?.kbdTex || '';
+  if (!label && !tex) return;
+  renderKeyTexVisual(kbdPreviewPopup, tex, label);
   kbdPreviewPopup.classList.add('active');
   try {
     const rootRect = kbdRoot.getBoundingClientRect();
@@ -664,6 +744,7 @@ function openLongPressMenu(press) {
   if (!press || !kbdLongPressPopup || !kbdRoot) return;
   press.popupOpen = true;
   press.selectedIndex = 0;
+  press.hasSlidPastDeadzone = false;
   press.popupAnchorX = Number.isFinite(press.lastX) ? press.lastX : press.startX;
   if (kbdPreviewPopup) kbdPreviewPopup.classList.remove('active');
   pulseHaptic(8);
@@ -673,14 +754,15 @@ function openLongPressMenu(press) {
     press.variants.forEach((v, idx) => {
       const pill = document.createElement('button');
       pill.type = 'button';
-      pill.className = 'mg-kbd-longpress-item' + (idx === 0 ? ' is-selected' : '');
+      pill.className = 'mg-kbd-longpress-item' + (v.action ? ' is-action-pill' : '') + (idx === 0 ? ' is-selected' : '');
       pill.dataset.variantIdx = String(idx);
       pill.textContent = v.label;
-      pill.setAttribute('aria-label', v.label);
+      pill.setAttribute('aria-label', v.action === 'layer' ? 'Λειτουργία TeX (LaTeX)' : v.label);
       items.push(pill);
     });
     kbdLongPressPopup.replaceChildren?.(...items);
   }
+  kbdLongPressPopup.classList.remove('is-reversed');
   kbdLongPressPopup.classList.add('active');
   kbdLongPressPopup.dataset.selectedIdx = '0';
 
@@ -688,10 +770,27 @@ function openLongPressMenu(press) {
     const rootRect = kbdRoot.getBoundingClientRect();
     const keyRect = press.keyBtn.getBoundingClientRect();
     if (rootRect.width > 0 && keyRect.width > 0) {
-      const centerX = (keyRect.left - rootRect.left) + keyRect.width / 2;
-      const topY = (keyRect.top - rootRect.top) - 48;
-      const approxW = Math.max(44, press.variants.length * 40 + 10);
-      const clampedLeft = clamp(centerX, approxW / 2 + 6, Math.max(approxW / 2 + 6, rootRect.width - approxW / 2 - 6));
+      const keyCenterRelX = (keyRect.left - rootRect.left) + keyRect.width / 2;
+      const fingerRelX = Number.isFinite(press.popupAnchorX)
+        ? clamp(press.popupAnchorX - rootRect.left, 8, rootRect.width - 8)
+        : keyCenterRelX;
+      const topY = (keyRect.top - rootRect.top) - 52;
+      const popupRect = kbdLongPressPopup.getBoundingClientRect();
+      const popupW = popupRect?.width > 0 ? popupRect.width : Math.max(48, press.variants.length * 42 + 16);
+      const pill0Rect = items[0]?.getBoundingClientRect?.();
+      const pill0W = pill0Rect?.width > 0 ? pill0Rect.width : 38;
+
+      // Align Pill 0 directly above the finger so sliding across intermediate variants follows 1-to-1;
+      // if near the right edge and LTR overflows, reverse pills right-to-left so Pill 0 stays over the finger.
+      const pad = 6;
+      const pillCenterOffset = pad + pill0W / 2;
+      let desiredLeft = fingerRelX - pillCenterOffset;
+      if (press.variants.length > 1 && desiredLeft + popupW > rootRect.width - 6) {
+        kbdLongPressPopup.classList.add('is-reversed');
+        desiredLeft = fingerRelX - (popupW - pillCenterOffset);
+      }
+      const clampedLeft = clamp(desiredLeft, 6, Math.max(6, rootRect.width - popupW - 6));
+      kbdLongPressPopup.style.transform = 'none';
       kbdLongPressPopup.style.left = `${clampedLeft}px`;
       kbdLongPressPopup.style.top = `${topY}px`;
     }
@@ -705,36 +804,49 @@ function updateLongPressSelection(press, clientX) {
 
   const anchorX = Number.isFinite(press.popupAnchorX) ? press.popupAnchorX : press.startX;
   const dxFromAnchor = clientX - anchorX;
-  if (Math.abs(dxFromAnchor) < LONG_PRESS_SLIDE_DEADZONE_PX) {
-    if (press.selectedIndex !== 0) {
-      press.selectedIndex = 0;
-      kbdLongPressPopup.dataset.selectedIdx = '0';
-      children.forEach((node, idx) => node.classList?.toggle?.('is-selected', idx === 0));
-      pulseHaptic(3);
+  if (!press.hasSlidPastDeadzone) {
+    if (Math.abs(dxFromAnchor) < LONG_PRESS_SLIDE_DEADZONE_PX) {
+      if (press.selectedIndex !== 0) {
+        press.selectedIndex = 0;
+        kbdLongPressPopup.dataset.selectedIdx = '0';
+        children.forEach((node, idx) => node.classList?.toggle?.('is-selected', idx === 0));
+        pulseHaptic(3);
+      }
+      return;
     }
-    return;
+    press.hasSlidPastDeadzone = true;
   }
 
-  let nextIdx = 0;
-  let usedRects = false;
+  let nextIdx = press.selectedIndex;
+  let matchedByRect = false;
   try {
     let bestDist = Infinity;
+    let nearestIdx = 0;
+    let hasAnyRect = false;
     children.forEach((node, idx) => {
       const r = node.getBoundingClientRect?.();
       if (r && r.width > 0) {
-        usedRects = true;
+        hasAnyRect = true;
+        if (clientX >= r.left - 2 && clientX <= r.right + 2) {
+          nextIdx = idx;
+          matchedByRect = true;
+        }
         const cx = r.left + r.width / 2;
         const dist = Math.abs(clientX - cx);
         if (dist < bestDist) {
           bestDist = dist;
-          nextIdx = idx;
+          nearestIdx = idx;
         }
       }
     });
+    if (hasAnyRect && !matchedByRect) {
+      nextIdx = nearestIdx;
+      matchedByRect = true;
+    }
   } catch { }
 
-  if (!usedRects) {
-    const step = Math.trunc((clientX - anchorX) / 36);
+  if (!matchedByRect) {
+    const step = Math.trunc(dxFromAnchor / 36);
     nextIdx = clamp(step, 0, children.length - 1);
   }
 
@@ -749,6 +861,10 @@ function updateLongPressSelection(press, clientX) {
 function commitVariant(variant) {
   if (!variant) return;
   pulseHaptic(4);
+  if (variant.action === 'layer') {
+    setMobileKeyboardLayer(variant.targetLayer || 'latex', true);
+    return;
+  }
   if (variant.before !== undefined) {
     insertSnippetKey(variant.before, variant.after || '');
     return;
@@ -926,7 +1042,6 @@ export function setMobileKeyboardKeyScale(scale, shouldPersist = true) {
 export function setMobileKeyboardLayer(layer, shouldPersist = true) {
   const next = MOBILE_KBD_LAYERS.includes(layer) ? layer : DEFAULTS.mobileKbdLayer;
   if (next === 'el' || next === 'en') lastLangLayer = next;
-  if (next !== 'sym') lastNonSymLayer = next;
   if (next === 'sym' && state.mobileKbdLayer !== 'sym') symPage = 0;
   state.mobileKbdLayer = next;
   const sel = $('#mobile-kbd-layer-select');
@@ -984,7 +1099,7 @@ function buildBottomRow() {
   row.className = 'mg-kbd-row is-row-bottom mg-kbd-row-bottom';
   row.dataset.rowLayout = 'bottom-fixed';
 
-  // Col 1: 123 / ABC numbers & symbols switcher (bottom far left)
+  // Col 1: ?123 / ABC numbers & symbols switcher (bottom far left)
   const symBtn = document.createElement('button');
   symBtn.type = 'button';
   symBtn.className = 'mg-kbd-key is-mod is-sym-switch';
@@ -992,11 +1107,11 @@ function buildBottomRow() {
   symBtn.dataset.kbdBottom = 'sym';
   symBtn.dataset.kbdTargetLayer = 'sym';
   symBtn.setAttribute('tabindex', '-1');
-  symBtn.textContent = '123';
-  symBtn.title = 'Αριθμοί & Σύμβολα';
-  symBtn.setAttribute('aria-label', 'Αριθμοί & Σύμβολα');
+  symBtn.textContent = '?123';
+  symBtn.title = 'Αριθμοί & Σύμβολα (?123)';
+  symBtn.setAttribute('aria-label', 'Αριθμοί & Σύμβολα (?123)');
 
-  // Col 2: Compact TeX (LaTeX math mode) key right next to 123/ABC
+  // Col 2: Standalone dedicated TeX switcher key
   const latexBtn = document.createElement('button');
   latexBtn.type = 'button';
   latexBtn.className = 'mg-kbd-key is-mod is-latex-switch';
@@ -1005,10 +1120,10 @@ function buildBottomRow() {
   latexBtn.dataset.kbdTargetLayer = 'latex';
   latexBtn.setAttribute('tabindex', '-1');
   latexBtn.textContent = 'TeX';
-  latexBtn.title = 'Μαθηματικά & Εντολές LaTeX';
-  latexBtn.setAttribute('aria-label', 'Μαθηματικά & Εντολές LaTeX');
+  latexBtn.title = 'Πληκτρολόγιο LaTeX (TeX)';
+  latexBtn.setAttribute('aria-label', 'Πληκτρολόγιο LaTeX (TeX)');
 
-  // Col 3: Globe language switcher (ΕΛ ↔ EN) right left of Spacebar
+  // Col 3: Globe language switcher (ΕΛ ↔ EN)
   const globeBtn = document.createElement('button');
   globeBtn.type = 'button';
   globeBtn.className = 'mg-kbd-key is-mod is-globe';
@@ -1019,7 +1134,7 @@ function buildBottomRow() {
   globeBtn.setAttribute('aria-label', 'Εναλλαγή γλώσσας (ΕΛ ↔ EN)');
   globeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18"></path><path d="M12 3a14 14 0 0 0 0 18"></path></svg>';
 
-  // Col 4: Clean Integrated Spacebar Trackpad with double-direction arrows SVG (no language/mode text)
+  // Col 4: Clean Integrated Spacebar Trackpad with double-direction arrows SVG
   const spaceBtn = document.createElement('button');
   spaceBtn.type = 'button';
   spaceBtn.className = 'mg-kbd-key is-space mg-spacebar-trackpad';
@@ -1032,9 +1147,14 @@ function buildBottomRow() {
   spaceLabel.className = 'mg-spacebar-label mg-spacebar-arrows';
   spaceLabel.setAttribute('aria-hidden', 'true');
   spaceLabel.innerHTML = '<svg viewBox="0 0 28 14" width="22" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3L2 7l5 4"></path><path d="M2 7h24"></path><path d="M21 3l5 4-5 4"></path></svg>';
+  const spaceLangLabel = document.createElement('span');
+  spaceLangLabel.className = 'mg-spacebar-lang';
+  spaceLangLabel.setAttribute('aria-hidden', 'true');
+  spaceLangLabel.textContent = lastLangLayer === 'en' ? 'QWERTY' : 'Ελληνικά';
   spaceBtn.appendChild(spaceLabel);
+  spaceBtn.appendChild(spaceLangLabel);
 
-  // Col 5: Comma (with long-press ; :)
+  // Col 5: Comma (or '<' on =\\< page 2)
   const commaBtn = document.createElement('button');
   commaBtn.type = 'button';
   commaBtn.className = 'mg-kbd-key is-punct has-variants';
@@ -1043,9 +1163,10 @@ function buildBottomRow() {
   commaBtn.dataset.kbdVariants = ',';
   commaBtn.setAttribute('tabindex', '-1');
   commaBtn.textContent = ',';
-  commaBtn.setAttribute('aria-label', 'Κόμμα (παρατεταμένα ; :)');
+  commaBtn.title = 'Κόμμα (παρατεταμένα ;, :)';
+  commaBtn.setAttribute('aria-label', 'Κόμμα (παρατεταμένα ;, :)');
 
-  // Col 6: Period (with long-press , ? ! :)
+  // Col 6: Period (or '>' on =\\< page 2)
   const periodBtn = document.createElement('button');
   periodBtn.type = 'button';
   periodBtn.className = 'mg-kbd-key is-punct has-variants';
@@ -1054,6 +1175,7 @@ function buildBottomRow() {
   periodBtn.dataset.kbdVariants = '.';
   periodBtn.setAttribute('tabindex', '-1');
   periodBtn.textContent = '.';
+  periodBtn.title = 'Τελεία (παρατεταμένα , ? ! :)';
   periodBtn.setAttribute('aria-label', 'Τελεία (παρατεταμένα , ? ! :)');
 
   // Col 7: Enter
@@ -1068,7 +1190,7 @@ function buildBottomRow() {
   enterBtn.setAttribute('aria-label', 'Νέα γραμμή / Επιβεβαίωση');
 
   row.append(symBtn, latexBtn, globeBtn, spaceBtn, commaBtn, periodBtn, enterBtn);
-  return { row, symBtn, latexBtn, globeBtn, spaceBtn, spaceLabel };
+  return { row, symBtn, latexBtn, commaBtn, globeBtn, spaceBtn, spaceLabel };
 }
 
 function buildKeyboardRoot() {
@@ -1379,6 +1501,9 @@ export function initMobileKeyboard(ac) {
   on(kbdRoot, 'mousedown', e => e.preventDefault(), false, sig);
   on(kbdRoot, 'contextmenu', e => e.preventDefault(), false, sig);
   on(kbdRoot, 'selectstart', e => e.preventDefault(), false, sig);
+  on(kbdRoot, 'touchmove', e => {
+    if (activeKeyPress) e.preventDefault();
+  }, { passive: false }, sig);
 
   on(kbdRoot, 'pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1424,6 +1549,8 @@ export function initMobileKeyboard(ac) {
       keyBtn,
       variants,
       popupOpen: false,
+      popupReversed: false,
+      hasSlidPastDeadzone: false,
       selectedIndex: 0,
       startX: e.clientX,
       startY: e.clientY,

@@ -1,5 +1,7 @@
 package com.etherealspectrum.mathglass;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -45,6 +47,8 @@ import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity {
@@ -334,6 +338,25 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception ignored) { }
             });
             return true;
+        }
+
+        @JavascriptInterface
+        public String readClipboardText() {
+            final FutureTask<String> task = new FutureTask<>(() -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) return "";
+                ClipData clip = cm.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) return "";
+                CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
+                return text != null ? text.toString() : "";
+            });
+            runOnUiThread(task);
+            try {
+                String res = task.get(500, TimeUnit.MILLISECONDS);
+                return res != null ? res : "";
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         @JavascriptInterface

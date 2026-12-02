@@ -23,6 +23,7 @@ if (!gotSingleInstanceLock) {
 
 let mainWindow = null;
 let workAreaMaximized = false;
+let desktopFullscreen = false;
 let clampingMaximizeBounds = false;
 let globalPinRegistered = false;
 let clampWindowBoundsFn = b => b;
@@ -33,8 +34,21 @@ function setWorkAreaMaximized(flag) {
   workAreaMaximized = Boolean(flag);
 }
 
+function isDesktopFullscreenActive() {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && (desktopFullscreen || mainWindow.isFullScreen()));
+}
+
 function isFullOrMaximized() {
-  return Boolean(mainWindow && !mainWindow.isDestroyed() && (workAreaMaximized || mainWindow.isMaximized() || mainWindow.isFullScreen()));
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && (isDesktopFullscreenActive() || workAreaMaximized || mainWindow.isMaximized()));
+}
+
+function syncDesktopTaskbar() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    backdropManager.restoreTaskbar();
+    return;
+  }
+  const shouldHide = isDesktopFullscreenActive() && mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused();
+  backdropManager.syncFullscreenTaskbar(mainWindow, shouldHide);
 }
 
 const headerBlurManager = createHeaderBlurManager({
@@ -60,6 +74,10 @@ const snapManager = createSnapManager({
   getWindow: () => mainWindow,
   isFullOrMaximized,
   setWorkAreaMaximized,
+  onFullscreenChange: active => {
+    desktopFullscreen = Boolean(active);
+    syncDesktopTaskbar();
+  },
   syncWindowLockState,
   emitWindowState: () => {
     emitWindowState();
@@ -73,80 +91,12 @@ const backdropSampler = createBackdropSampler({
   getWindow: () => mainWindow,
 });
 
-let externalFullscreenActive = false;
-let fullscreenMonitorTimer = null;
-
-function isDesktopFullscreenActive() {
-  const winFs = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen());
-  return winFs || externalFullscreenActive;
-}
-
-function stopFullscreenMonitor() {
-  if (fullscreenMonitorTimer) {
-    clearInterval(fullscreenMonitorTimer);
-    fullscreenMonitorTimer = null;
-  }
-}
-
-function getIgnoredDisplayHwnds() {
-  const hwnd = headerBlurManager.getHwnd();
-  return hwnd ? [hwnd] : [];
-}
-
-function syncFullscreenTaskbarState() {
-  if (process.platform !== 'win32') return;
-  const shouldHide = Boolean(
-    mainWindow &&
-    !mainWindow.isDestroyed() &&
-    mainWindow.isVisible() &&
-    !mainWindow.isMinimized() &&
-    isDesktopFullscreenActive()
-  );
-  backdropManager.syncFullscreenTaskbar(mainWindow, shouldHide);
-}
-
-function checkExternalFullscreen() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const detected = backdropManager.isDisplayFullscreen(mainWindow, getIgnoredDisplayHwnds());
-  if (detected !== externalFullscreenActive) {
-    externalFullscreenActive = detected;
-    emitWindowState();
-    applyDesktopBlurState();
-    return;
-  }
-  syncFullscreenTaskbarState();
-}
-
-function syncFullscreenMonitor() {
-  const shouldWatch = Boolean(
-    process.platform === 'win32' &&
-    mainWindow &&
-    !mainWindow.isDestroyed() &&
-    mainWindow.isVisible() &&
-    !mainWindow.isMinimized()
-  );
-  if (shouldWatch) {
-    if (!fullscreenMonitorTimer) {
-      fullscreenMonitorTimer = setInterval(checkExternalFullscreen, 250);
-    }
-  } else {
-    stopFullscreenMonitor();
-    if (externalFullscreenActive) externalFullscreenActive = false;
-    backdropManager.restoreTaskbar();
-  }
-}
-
 function applyDesktopBlurState(nextState) {
-  const cornerRound = !isFullOrMaximized() && !snapManager.getCurrentZone();
-  if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) {
-    externalFullscreenActive = backdropManager.isDisplayFullscreen(mainWindow, getIgnoredDisplayHwnds());
-  }
-  const fullscreen = isDesktopFullscreenActive();
-  backdropManager.apply(mainWindow, { ...(nextState || {}), cornerRound, fullscreen });
+  const fs = isDesktopFullscreenActive();
+  const cornerRound = !fs && !isFullOrMaximized() && !snapManager.getCurrentZone();
+  backdropManager.apply(mainWindow, { ...(nextState || {}), cornerRound, fullscreen: fs });
   headerBlurManager.sync();
-  syncFullscreenMonitor();
-  syncFullscreenTaskbarState();
-  backdropSampler.nudge(0);
+  backdropSampler.nudge(150);
 }
 
 function resolveWebAsset(...segments) {
@@ -177,7 +127,7 @@ async function loadBoundsClamp() {
   }
 }
 
-// Keep native resizable/movable unlocked so Windows DWM maximize/unmaximize never jams.
+// Always keep native resizable/movable unlocked so Windows DWM and Taskbar live previews never jam.
 function syncWindowLockState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try { mainWindow.setResizable(true); } catch { }
@@ -188,9 +138,10 @@ function syncWindowLockState() {
 
 function emitWindowState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  const fs = isDesktopFullscreenActive();
   mainWindow.webContents.send('mathglass:window-state', {
-    maximized: isFullOrMaximized(),
-    fullscreen: isDesktopFullscreenActive(),
+    maximized: !fs && isFullOrMaximized(),
+    fullscreen: fs,
     snapped: Boolean(snapManager.getCurrentZone()),
     snapZone: snapManager.getCurrentZone(),
     alwaysOnTop: pinManager.isPinned(),
@@ -257,7 +208,7 @@ function createWindow() {
     applyDesktopBlurState();
     syncWindowLockState();
     emitWindowState();
-    backdropSampler.nudge(0);
+    backdropSampler.nudge(120);
   });
 
   win.webContents.on('before-input-event', (event, input) => {
@@ -271,12 +222,12 @@ function createWindow() {
       win.webContents.send('mathglass:shortcut', { code: 'KeyF', key: 'f', ctrlKey: true, altKey: false, shiftKey: false });
       return;
     }
-    if ((input.code === 'F11' || input.key === 'F11') && !input.alt && !input.shift) {
+    if ((input.code === 'F11' || input.key === 'F11') && !(input.control || input.meta) && !input.alt && !input.shift) {
       event.preventDefault();
       win.webContents.send('mathglass:shortcut', {
         code: 'F11',
         key: 'F11',
-        ctrlKey: Boolean(input.control || input.meta),
+        ctrlKey: false,
         altKey: false,
         shiftKey: false,
       });
@@ -294,14 +245,13 @@ function createWindow() {
     applyDesktopBlurState();
   };
   win.on('maximize', () => {
-    if (!win.isFullScreen()) {
-      workAreaMaximized = true;
-      const cur = win.getBounds();
-      const wa = screen.getDisplayMatching(cur)?.workArea;
-      if (wa && (cur.width > wa.width || cur.height > wa.height || cur.x < wa.x || cur.y < wa.y)) {
-        clampingMaximizeBounds = true;
-        try { win.setBounds(wa, false); } finally { clampingMaximizeBounds = false; }
-      }
+    if (isDesktopFullscreenActive()) return;
+    workAreaMaximized = true;
+    const cur = win.getBounds();
+    const wa = screen.getDisplayMatching(cur)?.workArea;
+    if (wa && (cur.width > wa.width || cur.height > wa.height || cur.x < wa.x || cur.y < wa.y)) {
+      clampingMaximizeBounds = true;
+      try { win.setBounds(wa, false); } finally { clampingMaximizeBounds = false; }
     }
     onStateChange();
   });
@@ -310,18 +260,27 @@ function createWindow() {
     onStateChange();
   });
   win.on('enter-full-screen', () => {
+    desktopFullscreen = true;
     workAreaMaximized = false;
+    const display = screen.getDisplayMatching(win.getBounds());
+    if (display?.bounds) {
+      try { win.setBounds(display.bounds, false); } catch { }
+    }
+    syncDesktopTaskbar();
     onStateChange();
   });
-  win.on('leave-full-screen', onStateChange);
+  win.on('leave-full-screen', () => {
+    desktopFullscreen = false;
+    snapManager.clearPreFullscreenState?.();
+    syncDesktopTaskbar();
+    onStateChange();
+  });
   win.on('moved', () => {
-    checkExternalFullscreen();
     headerBlurManager.syncPosition();
-    backdropSampler.nudge(0);
+    backdropSampler.nudge(180);
   });
   win.on('resized', () => {
     applyDesktopBlurState();
-    backdropSampler.nudge(0);
   });
   win.on('will-resize', event => { if (isFullOrMaximized()) event.preventDefault(); });
   win.on('will-move', (event, newBounds) => {
@@ -333,63 +292,56 @@ function createWindow() {
     }
   });
   win.on('blur', () => {
-    checkExternalFullscreen();
+    backdropManager.restoreTaskbar();
     if (pinManager.isPinned()) pinManager.scheduleBlurReinforcement();
-    headerBlurManager.syncPosition();
-    syncFullscreenTaskbarState();
   });
   win.on('focus', () => {
-    checkExternalFullscreen();
+    syncDesktopTaskbar();
     if (pinManager.isPinned()) pinManager.applyAggressive(false);
     headerBlurManager.syncPosition();
-    syncFullscreenTaskbarState();
-    backdropSampler.nudge(0);
+    backdropSampler.nudge(150);
   });
   win.on('minimize', () => {
-    headerBlurManager.hide();
-    syncFullscreenMonitor();
     backdropManager.restoreTaskbar();
+    headerBlurManager.hide();
   });
   win.on('hide', () => {
-    headerBlurManager.hide();
-    syncFullscreenMonitor();
     backdropManager.restoreTaskbar();
+    headerBlurManager.hide();
   });
   win.on('show', () => {
     applyDesktopBlurState();
+    syncDesktopTaskbar();
     if (pinManager.isPinned()) pinManager.applyAggressive(true);
     headerBlurManager.syncPosition();
-    backdropSampler.nudge(0);
   });
   win.on('restore', () => {
     applyDesktopBlurState();
     syncWindowLockState();
+    syncDesktopTaskbar();
     emitWindowState();
     if (pinManager.isPinned()) pinManager.applyAggressive(true);
     headerBlurManager.syncPosition();
-    backdropSampler.nudge(0);
   });
   win.on('always-on-top-changed', (_e, isOnTop) => {
     if (pinManager.isReasserting()) return;
     if (pinManager.isPinned() && !isOnTop) {
       pinManager.applyAggressive(true);
       headerBlurManager.syncPosition();
-      syncFullscreenTaskbarState();
       return;
     }
     emitWindowState();
     headerBlurManager.syncPosition();
-    syncFullscreenTaskbarState();
   });
   win.on('closed', () => {
     if (mainWindow !== win) return;
-    stopFullscreenMonitor();
-    externalFullscreenActive = false;
+    desktopFullscreen = false;
     backdropManager.restoreTaskbar();
     headerBlurManager.destroy();
     pinManager.reset();
     snapManager.destroyPreview();
     snapManager.clearCurrentZone();
+    snapManager.clearPreFullscreenState?.();
     backdropSampler.stop();
     resetDragSession();
     mainWindow = null;
@@ -441,12 +393,7 @@ if (gotSingleInstanceLock) {
     });
   });
 
-  app.on('before-quit', () => {
-    backdropManager.restoreTaskbar();
-  });
-
   app.on('will-quit', () => {
-    stopFullscreenMonitor();
     backdropManager.restoreTaskbar();
     headerBlurManager.destroy();
     pinManager.clearTimers();
@@ -455,12 +402,7 @@ if (gotSingleInstanceLock) {
     try { globalShortcut.unregisterAll(); } catch { }
   });
 
-  process.once('exit', () => {
-    try { backdropManager.restoreTaskbar(); } catch { }
-  });
-
   app.on('window-all-closed', () => {
-    backdropManager.restoreTaskbar();
     if (process.platform !== 'darwin') app.quit();
   });
 }

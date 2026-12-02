@@ -22,9 +22,13 @@ export function mountDesktopResizeHandles(desktop) {
     window.removeEventListener('pointercancel', onUp, true);
   };
 
+  const isResizeLocked = () =>
+    document.documentElement.getAttribute('data-maximized') === 'true' ||
+    document.documentElement.getAttribute('data-fullscreen') === 'true';
+
   const onMove = e => {
     if (!dragState) return;
-    if (document.documentElement.getAttribute('data-maximized') === 'true') {
+    if (isResizeLocked()) {
       onUp();
       return;
     }
@@ -57,11 +61,11 @@ export function mountDesktopResizeHandles(desktop) {
     el.dataset.dir = dir;
     el.setAttribute('aria-hidden', 'true');
     el.addEventListener('pointerdown', async e => {
-      if (e.button !== 0 || document.documentElement.getAttribute('data-maximized') === 'true') return;
+      if (e.button !== 0 || isResizeLocked()) return;
       e.preventDefault();
       e.stopPropagation();
       const bounds = await desktop.getBounds();
-      if (!bounds || document.documentElement.getAttribute('data-maximized') === 'true') return;
+      if (!bounds || isResizeLocked()) return;
       dragState = { dir, sx: e.screenX, sy: e.screenY, bounds };
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
@@ -90,7 +94,7 @@ export function bindDesktopBridge(ac) {
     document.documentElement.setAttribute('data-maximized', st.maximized ? 'true' : 'false');
     document.documentElement.setAttribute('data-fullscreen', st.fullscreen ? 'true' : 'false');
     document.documentElement.setAttribute('data-snapped', st.snapped ? 'true' : 'false');
-    if (st.maximized) cancelEdgeDrag?.();
+    if (st.maximized || st.fullscreen) cancelEdgeDrag?.();
     const pinBtn = $('#desktop-pin-btn');
     const maxBtn = $('#desktop-max-btn');
     if (pinBtn) {
@@ -98,10 +102,10 @@ export function bindDesktopBridge(ac) {
       pinBtn.setAttribute('aria-pressed', String(Boolean(st.alwaysOnTop)));
     }
     if (maxBtn) {
-      maxBtn.classList.toggle('active', Boolean(st.maximized));
-      maxBtn.title = st.maximized
-        ? 'Επαναφορά παραθύρου (F11)'
-        : 'Μεγιστοποίηση παραθύρου (F11) / Πλήρης οθόνη (Ctrl+F11)';
+      maxBtn.classList.toggle('active', Boolean(st.maximized || st.fullscreen));
+      maxBtn.title = st.fullscreen
+        ? 'Έξοδος από πλήρη οθόνη (F11)'
+        : (st.maximized ? 'Επαναφορά παραθύρου' : 'Μεγιστοποίηση / Πλήρης οθόνη (F11)');
     }
     document.querySelectorAll('.mg-snap-tile[data-snap-zone]').forEach(tile => {
       tile.classList.toggle('is-active', tile.getAttribute('data-snap-zone') === st.snapZone);

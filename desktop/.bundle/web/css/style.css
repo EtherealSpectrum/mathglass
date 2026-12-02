@@ -3393,7 +3393,8 @@ html[data-desktop="true"] .mg-snap-wrap {
   background: transparent;
 }
 
-html[data-desktop="true"][data-maximized="true"] .mg-edge-handle {
+html[data-desktop="true"][data-maximized="true"] .mg-edge-handle,
+html[data-desktop="true"][data-fullscreen="true"] .mg-edge-handle {
   display: none !important;
   pointer-events: none !important;
 }
@@ -4126,6 +4127,9 @@ button.primary:hover {
   max-width: min(92vw, 340px);
   max-height: 220px;
   overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 4px;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -4157,6 +4161,7 @@ button.primary:hover {
   font-size: 11.5px;
   text-align: left;
   cursor: pointer;
+  touch-action: pan-y;
 }
 .latex-ac-item:hover,
 .latex-ac-item.active {

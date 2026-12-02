@@ -23,7 +23,7 @@ export const SHORTCUT_HINTS = [
   ['#preview-toggle', 'Alt+P', 'Εμφάνιση/Απόκρυψη ζωντανής προεπισκόπησης'],
   ['#desktop-pin-btn', 'Alt+Shift+P', 'Πάντα σε πρώτο πλάνο'],
   ['#desktop-min-btn', 'Alt+Shift+M', 'Ελαχιστοποίηση παραθύρου'],
-  ['#desktop-max-btn', 'F11 / Ctrl+F11', 'Μεγιστοποίηση παραθύρου (F11) / Πλήρης οθόνη (Ctrl+F11)'],
+  ['#desktop-max-btn', 'F11', 'Μεγιστοποίηση / Πλήρης οθόνη'],
   ['#desktop-close-btn', 'Alt+Shift+Q', 'Κλείσιμο παραθύρου'],
   ['#layout-picker .layout-trigger', 'Alt+L', 'Διάταξη προεπισκόπησης'],
   ['#notepad-layout-picker .layout-trigger', 'Alt+L', 'Διάταξη προεπισκόπησης'],

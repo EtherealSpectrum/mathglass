@@ -51,12 +51,13 @@ function createPinManager({ getWindow, onStateChange }) {
     pinBlurTimers = [];
     if (!isAlwaysOnTopPinned) return;
 
-    applyAggressive(true);
-    for (const delay of [50, 160, 350, 750]) {
-      pinBlurTimers.push(setTimeout(() => {
-        if (isAlwaysOnTopPinned) applyAggressive(true);
-      }, delay));
-    }
+    pinBlurTimers.push(setTimeout(() => {
+      const cur = getWindow();
+      if (!isAlwaysOnTopPinned || !cur || cur.isDestroyed()) return;
+      if (cur.isMinimized() || !cur.isVisible()) return;
+      if (typeof cur.isAlwaysOnTop === 'function' && cur.isAlwaysOnTop()) return;
+      applyAggressive(false);
+    }, 120));
   }
 
   function setPinned(nextPinned, { fromGlobalShortcut = false } = {}) {
@@ -78,8 +79,9 @@ function createPinManager({ getWindow, onStateChange }) {
           const cur = getWindow();
           if (!isAlwaysOnTopPinned || !cur || cur.isDestroyed()) return;
           if (cur.isMinimized() || !cur.isVisible()) return;
-          applyAggressive(!cur.isAlwaysOnTop());
-        }, 500);
+          if (typeof cur.isAlwaysOnTop === 'function' && cur.isAlwaysOnTop()) return;
+          applyAggressive(true);
+        }, 1500);
       }
     } else {
       clearTimers();

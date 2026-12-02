@@ -294,11 +294,36 @@ body.notepad-open.notepad-reader-mode.notepad-reader-edit #notepad-preview-outer
 :root[data-desktop="true"][data-maximized="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-view,
 :root[data-desktop="true"][data-maximized="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-preview-outer,
 :root[data-desktop="true"][data-maximized="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-preview-outer.hidden,
+:root[data-desktop="true"][data-fullscreen="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-view,
+:root[data-desktop="true"][data-fullscreen="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-preview-outer,
+:root[data-desktop="true"][data-fullscreen="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-preview-outer.hidden,
 :root[data-desktop="true"][data-snapped="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-view,
 :root[data-desktop="true"][data-snapped="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-preview-outer,
 :root[data-desktop="true"][data-snapped="true"] body.notepad-open.notepad-reader-mode:not(.notepad-reader-edit) #notepad-preview-outer.hidden {
   border-radius: 0 !important;
   clip-path: none !important;
+}
+
+/* Απόκρυψη κέρσορα, διακεκομμένων πλαισίων (slot hints) & κενών πλαισίων στη Λειτουργία Ανάγνωσης */
+body.notepad-open.notepad-reader-mode .mg-katex-caret,
+body.notepad-open.notepad-reader-mode .mg-np-text-caret,
+body.notepad-open.notepad-reader-mode .mg-slot-overlay,
+body.notepad-open.notepad-reader-mode .mg-slot-box,
+body.notepad-open.notepad-reader-mode #notepad-preview .rule[style*="#8b7bfe"],
+body.notepad-open.notepad-reader-mode #notepad-preview .katex-rule[style*="#8b7bfe"],
+body.notepad-open.notepad-reader-mode #notepad-preview .rule[style*="139, 123, 254"],
+body.notepad-open.notepad-reader-mode #notepad-preview .katex-rule[style*="139, 123, 254"] {
+  display: none !important;
+  visibility: hidden !important;
+  animation: none !important;
+}
+
+body.notepad-open.notepad-reader-mode .np-math-active,
+body.notepad-open.notepad-reader-mode .np-math-empty-box {
+  background: transparent !important;
+  background-color: transparent !important;
+  outline: none !important;
+  border-color: transparent !important;
 }
 
 :root[data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {

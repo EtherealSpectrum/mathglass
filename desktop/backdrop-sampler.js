@@ -121,6 +121,8 @@ function createBackdropSampler({ desktopCapturer, screen, getWindow }) {
   let timer = null;
   let nudgeTimer = null;
   let inFlight = false;
+  let lastCaptureAt = 0;
+  const MIN_AUTO_CAPTURE_GAP_MS = 280;
 
   function isSamplingEnabled() {
     return Boolean(config.transparent && config.enabled !== false && config.panelAlpha <= SAMPLER_MAX_PANEL_ALPHA);
@@ -143,13 +145,19 @@ function createBackdropSampler({ desktopCapturer, screen, getWindow }) {
   }
 
   function getPollIntervalMs() {
-    return config.panelAlpha <= 0.25 ? 90 : 240;
+    return config.panelAlpha <= 0.25 ? 650 : 1200;
   }
 
   function scheduleNext() {
     if (timer) clearTimeout(timer);
     if (!isSamplingEnabled()) return;
-    timer = setTimeout(() => { void sampleOnce(); }, getPollIntervalMs());
+    timer = setTimeout(() => {
+      if (Date.now() - lastCaptureAt < MIN_AUTO_CAPTURE_GAP_MS) {
+        scheduleNext();
+        return;
+      }
+      void sampleOnce();
+    }, getPollIntervalMs());
   }
 
   async function sampleOnce() {
@@ -159,19 +167,25 @@ function createBackdropSampler({ desktopCapturer, screen, getWindow }) {
     }
     if (inFlight) return;
     const win = getWindow?.();
-    if (!win || win.isDestroyed() || (typeof win.isMinimized === 'function' && win.isMinimized())) {
+    if (
+      !win ||
+      win.isDestroyed() ||
+      (typeof win.isMinimized === 'function' && win.isMinimized()) ||
+      (typeof win.isVisible === 'function' && !win.isVisible())
+    ) {
       scheduleNext();
       return;
     }
     if (!desktopCapturer || typeof desktopCapturer.getSources !== 'function' || !screen) return;
 
     inFlight = true;
+    lastCaptureAt = Date.now();
     try {
       const bounds = win.getBounds();
       const display = screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay();
       const db = display?.bounds || { x: 0, y: 0, width: 1280, height: 800 };
-      const thumbW = Math.max(160, Math.min(480, Math.round(db.width * 0.25)));
-      const thumbH = Math.max(100, Math.min(320, Math.round(db.height * 0.25)));
+      const thumbW = Math.max(120, Math.min(240, Math.round(db.width * 0.125)));
+      const thumbH = Math.max(80, Math.min(160, Math.round(db.height * 0.125)));
       const sources = await desktopCapturer.getSources({
         types: ['screen'],
         thumbnailSize: { width: thumbW, height: thumbH },
@@ -235,18 +249,21 @@ function createBackdropSampler({ desktopCapturer, screen, getWindow }) {
       clearTimeout(nudgeTimer);
       nudgeTimer = null;
     }
-    if (delayMs <= 0) {
+    const elapsed = Date.now() - lastCaptureAt;
+    const effectiveDelay = delayMs > 0 ? Math.max(delayMs, Math.max(0, MIN_AUTO_CAPTURE_GAP_MS - elapsed)) : 0;
+    if (effectiveDelay <= 0) {
       void sampleOnce();
       return;
     }
     nudgeTimer = setTimeout(() => {
       nudgeTimer = null;
       void sampleOnce();
-    }, delayMs);
+    }, effectiveDelay);
   }
 
   function stop() {
     clearTimers();
+    lastCaptureAt = 0;
     lastEmittedActive = null;
     lastEmittedPolarity = null;
   }

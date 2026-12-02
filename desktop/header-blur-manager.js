@@ -168,16 +168,20 @@ function createHeaderBlurManager({
     const pinned = Boolean(isPinned?.());
     const bounds = computeHeaderBounds(mainWin, st);
     const roundCorners = st.cornerRound !== false;
+    const pinChanged = lastAlwaysOnTop !== pinned;
     syncAlwaysOnTop(headerWin, pinned);
 
     const boundsKey = `${bounds.x},${bounds.y},${bounds.width},${bounds.height}`;
     const targetBounds = boundsKey !== lastBoundsKey ? bounds : null;
     lastBoundsKey = boundsKey;
+    const needReposition = Boolean(targetBounds || pinChanged || (typeof headerWin.isVisible === 'function' && !headerWin.isVisible()));
 
-    if (winDwm && typeof winDwm.placeWindowBehind === 'function') {
-      winDwm.placeWindowBehind(headerWin, mainWin, targetBounds);
-    } else if (targetBounds) {
-      try { headerWin.setBounds?.(targetBounds, false); } catch { }
+    if (needReposition) {
+      if (winDwm && typeof winDwm.placeWindowBehind === 'function') {
+        winDwm.placeWindowBehind(headerWin, mainWin, targetBounds);
+      } else if (targetBounds) {
+        try { headerWin.setBounds?.(targetBounds, false); } catch { }
+      }
     }
     if (targetBounds) {
       syncBackdrop(headerWin, roundCorners, true);

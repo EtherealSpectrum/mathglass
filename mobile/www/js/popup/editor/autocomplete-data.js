@@ -259,10 +259,10 @@ export function getAutocompleteCatalog() {
  * @param {string} query - Query without leading backslash.
  * @param {Array<object>} [catalog] - Optional catalog override.
  * @param {string[]} [recentList] - Optional MRU command names.
- * @param {number} [limit=12] - Max results.
+ * @param {number} [limit=Infinity] - Optional max results limit.
  * @returns {Array<object>} Ranked autocomplete entries.
  */
-export function filterAutocompleteCommands(query, catalog = getAutocompleteCatalog(), recentList = getAcRecentList(), limit = 12) {
+export function filterAutocompleteCommands(query, catalog = getAutocompleteCatalog(), recentList = getAcRecentList(), limit = Infinity) {
   const qNorm = normalizeSearchStr(String(query ?? '').replace(/^\\+/, ''));
   if (!qNorm) return [];
   const qSlashNorm = '\\' + qNorm;
@@ -283,5 +283,6 @@ export function filterAutocompleteCommands(query, catalog = getAutocompleteCatal
   }
 
   scored.sort((a, b) => b.score - a.score || a.item.cmd.length - b.item.cmd.length);
-  return scored.slice(0, limit).map(x => x.item);
+  const out = (Number.isFinite(limit) && limit > 0) ? scored.slice(0, limit) : scored;
+  return out.map(x => x.item);
 }

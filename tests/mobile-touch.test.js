@@ -1131,12 +1131,18 @@ test('Mobile Keyboard Gboard CSS, single-line Notepad Action Bar, Android tutori
 
   const addCss = fs.readFileSync(path.join(root, 'css/v350-additions.css'), 'utf8');
   assert.equal(/\.mg-utility-bar\b/.test(addCss), false, 'Legacy .mg-utility-bar CSS must be deleted');
-  assert.match(addCss, /\.mg-mobile-keyboard\s*\{/);
-  assert.match(addCss, /\.mg-kbd-sheet\s*\{/);
+  assert.match(addCss, /\.mg-mobile-keyboard\s*\{[^}]*touch-action:\s*none;/s);
+  assert.match(addCss, /\.mg-kbd-sheet\s*\{[^}]*touch-action:\s*none;/s);
   assert.match(addCss, /\.mg-mobile-keyboard\.is-partially-lowered/);
   assert.match(addCss, /\.mg-kbd-topbar\s*\{[^}]*grid-template-columns:\s*1fr\s+auto\s+1fr/s);
   assert.match(addCss, /\.mg-kbd-top-history\s*\{[^}]*grid-column:\s*2;[^}]*justify-self:\s*center/s);
-  assert.match(addCss, /\.mg-kbd-row\.is-row-bottom\s*\{[^}]*grid-template-columns:\s*1\.05fr\s+0\.95fr\s+0\.90fr\s+3\.30fr\s+0\.72fr\s+0\.72fr\s+1\.26fr/s);
+  assert.match(addCss, /\.mg-kbd-row\.is-row-bottom\s*\{[^}]*grid-template-columns:\s*1\.08fr\s+0\.92fr\s+0\.88fr\s+3\.30fr\s+0\.72fr\s+0\.72fr\s+1\.28fr/s);
+  assert.match(addCss, /\.mg-kbd-key\.is-latex-switch\s*\{/);
+  assert.match(addCss, /\.mg-kbd-key\.is-cmd\.is-cmd-sym\s*\{/);
+  assert.match(addCss, /\.mg-kbd-key\.is-sympage\s*\{/);
+  assert.equal(/\.mg-kbd-key\.is-comma-tex\b/.test(addCss), false);
+  assert.equal(/\.mg-kbd-subhint\b/.test(addCss), false);
+  assert.match(addCss, /\.mg-kbd-longpress-popup\.is-reversed\s*\{[^}]*flex-direction:\s*row-reverse;/s);
   assert.match(addCss, /\.mg-spacebar-arrows\s+svg\s*\{/);
   assert.match(addCss, /\.mg-history-btn\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
   assert.match(addCss, /\.mg-kbd-key\s*\{[^}]*touch-action:\s*none;/s);
@@ -1158,7 +1164,7 @@ test('Mobile Keyboard Gboard CSS, single-line Notepad Action Bar, Android tutori
   assert.deepEqual(kbdStep.targets, ['#mg-mobile-keyboard', '.mg-kbd-reopen-bar']);
   assert.equal(kbdStep.optionalTargets, true);
   assert.match(kbdStep.body, /Undo\s*\/\s*Redo/);
-  assert.match(kbdStep.body, /123\/ABC/);
+  assert.match(kbdStep.body, /\?123\/ABC/);
   assert.match(kbdStep.body, /TeX/);
   assert.match(kbdStep.body, /Υδρόγειο/);
   assert.match(kbdStep.body, /Spacebar/);
