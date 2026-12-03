@@ -50,8 +50,6 @@
   <img src="screenshots/android_editor.png" width="260" alt="MathGlass Android — Επεξεργαστής εξισώσεων">
   &nbsp;
   <img src="screenshots/android_notepad.png" width="260" alt="MathGlass Android — Σημειωματάριο phpBB">
-  &nbsp;
-  <img src="screenshots/android_for_mathematica.gr.png" width="260" alt="MathGlass Android — Λειτουργία Web στο mathematica.gr">
 </p>
 
 ---
