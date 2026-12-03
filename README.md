@@ -147,6 +147,7 @@
   &nbsp;&nbsp;
   <img src="screenshots/android_notepad.png" width="280" alt="MathGlass Android — Σημειωματάριο phpBB">
   &nbsp;&nbsp;
+  <img src="screenshots/android_for_mathematica.gr.png" width="280" alt="MathGlass Android — Λειτουργία Web στο mathematica.gr">
 </p>
 
 ### 🪟 Παράθυρο & Διαφάνεια
