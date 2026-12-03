@@ -24,6 +24,12 @@ export {
 
 const TUTORIAL_SEEN_KEY = 'latex_tutorial_seen';
 
+const isExtIframe =
+  typeof window !== 'undefined' &&
+  window.parent !== window &&
+  !window.mathglassDesktop?.isDesktop &&
+  (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:');
+
 let els = null;
 let tutorialOpen = false;
 let currentStepIdx = 0;
@@ -35,6 +41,19 @@ let tempRevealedEls = [];
 let tutorialOnboardingStep = false;
 let tutorialOnClose = null;
 let tutorialOnBack = null;
+let currentHostRect = null;
+
+function syncHostTutorialState(active, targets = null, token = stepPrepToken) {
+  if (!isExtIframe) return;
+  try {
+    window.parent.postMessage({
+      type: 'latex-panel-tutorial-state',
+      active: Boolean(active),
+      targets: Array.isArray(targets) ? targets : null,
+      token,
+    }, '*');
+  } catch { }
+}
 
 function restoreTempRevealed() {
   while (tempRevealedEls.length) {
@@ -92,9 +111,11 @@ function goToStep(idx) {
   currentStepIdx = bounded;
   const step = activeSteps[bounded];
   const token = ++stepPrepToken;
+  currentHostRect = null;
 
   applyStepMode(step.mode);
   revealTargetsForStep(step);
+  syncHostTutorialState(true, step.targets || null, token);
   renderStepCardHtml(els?.cardEl, step, bounded, total, {
     isOnboardingStep: tutorialOnboardingStep,
     canGoBackFromFirst: Boolean(tutorialOnboardingStep && tutorialOnBack),
@@ -112,7 +133,7 @@ function goToStep(idx) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       if (!tutorialOpen || token !== stepPrepToken || !els) return;
-      positionCardAndSpotlight(els, step);
+      positionCardAndSpotlight(els, step, currentHostRect);
     });
   });
 }
@@ -171,6 +192,8 @@ export function closeTutorial(markSeen = true) {
   if (!tutorialOpen) return;
   tutorialOpen = false;
   stepPrepToken++;
+  currentHostRect = null;
+  syncHostTutorialState(false, null, stepPrepToken);
   restoreTempRevealed();
 
   if (markSeen) {
@@ -270,16 +293,30 @@ export function init(ac) {
     posRaf = requestAnimationFrame(() => {
       posRaf = 0;
       const step = activeSteps[currentStepIdx];
-      if (step && els) positionCardAndSpotlight(els, step);
+      if (step && els) {
+        if (isExtIframe) syncHostTutorialState(true, step.targets || null, stepPrepToken);
+        positionCardAndSpotlight(els, step, currentHostRect);
+      }
     });
   };
   on(window, 'resize', reposition, false, sig);
+
+  on(window, 'message', e => {
+    const d = e.data;
+    if (!d || d.type !== 'latex-panel-tutorial-host-rect') return;
+    if (!tutorialOpen || !els || d.token !== stepPrepToken) return;
+    currentHostRect = d.rect || null;
+    const step = activeSteps[currentStepIdx];
+    if (step) positionCardAndSpotlight(els, step, currentHostRect);
+  }, false, sig);
 
   sig.addEventListener('abort', () => {
     cleanupDatasetChooser();
     restoreTempRevealed();
     if (posRaf) cancelAnimationFrame(posRaf);
     tutorialOpen = false;
+    currentHostRect = null;
+    syncHostTutorialState(false, null, stepPrepToken);
     tutorialOnboardingStep = false;
     tutorialOnClose = null;
     tutorialOnBack = null;

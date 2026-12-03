@@ -1091,8 +1091,6 @@ export function setMobileKeyboardLayer(layer, shouldPersist = true) {
   if (next === 'sym' && state.mobileKbdLayer !== 'sym') symPage = 0;
   closeClipboardPanel();
   state.mobileKbdLayer = next;
-  const sel = $('#mobile-kbd-layer-select');
-  if (sel && sel.value !== next) sel.value = next;
   renderKeyboardKeys();
   if (shouldPersist) set(KEYS.mobileKbdLayer, next);
   else mirrorSet(KEYS.mobileKbdLayer, next);

@@ -60,21 +60,28 @@
 
   const existing = document.getElementById(PANEL_ID);
   if (existing) {
+    existing.id = '';
+    existing.style.display = 'none';
+    existing.style.pointerEvents = 'none';
     const f = existing.querySelector('iframe');
     try { f?.contentWindow?.postMessage({ type: M_SAVE }, '*'); } catch { }
     if (typeof window.__latexPanelCleanup === 'function') {
       try { window.__latexPanelCleanup(); } catch { }
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      existing.remove();
-      document.getElementById(STYLE_ID)?.remove();
-      window.__latexPanelMounted = false;
-    }));
+    setTimeout(() => {
+      try { existing.remove(); } catch { }
+    }, 50);
+    document.getElementById(STYLE_ID)?.remove();
+    window.__latexPanelMounted = false;
     return;
   }
 
   if (window.__latexPanelMounted) return;
   window.__latexPanelMounted = true;
+  const mountedAt = Date.now();
+  let tutorialActive = false;
+  let tutorialTargets = null;
+  let tutorialToken = 0;
 
   const listeners = [];
   const add = (t, e, f, o) => { t.addEventListener(e, f, o); listeners.push([t, e, f, o]); };
@@ -267,6 +274,32 @@
       border: none;
       box-shadow: none !important;
     }
+    #${PANEL_ID} .lfp-tut-bar-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      overflow: hidden;
+      pointer-events: auto;
+    }
+    #${PANEL_ID} .lfp-tut-bar-overlay.active {
+      display: block;
+    }
+    #${PANEL_ID} .lfp-tut-bar-overlay.is-full {
+      background: rgba(8, 10, 18, 0.58);
+    }
+    #${PANEL_ID} .lfp-tut-spotlight {
+      position: absolute;
+      border-radius: 9px;
+      border: 2px solid var(--lfp-accent);
+      box-shadow:
+        0 0 0 9999px rgba(8, 10, 18, 0.58),
+        0 0 0 4px var(--lfp-accent-soft);
+      pointer-events: none;
+      display: none;
+      box-sizing: border-box;
+      transition: left 0.2s ease, top 0.2s ease, width 0.2s ease, height 0.2s ease;
+    }
   `;
     (document.head || document.documentElement).appendChild(st);
   }
@@ -393,7 +426,7 @@
     transition: 'height .18s ease, box-shadow .18s ease', userSelect: 'none'
   });
   Object.assign(handle.style, {
-    minHeight: HANDLE_H + 'px', height: 'auto', flexShrink: '0', cursor: 'grab', display: 'flex', flexWrap: 'nowrap',
+    position: 'relative', minHeight: HANDLE_H + 'px', height: 'auto', flexShrink: '0', cursor: 'grab', display: 'flex', flexWrap: 'nowrap',
     alignItems: 'center', padding: '5px 6px 5px 10px', gap: '6px', fontSize: '12px', fontWeight: '700',
     fontFamily: 'var(--lfp-sans)', boxShadow: 'none', textShadow: 'none',
     touchAction: 'none', borderBottom: '1px solid rgba(128,128,128,0.18)', overflow: 'hidden', whiteSpace: 'nowrap'
@@ -408,7 +441,12 @@
     btnSettings, btnRecent, btnNotepad, btnTransp, sliderWrap, transpVal, btnBlur,
     btnPreview, btnToolbar, btnActions, btnTheme, btnTutorial, divider, btnMin, btnFull, btnClose
   );
-  handle.append(titleSpan, controlsGroup);
+  const tutOverlay = document.createElement('div');
+  tutOverlay.className = 'lfp-tut-bar-overlay';
+  const tutSpotlight = document.createElement('div');
+  tutSpotlight.className = 'lfp-tut-spotlight';
+  tutOverlay.appendChild(tutSpotlight);
+  handle.append(titleSpan, controlsGroup, tutOverlay);
 
   Object.assign(iframe.style, { flex: '1', width: '100%', border: 'none', display: 'block', background: 'transparent' });
   Object.assign(resizeHandle.style, {
@@ -424,7 +462,10 @@
     if (readerModeActive) return;
     const availForTitle = (wrapper.offsetWidth || geo.width) - (controlsGroup.scrollWidth || 0) - 24;
     titleSpan.style.display = availForTitle < 48 ? 'none' : '';
-    requestAnimationFrame(syncPanelAnchors);
+    requestAnimationFrame(() => {
+      syncPanelAnchors();
+      if (tutorialActive) syncTutorialHostHighlight(tutorialTargets, tutorialToken, true);
+    });
   };
   const syncReaderHeaderVisibility = active => {
     const next = Boolean(active);
@@ -451,6 +492,85 @@
   const postToPanel = msg => {
     try { iframe.contentWindow?.postMessage(msg, '*'); } catch { }
   };
+  const closeFloatingPanelForToggle = () => {
+    try { iframe.contentWindow?.postMessage({ type: M_SAVE }, '*'); } catch { }
+    wrapper.id = '';
+    wrapper.style.display = 'none';
+    wrapper.style.pointerEvents = 'none';
+    teardown();
+    setTimeout(() => {
+      try { wrapper.remove(); } catch { }
+    }, 50);
+  };
+  const HOST_TUTORIAL_TARGET_MAP = {
+    '#settings-toggle': btnSettings,
+    '#recent-toggle': btnRecent,
+    '#notepad-toggle': btnNotepad,
+    '#theme-toggle': btnTheme,
+    '#tutorial-toggle': btnTutorial,
+  };
+  function syncTutorialHostHighlight(targets, token = tutorialToken, shouldPost = true) {
+    if (!tutorialActive || minimized || readerModeActive) {
+      tutOverlay.classList.remove('active', 'is-full');
+      tutSpotlight.style.display = 'none';
+      if (shouldPost) {
+        postToPanel({ type: 'latex-panel-tutorial-host-rect', token, rect: null });
+      }
+      return;
+    }
+    const list = Array.isArray(targets) ? targets : [];
+    let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+    let found = 0;
+    for (const sel of list) {
+      const btn = HOST_TUTORIAL_TARGET_MAP[sel];
+      if (!btn) continue;
+      const cs = getComputedStyle(btn);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      const r = btn.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      minL = Math.min(minL, r.left);
+      minT = Math.min(minT, r.top);
+      maxR = Math.max(maxR, r.right);
+      maxB = Math.max(maxB, r.bottom);
+      found++;
+    }
+    tutOverlay.classList.add('active');
+    if (found > 0) {
+      const hRect = handle.getBoundingClientRect();
+      const iRect = iframe.getBoundingClientRect();
+      const pad = 3;
+      const sLeft = Math.max(2, Math.min(minL - hRect.left - pad, hRect.width - 12));
+      const sTop = Math.max(1, Math.min(minT - hRect.top - pad, hRect.height - 10));
+      const sRight = Math.min(hRect.width - 2, Math.max(sLeft + 8, maxR - hRect.left + pad));
+      const sBottom = Math.min(hRect.height - 1, Math.max(sTop + 8, maxB - hRect.top + pad));
+      tutOverlay.classList.remove('is-full');
+      tutSpotlight.style.display = 'block';
+      tutSpotlight.style.left = Math.round(sLeft) + 'px';
+      tutSpotlight.style.top = Math.round(sTop) + 'px';
+      tutSpotlight.style.width = Math.round(sRight - sLeft) + 'px';
+      tutSpotlight.style.height = Math.round(sBottom - sTop) + 'px';
+      if (shouldPost) {
+        postToPanel({
+          type: 'latex-panel-tutorial-host-rect',
+          token,
+          rect: {
+            left: (minL - pad) - iRect.left,
+            top: (minT - pad) - iRect.top,
+            right: (maxR + pad) - iRect.left,
+            bottom: (maxB + pad) - iRect.top,
+            width: (maxR - minL) + pad * 2,
+            height: (maxB - minT) + pad * 2,
+          },
+        });
+      }
+    } else {
+      tutSpotlight.style.display = 'none';
+      tutOverlay.classList.add('is-full');
+      if (shouldPost) {
+        postToPanel({ type: 'latex-panel-tutorial-host-rect', token, rect: null });
+      }
+    }
+  }
   const focusEditorInPanel = () => {
     try { iframe.focus({ preventScroll: true }); } catch { try { iframe.focus(); } catch { } }
     postToPanel({ type: M_ACTION, action: 'focus-editor' });
@@ -464,19 +584,27 @@
     const inPanel = wrapper.contains(ae) || ae === iframe;
     const onBarePage = !minimized && (!ae || ae === document.body || ae === document.documentElement);
     const isMod = e.ctrlKey || e.metaKey;
+    const isToggleShortcut = isMod && e.shiftKey && !e.altKey && e.code === 'KeyY';
+    if (isToggleShortcut && (inPanel || !minimized)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (Date.now() - mountedAt > 250) closeFloatingPanelForToggle();
+      return;
+    }
     const isPanelAlt = e.altKey && !isMod && !e.shiftKey && /^(Key[NCTOBKPSRMELFXGWIHAVQUYZJ]|Digit[0-9]|Slash|Equal|Minus|NumpadAdd|NumpadSubtract|Numpad[0-9])$/.test(e.code);
     const isPanelAltShift = e.altKey && !isMod && e.shiftKey && /^(Key[ABCHSIGEDLP]|Backspace|Equal|Minus|NumpadAdd|NumpadSubtract|Digit0|Numpad0)$/.test(e.code);
     const isPanelCtrl = inPanel && isMod && !e.altKey && (e.key === 'Enter' || /^(Key[BFIKU]|Backslash)$/.test(e.code) || (e.shiftKey && /^(Key[FX]|Digit[78])$/.test(e.code)));
     const isPanelEsc = inPanel && e.key === 'Escape';
     const isPanelF1 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F1';
     const isPanelF11 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F11';
+    const isTutorialNav = tutorialActive && inPanel && !isMod && !e.altKey && !e.shiftKey && /^(ArrowLeft|ArrowRight)$/.test(e.code);
     if (isPanelF11) {
       e.preventDefault();
       e.stopPropagation();
       btnFull.click();
       return;
     }
-    if ((inPanel || (onBarePage && (isPanelAlt || isPanelAltShift))) && (isPanelAlt || isPanelAltShift || isPanelCtrl || isPanelEsc || isPanelF1)) {
+    if ((inPanel || (onBarePage && (isPanelAlt || isPanelAltShift))) && (isPanelAlt || isPanelAltShift || isPanelCtrl || isPanelEsc || isPanelF1 || isTutorialNav)) {
       e.preventDefault();
       e.stopPropagation();
       if (e.altKey) suppressHostAltKeyup = true;
@@ -492,7 +620,7 @@
         settingsLeft: anchorLeftFor(btnSettings),
         recentLeft: anchorLeftFor(btnRecent),
       });
-      requestAnimationFrame(focusEditorInPanel);
+      if (!tutorialActive && !isPanelF1) requestAnimationFrame(focusEditorInPanel);
     }
   }, true);
   add(window, 'keyup', e => {
@@ -1075,6 +1203,17 @@
       syncPanelAnchors();
       return;
     }
+    if (d?.type === 'latex-panel-toggle-close') {
+      if (Date.now() - mountedAt > 250) closeFloatingPanelForToggle();
+      return;
+    }
+    if (d?.type === 'latex-panel-tutorial-state') {
+      tutorialActive = Boolean(d.active);
+      tutorialTargets = Array.isArray(d.targets) ? d.targets : null;
+      tutorialToken = Number(d.token) || 0;
+      syncTutorialHostHighlight(tutorialTargets, tutorialToken, true);
+      return;
+    }
     if (d?.type === 'latex-panel-ext-polarity' && transparency >= 90) {
       if (d.active === false) {
         pixelSamplerActive = false;
@@ -1262,7 +1401,7 @@
 
   let drag = null;
   add(handle, 'pointerdown', e => {
-    if (e.button !== 0 || fullscreen || e.target.closest('button, input')) return;
+    if (e.button !== 0 || fullscreen || e.target.closest('button, input, .lfp-tut-bar-overlay')) return;
     postToPanel({ type: M_ACTION, action: 'close-popups' });
     drag = { x: e.clientX, y: e.clientY, l: wrapper.offsetLeft, t: wrapper.offsetTop };
     handle.setPointerCapture(e.pointerId);

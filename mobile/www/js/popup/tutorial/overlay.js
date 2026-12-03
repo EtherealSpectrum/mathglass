@@ -45,7 +45,7 @@ export function createTutorialOverlay() {
   return { overlayEl, backdropEl, spotlightEl, cardEl };
 }
 
-export function positionCardAndSpotlight(els, step) {
+export function positionCardAndSpotlight(els, step, hostRect = null) {
   const { overlayEl, backdropEl, spotlightEl, cardEl } = els;
   if (!overlayEl || !spotlightEl || !cardEl || !backdropEl) return;
   const vw = window.innerWidth || document.documentElement.clientWidth || 640;
@@ -84,6 +84,22 @@ export function positionCardAndSpotlight(els, step) {
     else top = spaceBelow >= spaceAbove ? clamp(sBottom + gap, 12, Math.max(12, vh - ch - 12)) : clamp(sTop - ch - gap, 12, Math.max(12, vh - ch - 12));
 
     const left = clamp(sLeft + sWidth / 2 - cw / 2, 12, Math.max(12, vw - cw - 12));
+    cardEl.style.left = `${Math.round(left)}px`;
+    cardEl.style.top = `${Math.round(top)}px`;
+    cardEl.style.visibility = 'visible';
+  } else if (hostRect && Number.isFinite(hostRect.left) && Number.isFinite(hostRect.width)) {
+    spotlightEl.style.display = 'none';
+    backdropEl.classList.add('mg-tut-backdrop--full');
+    cardEl.style.visibility = 'hidden';
+    cardEl.style.display = 'flex';
+    const cardRect = cardEl.getBoundingClientRect();
+    const cw = cardRect.width || Math.min(350, vw - 24);
+    const ch = cardRect.height || 200;
+    const gap = 12;
+    const anchorBottom = Math.max(0, Number(hostRect.bottom) || 0);
+    const top = clamp(anchorBottom + gap, 10, Math.max(10, vh - ch - 12));
+    const centerX = Number(hostRect.left) + Number(hostRect.width) / 2;
+    const left = clamp(centerX - cw / 2, 12, Math.max(12, vw - cw - 12));
     cardEl.style.left = `${Math.round(left)}px`;
     cardEl.style.top = `${Math.round(top)}px`;
     cardEl.style.visibility = 'visible';

@@ -873,9 +873,9 @@ body.is-kbd-resizing {
 
 .mg-kbd-topbar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: 0;
   min-height: 30px;
   margin-bottom: 5px;
   flex-shrink: 0;
@@ -883,12 +883,11 @@ body.is-kbd-resizing {
 
 .mg-kbd-top-history {
   grid-column: 1;
-  justify-self: end;
+  justify-self: center;
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-right: clamp(16px, 5.5vw, 30px);
+  justify-content: center;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -1486,7 +1485,9 @@ body.is-kbd-resizing {
 }
 
 .mg-kbd-tool-btn.mg-history-btn {
-  padding: 0 7px;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
 }
 
 .mg-kbd-tool-btn.mg-history-btn:disabled {

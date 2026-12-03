@@ -212,9 +212,6 @@ export function bindControls(ac) {
     e.stopPropagation();
     setMobileKeyboardHaptic(state.mobileKbdHaptic === false, true);
   }, false, sig);
-  on($('#mobile-kbd-layer-select'), 'change', e => {
-    setMobileKeyboardLayer(e.target.value, true);
-  }, false, sig);
   on($('#mobile-kbd-size-down'), 'click', () => {
     setMobileKeyboardKeyScale((Number(state.mobileKbdKeyScale) || DEFAULTS.mobileKbdKeyScale) - LIMITS.mobileKbdKeyScale.step, true);
   }, false, sig);

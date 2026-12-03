@@ -46,6 +46,19 @@ export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, sched
     toolbar.toggleSymbolSearch();
     return true;
   }
+  if (e.shiftKey && e.code === 'KeyY') {
+    const isExt = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
+    if (isExt) {
+      if (!isFromHost) e.preventDefault?.();
+      if (window.parent !== window) {
+        try { window.parent.postMessage({ type: 'latex-panel-toggle-close' }, '*'); } catch { }
+      } else {
+        const rt = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime : (typeof chrome !== 'undefined' ? chrome.runtime : null);
+        try { rt?.sendMessage?.({ action: 'latex-toggle-editor' })?.catch?.(() => { }); } catch { }
+      }
+      return true;
+    }
+  }
   if (inNotepad && isNpFocused && e.shiftKey) {
     if (e.code === 'KeyX') { if (!isFromHost) e.preventDefault?.(); $('[data-bb-wrap="[s]|[/s]|διαγραφή"]')?.click(); scheduleEditorFocus(false); return true; }
     if (e.code === 'Digit8') { if (!isFromHost) e.preventDefault?.(); $('#phpbb-list-ul')?.click(); scheduleEditorFocus(false); return true; }
