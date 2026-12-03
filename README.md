@@ -1,4 +1,4 @@
-# MathGlass `v3.8.0`
+# MathGlass `v3.8.1`
 
 **Αιωρούμενος επεξεργαστής εξισώσεων LaTeX & υβριδικό σημειωματάριο phpBB** για **Browser**, **Windows Desktop** και **Android**.
 
