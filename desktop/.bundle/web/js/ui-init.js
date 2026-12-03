@@ -5,9 +5,12 @@
     try {
         const tg = document.getElementById('toggle-group');
         const sb = document.getElementById('settings-btn');
-        if (tg && sb && localStorage.getItem('latex_settings_collapsed') === 'true') {
-            tg.classList.add('hidden');
-            sb.classList.add('active');
+        const settingsCollapsedRaw = localStorage.getItem('latex_settings_collapsed');
+        const settingsCollapsed = settingsCollapsedRaw === null ? true : (settingsCollapsedRaw === 'true');
+        if (tg) tg.classList.toggle('hidden', settingsCollapsed);
+        if (sb) {
+            sb.classList.toggle('active', settingsCollapsed);
+            sb.setAttribute('aria-expanded', settingsCollapsed ? 'false' : 'true');
         }
 
         const applyToggle = (id, key) => {

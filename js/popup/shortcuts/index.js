@@ -12,12 +12,20 @@ export function closeActiveOverlays() {
     window.__closeFontPicker?.(false);
     return true;
   }
+  if (window.__isEnginePickerOpen?.()) {
+    window.__closeEnginePicker?.(false, true);
+    return true;
+  }
   if (window.__isDatasetChooserOpen?.()) {
     window.__closeDatasetChooser?.(false, true);
     return true;
   }
   if (window.__isTutorialOpen?.()) {
     window.__closeTutorial?.(true);
+    return true;
+  }
+  if (window.__isWebBrowserOpen?.()) {
+    window.__closeWebBrowser?.();
     return true;
   }
   if (window.__isLatexAutocompleteOpen?.()) {
@@ -87,8 +95,10 @@ if (typeof window !== 'undefined') {
 function isTextOverlayOpen() {
   return Boolean(
     window.__isFontPickerOpen?.() ||
+    window.__isEnginePickerOpen?.() ||
     window.__isDatasetChooserOpen?.() ||
     window.__isTutorialOpen?.() ||
+    window.__isWebBrowserOpen?.() ||
     document.body.classList.contains('notepad-reader-mode') ||
     $('#toolbar-search-bar')?.classList.contains('active') ||
     $('#matrix-modal')?.classList.contains('active') ||
@@ -119,8 +129,22 @@ if (typeof window !== 'undefined') window.__focusActiveEditor = () => scheduleEd
 
 function handleShortcutEvent(e, isFromHost = false) {
   if (window.__isFontPickerOpen?.()) return Boolean(window.__handleFontPickerKey?.(e));
+  if (window.__isEnginePickerOpen?.()) return Boolean(window.__handleEnginePickerKey?.(e));
   if (window.__isDatasetChooserOpen?.()) return Boolean(window.__handleDatasetChooserKey?.(e));
   if (window.__isTutorialOpen?.()) return Boolean(window.__handleTutorialKey?.(e));
+  if (window.__isWebBrowserOpen?.()) {
+    if (e.code === 'KeyW' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (!isFromHost) e.preventDefault?.();
+      window.__closeWebBrowser?.();
+      return true;
+    }
+    if (e.key === 'Escape') {
+      if (!isFromHost) e.preventDefault?.();
+      window.__closeWebBrowser?.();
+      return true;
+    }
+    return false;
+  }
 
   if (e.key === 'F1' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (!isFromHost) e.preventDefault?.();

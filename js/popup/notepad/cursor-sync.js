@@ -25,7 +25,7 @@ export function applyPlainSelectionHighlight(previewEl) {
       if (el.classList.contains('np-sel-start')) { inSel = true; return; }
       if (el.classList.contains('np-sel-end')) { inSel = false; return; }
       if (el.classList.contains('np-math-display') || el.classList.contains('np-math-inline') ||
-          el.classList.contains('katex-mathml') || el.classList.contains('mg-sel-overlay') ||
+          el.classList.contains('katex-mathml') || el.tagName === 'MJX-ASSISTIVE-MML' || el.classList.contains('mg-sel-overlay') ||
           el.classList.contains('mg-np-text-caret') || el.classList.contains('np-pos')) return;
       for (let i = 0; i < el.childNodes.length; i++) walk(el.childNodes[i]);
       return;

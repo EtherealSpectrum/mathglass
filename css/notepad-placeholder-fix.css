@@ -311,6 +311,8 @@ body.notepad-open.notepad-reader-mode .mg-slot-overlay,
 body.notepad-open.notepad-reader-mode .mg-slot-box,
 body.notepad-open.notepad-reader-mode #notepad-preview .rule[style*="#8b7bfe"],
 body.notepad-open.notepad-reader-mode #notepad-preview .katex-rule[style*="#8b7bfe"],
+body.notepad-open.notepad-reader-mode #notepad-preview rect[fill="#8b7bfe"],
+body.notepad-open.notepad-reader-mode #notepad-preview g[fill="#8b7bfe"],
 body.notepad-open.notepad-reader-mode #notepad-preview .rule[style*="139, 123, 254"],
 body.notepad-open.notepad-reader-mode #notepad-preview .katex-rule[style*="139, 123, 254"] {
   display: none !important;

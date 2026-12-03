@@ -2,6 +2,7 @@
 //
 // Σχεδιάζει overlay rects πάνω από τους επιλεγμένους χαρακτήρες χρησιμοποιώντας
 // τις probe θέσεις. Δεν αλλάζει το DOM του KaTeX.
+import { isEngineReady } from '../math-engine.js';
 import { readLatexTokenEnd, findMatchingBraceEnd } from '../latex/parsing.js';
 import { getCachedProbes } from './probe-measure.js';
 
@@ -178,7 +179,7 @@ export function clearLatexSelectionHighlight(liveRoot) {
 }
 
 function highlightSingleKatex(texSource, tStart, tEnd, liveRoot, liveKatexEl, { displayMode, alignLeft, buildBalancedCandidate }) {
-  if (typeof katex === 'undefined' || !katex?.renderToString) return false;
+  if (!isEngineReady()) return false;
 
   const computeAndRender = source => {
     const [snappedStart, snappedEnd] = snapSelectionBounds(source, tStart, tEnd);
@@ -249,7 +250,7 @@ export function applyLatexSelectionHighlight(rawMath, selStart, selEnd, liveRoot
     }
     if (validWrap && tStart < validLen && validLen > 0) {
       const validTex = trimmed.slice(0, validLen);
-      const validKatex = validWrap.querySelector('.katex-display > .katex, .katex');
+      const validKatex = validWrap.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex');
       if (validKatex) {
         return highlightSingleKatex(validTex, tStart, Math.min(tEnd, validLen), validWrap, validKatex, {
           displayMode,
@@ -262,12 +263,12 @@ export function applyLatexSelectionHighlight(rawMath, selStart, selEnd, liveRoot
   }
 
   const standaloneTail = liveRoot.querySelector('.katex-error-tail');
-  if (standaloneTail && !liveRoot.querySelector('.katex')) {
+  if (standaloneTail && !liveRoot.querySelector('mjx-container, .katex')) {
     wrapErrorTailSelection(standaloneTail, tStart, tEnd);
     return true;
   }
 
-  const liveKatexEl = liveRoot.querySelector('.katex-display > .katex, .katex');
+  const liveKatexEl = liveRoot.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex');
   if (!liveKatexEl) return false;
 
   return highlightSingleKatex(trimmed, tStart, tEnd, liveRoot, liveKatexEl, {

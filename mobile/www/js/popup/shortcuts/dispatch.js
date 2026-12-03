@@ -47,8 +47,9 @@ export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, sched
     return true;
   }
   if (e.shiftKey && e.code === 'KeyY') {
+    const isInline = document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
     const isExt = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
-    if (isExt) {
+    if (isExt && !isInline) {
       if (!isFromHost) e.preventDefault?.();
       if (window.parent !== window) {
         try { window.parent.postMessage({ type: 'latex-panel-toggle-close' }, '*'); } catch { }
@@ -295,6 +296,22 @@ export function handleAltShortcuts(e, isFromHost, inNotepad, scheduleEditorFocus
       if (!isFromHost) e.preventDefault?.();
       $('#preview-size-auto-badge')?.click();
       scheduleEditorFocus(false);
+      return true;
+    case 'KeyW':
+      if (!window.mathglassDesktop?.isDesktop &&
+        typeof location !== 'undefined' &&
+        (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:')) {
+        return false;
+      }
+      if (!isFromHost) e.preventDefault?.();
+      if (window.mathglassDesktop?.isDesktop) {
+        if (typeof window.mathglassDesktop.toggleForum === 'function') window.mathglassDesktop.toggleForum();
+        else window.mathglassDesktop.openForum?.();
+      } else if (typeof window.MathGlassAndroid?.openForumBrowser === 'function') {
+        window.MathGlassAndroid.openForumBrowser('');
+      } else {
+        window.__toggleWebBrowser?.();
+      }
       return true;
   }
   return false;

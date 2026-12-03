@@ -172,7 +172,9 @@ export function openTutorial(force = true, options = {}) {
     location.protocol === 'capacitor:' ||
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
   );
-  activeSteps = getAllStepDefinitions({ isDesktop, isMobile });
+  const isExtension = !isDesktop && !isMobile &&
+    (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:');
+  activeSteps = getAllStepDefinitions({ isDesktop, isMobile, isExtension });
   currentStepIdx = 0;
   tutorialOpen = true;
 

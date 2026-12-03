@@ -1,4 +1,5 @@
 import { $, on } from '../../core/dom.js';
+import { render as renderMath, resolveItemForEngine } from '../../core/math-engine.js';
 import {
   normalizeSearchStr,
   extractPrimaryCommands,
@@ -34,7 +35,8 @@ function getSymbolSearchIndex() {
     const groupsList = dsFn() || [];
     for (const tb of groupsList) {
       for (const grp of tb.groups || []) {
-        for (const item of grp.items || []) {
+        for (const rawItem of grp.items || []) {
+          const item = resolveItemForEngine(rawItem);
           const sigKey = `${item.action || ''}|${item.matrixType || ''}|${(item.before || '').trim()}|${(item.after || '').trim()}|${item.label || ''}`;
           const cmds = extractPrimaryCommands(item);
           const cmdsNorm = cmds.map(c => normalizeSearchStr(c));
@@ -133,13 +135,13 @@ export function renderSymbolSearchResults(query) {
   searchSelectedIdx = 0;
 
   if (!matches.length) {
-    resultsEl.innerHTML = '<div class="toolbar-search-empty">Δεν βρέθηκαν αντίστοιχα σύμβολα KaTeX.</div>';
+    resultsEl.innerHTML = '<div class="toolbar-search-empty">Δεν βρέθηκαν αντίστοιχα σύμβολα LaTeX.</div>';
     return;
   }
 
   const frag = document.createDocumentFragment();
   matches.forEach((entry, idx) => {
-    const { item } = entry;
+    const item = resolveItemForEngine(entry.item);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'toolbar-search-item' + (idx === 0 ? ' is-selected' : '');
@@ -149,7 +151,7 @@ export function renderSymbolSearchResults(query) {
     const symSpan = document.createElement('span');
     symSpan.className = 'toolbar-search-sym';
     if (item.render) {
-      try { katex.render(item.render, symSpan, { throwOnError: false }); } catch { symSpan.textContent = item.label || item.before || '?'; }
+      try { renderMath(item.render, symSpan, { throwOnError: false, displayMode: false }); } catch { symSpan.textContent = item.label || item.before || '?'; }
     } else {
       symSpan.textContent = item.label || item.before || '?';
     }

@@ -1,4 +1,5 @@
 // Active slot highlighting — δείχνει το τρέχον ενεργό {slot} με διακεκομμένο πλαίσιο.
+import { renderToString as renderMathToString, isEngineReady } from '../math-engine.js';
 import {
   readLatexTokenEnd,
   findMatchingBraceEnd,
@@ -289,7 +290,7 @@ const SLOT_BOX_CACHE_MAX = 160;
 export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, options = {}) {
   if (!liveRoot) return false;
   clearActiveSlotHighlight(liveRoot);
-  if (typeof katex === 'undefined' || !katex?.renderToString) return false;
+  if (!isEngineReady()) return false;
   if (typeof rawMath !== 'string' || !rawMath.length || typeof cursorOffset !== 'number') return false;
 
   const leadLen = rawMath.length - rawMath.trimStart().length;
@@ -307,7 +308,7 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
     injectLatexCaret = null,
   } = options;
 
-  const liveKatexEl = liveRoot.querySelector('.katex-display > .katex, .katex');
+  const liveKatexEl = liveRoot.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex');
   if (!liveKatexEl) return false;
 
   const liveKRect = liveKatexEl.getBoundingClientRect();
@@ -340,15 +341,14 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
     }
 
     const wrapped = slot.needsBraces
-      ? `{\\htmlClass{mg-slot-probe}{${innerWithCaret}}}`
-      : `\\htmlClass{mg-slot-probe}{${innerWithCaret}}`;
+      ? `{\\class{mg-slot-probe}{${innerWithCaret}}}`
+      : `\\class{mg-slot-probe}{${innerWithCaret}}`;
     const slotTex = trimmed.slice(0, rStart) + wrapped + trimmed.slice(rEnd);
 
-    const renderCloneHtml = src => katex.renderToString(src, {
+    const renderCloneHtml = src => renderMathToString(src, {
       throwOnError: true,
       displayMode,
       fleqn: alignLeft,
-      trust: ctx => ctx.command === '\\htmlClass',
     });
 
     let html = '';
@@ -357,11 +357,10 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
     } catch {
       if (typeof buildBalancedCandidate === 'function') {
         try {
-          html = katex.renderToString(buildBalancedCandidate(slotTex, '#888'), {
+          html = renderMathToString(buildBalancedCandidate(slotTex, '#888'), {
             throwOnError: false,
             displayMode,
             fleqn: alignLeft,
-            trust: ctx => ctx.command === '\\htmlClass',
           });
         } catch {
           return false;
@@ -377,7 +376,7 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
     clone.innerHTML = html;
 
     try {
-      const cloneK = clone.querySelector('.katex-display > .katex, .katex') || clone;
+      const cloneK = clone.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') || clone;
       const probeEl = cloneK.querySelector('.mg-slot-probe');
       if (!probeEl) return false;
 

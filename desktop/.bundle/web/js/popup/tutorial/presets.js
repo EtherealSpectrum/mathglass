@@ -1,3 +1,5 @@
+import { renderToString as renderMathToString, isEngineReady } from '../../core/math-engine.js';
+
 export const OOBE_PRESETS = [
   {
     key: 'basic',
@@ -72,8 +74,8 @@ export function getPresetCounts(presetKey, fallback) {
 
 function renderSampleHtml(tex) {
   try {
-    if (typeof katex !== 'undefined' && typeof katex.renderToString === 'function') {
-      return katex.renderToString(tex, { throwOnError: false, displayMode: false });
+    if (isEngineReady()) {
+      return renderMathToString(tex, { throwOnError: false, displayMode: false });
     }
   } catch { }
   return `<code>${tex}</code>`;
@@ -118,7 +120,7 @@ export function buildDatasetChooserHtml(oobeSlideIdx, oobeAutoPlaying) {
     <div class="mg-oobe-backdrop"></div>
     <div class="mg-oobe-card">
       <div class="mg-oobe-header">
-        <div class="mg-oobe-eyebrow">Βήμα 1 από 3 · Εργαλειοθήκη</div>
+        <div class="mg-oobe-eyebrow">Βήμα 1 από 4 · Εργαλειοθήκη</div>
         <button type="button" class="mg-oobe-close" id="mg-oobe-close-x" title="Παράλειψη (Esc)" aria-label="Κλείσιμο">&times;</button>
       </div>
       <h2 class="mg-oobe-title" id="mg-oobe-title">🧰 Επιλογή Εργαλειοθήκης</h2>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MathGlass — Επεξεργαστής LaTeX & phpBB",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "description": "Σύνταξη εξισώσεων LaTeX & σημειωματάριο phpBB με ζωντανή προεπισκόπηση, εφέ θολώματος, αυτόματο $, αυτόματα άγκιστρα & εξαγωγή PNG/PDF.",
   "action": {
     "default_title": "Άνοιγμα/Κλείσιμο MathGlass",
@@ -54,6 +54,71 @@
       "description": "Άνοιγμα/Κλείσιμο MathGlass"
     }
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/viewtopic.php*",
+        "https://www.mathematica.gr/forum/posting.php*"
+      ],
+      "include_globs": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/#*",
+        "https://www.mathematica.gr/forum/viewtopic.php?p=*",
+        "https://www.mathematica.gr/forum/viewtopic.php?*p=*",
+        "https://www.mathematica.gr/forum/posting.php?mode=reply&t=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=reply*t=*",
+        "https://www.mathematica.gr/forum/posting.php?*t=*mode=reply*"
+      ],
+      "js": [
+        "js/content/mathematica-katex-blocker.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/viewtopic.php*",
+        "https://www.mathematica.gr/forum/posting.php*"
+      ],
+      "include_globs": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/#*",
+        "https://www.mathematica.gr/forum/viewtopic.php?p=*",
+        "https://www.mathematica.gr/forum/viewtopic.php?*p=*",
+        "https://www.mathematica.gr/forum/posting.php?mode=reply&t=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=reply*t=*",
+        "https://www.mathematica.gr/forum/posting.php?*t=*mode=reply*"
+      ],
+      "css": [
+        "css/mathematica-latex-override.css"
+      ],
+      "js": [
+        "js/content/mathematica-mathjax-config.js",
+        "lib/mathjax/tex-svg-full.js",
+        "js/content/mathematica-latex-override.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.mathematica.gr/forum/posting.php*"
+      ],
+      "include_globs": [
+        "https://www.mathematica.gr/forum/posting.php?mode=reply&t=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=reply*t=*",
+        "https://www.mathematica.gr/forum/posting.php?*t=*mode=reply*"
+      ],
+      "css": [
+        "css/inline-mathematica.css"
+      ],
+      "js": [
+        "js/content/mathematica-inline.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
   "web_accessible_resources": [
     {
       "resources": [

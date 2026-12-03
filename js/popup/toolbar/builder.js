@@ -1,5 +1,6 @@
 import { LIMITS } from '../../core/constants.js';
 import { $, on } from '../../core/dom.js';
+import { render as renderMath, getEngine, resolveItemForEngine } from '../../core/math-engine.js';
 import { set } from '../../core/storage.js';
 import { state } from '../settings.js';
 import { positionPopup } from './position.js';
@@ -80,43 +81,45 @@ const scheduleClose = () => {
  * @returns {void}
  */
 export function handleToolbarItem(item) {
-  if (item.action === 'matrix-builder') {
-    window.__openMatrixBuilder(item.matrixType || 'matrix');
+  const resolved = resolveItemForEngine(item);
+  if (resolved.action === 'matrix-builder') {
+    window.__openMatrixBuilder(resolved.matrixType || 'matrix');
     hooks.onCloseAll?.();
     return;
   }
-  window.__insertSnippet(item.before || '', item.after || '');
-  addToRecent(item);
+  window.__insertSnippet(resolved.before || '', resolved.after || '');
+  addToRecent(resolved);
   closePopup();
   hooks.onRefreshRecent?.();
 }
 
 /**
- * Creates a rendered KaTeX button cell for a toolbar symbol or recent popup item.
+ * Creates a rendered math button cell for a toolbar symbol or recent popup item.
  * @param {object} item
  * @param {boolean} clickable
  * @returns {HTMLButtonElement}
  */
 export function makeCell(item, clickable) {
+  const resolved = resolveItemForEngine(item);
   const c = document.createElement('button');
   c.type = 'button';
   c.className = 'cc-cell';
-  if (item.title) {
-    c.title = item.action === 'matrix-builder' && !item.title.includes('Alt+M')
-      ? `${item.title} (Alt+M)`
-      : item.title;
+  if (resolved.title) {
+    c.title = resolved.action === 'matrix-builder' && !resolved.title.includes('Alt+M')
+      ? `${resolved.title} (Alt+M)`
+      : resolved.title;
   }
-  if (item.render) {
-    try { katex.render(item.render, c, { throwOnError: false }); } catch { c.textContent = item.label || '?'; }
+  if (resolved.render) {
+    try { renderMath(resolved.render, c, { throwOnError: false, displayMode: false }); } catch { c.textContent = resolved.label || '?'; }
   } else {
-    c.textContent = item.label || '?';
-    if (!item.label) c.classList.add('cc-cell-text');
+    c.textContent = resolved.label || '?';
+    if (!resolved.label) c.classList.add('cc-cell-text');
   }
   c.addEventListener('mousedown', e => e.preventDefault());
   if (clickable) {
     c.addEventListener('click', e => {
       e.stopPropagation();
-      handleToolbarItem(item);
+      handleToolbarItem(resolved);
     });
   }
   return c;
@@ -143,7 +146,7 @@ export function openGroupPopup(group, panelEl, items, options = {}) {
   openPanelId = group.id;
   openedByTap = Boolean(viaTap);
   const cols = Math.max(3, Math.round(Math.max(4, Math.min(8, group.previewCols * 2)) / Math.max(1, state.toolbarScale)));
-  const cacheKey = `${state.dataset}:${group.id}:${cols}:${state.toolbarScale}`;
+  const cacheKey = `${getEngine()}:${state.dataset}:${group.id}:${cols}:${state.toolbarScale}`;
   let grid = popupGridCache.get(cacheKey);
   if (!grid) {
     grid = document.createElement('div');
@@ -229,8 +232,8 @@ function makeToolbarSearchButton() {
   b.type = 'button';
   b.id = 'toolbar-search-btn';
   b.className = 'cc-search-trigger';
-  b.title = 'Αναζήτηση συμβόλων KaTeX (Alt+/ ή Ctrl+Shift+F)';
-  b.setAttribute('aria-label', 'Αναζήτηση συμβόλων KaTeX');
+  b.title = 'Αναζήτηση συμβόλων LaTeX (Alt+/ ή Ctrl+Shift+F)';
+  b.setAttribute('aria-label', 'Αναζήτηση συμβόλων LaTeX');
   b.setAttribute('aria-expanded', String(Boolean($('#toolbar-search-bar')?.classList.contains('active'))));
   b.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
   on(b, 'mousedown', e => e.preventDefault());

@@ -1,4 +1,5 @@
 import { normalizeSearchStr, buildAliasList, extractPrimaryCommands } from '../../core/latex-search.js';
+import { resolveItemForEngine } from '../../core/math-engine.js';
 
 export const LATEX_AC_ITEMS = [
   { cmd: '\\frac', ins: '\\frac{}{}', back: 3, tex: '\\frac{a}{b}', desc: 'Κλάσμα' },
@@ -112,7 +113,12 @@ export const LATEX_AC_ITEMS = [
   { cmd: '\\Re', ins: '\\Re', back: 0, tex: '\\Re', desc: 'Πραγματικό μέρος' },
   { cmd: '\\Im', ins: '\\Im', back: 0, tex: '\\Im', desc: 'Φανταστικό μέρος' },
   { cmd: '\\S', ins: '\\S', back: 0, tex: '\\S', desc: 'Παράγραφος (§)' },
-  { cmd: '\\P', ins: '\\P', back: 0, tex: '\\P', desc: 'Σύμβολο παραγράφου (¶)' },
+  { cmd: '\\text{¶}', latexCmd: '\\text{¶}', katexCmd: '\\P', ins: '\\text{¶}', katexIns: '\\P', back: 0, tex: '\\text{¶}', katexTex: '\\P', desc: 'Σύμβολο παραγράφου (¶)' },
+  { cmd: '\\text{£}', latexCmd: '\\text{£}', katexCmd: '\\pounds', ins: '\\text{£}', katexIns: '\\pounds', back: 0, tex: '\\text{£}', katexTex: '\\pounds', desc: 'Λίρα (£)' },
+  { cmd: '\\text{©}', latexCmd: '\\text{©}', katexCmd: '\\copyright', ins: '\\text{©}', katexIns: '\\copyright', back: 0, tex: '\\text{©}', katexTex: '\\copyright', desc: 'Πνευματικά δικαιώματα (©)' },
+  { cmd: '\\text{ß}', latexCmd: '\\text{ß}', katexCmd: '\\text{\\ss}', ins: '\\text{ß}', katexIns: '\\text{\\ss}', back: 0, tex: '\\text{ß}', katexTex: '\\text{\\ss}', desc: 'Γερμανικό Eszett (ß)' },
+  { cmd: '\\text{ø}', latexCmd: '\\text{ø}', katexCmd: '\\text{\\o}', ins: '\\text{ø}', katexIns: '\\text{\\o}', back: 0, tex: '\\text{ø}', katexTex: '\\text{\\o}', desc: 'Δανικό ø' },
+  { cmd: '\\text{Ø}', latexCmd: '\\text{Ø}', katexCmd: '\\text{\\O}', ins: '\\text{Ø}', katexIns: '\\text{\\O}', back: 0, tex: '\\text{Ø}', katexTex: '\\text{\\O}', desc: 'Δανικό κεφαλαίο Ø' },
   { cmd: '\\Pr', ins: '\\Pr', back: 0, tex: '\\Pr', desc: 'Πιθανότητα' },
   { cmd: '\\begin{cases}', ins: '\\begin{cases}\n & \\\\\n & \n\\end{cases}', back: 12, tex: '\\begin{cases} a \\\\ b \\end{cases}', desc: 'Σύστημα / κλαδική' },
   { cmd: '\\begin{aligned}', ins: '\\begin{aligned}\n &= \n\\end{aligned}', back: 14, tex: '\\begin{aligned} x &= 1 \\end{aligned}', desc: 'Στοίχιση εξισώσεων' },
@@ -190,7 +196,7 @@ function deriveAcEntryFromItem(item) {
   if (opStar) {
     return { cmd: `\\${opStar[1]}`, ins: before + after, back: after.length, tex: item.render || before + after, desc: item.title || opStar[1] };
   }
-  const texCmd = before.match(/^\\(?:mathbb|mathbf|mathrm|mathcal|mathfrak|mathit|mathsf|mathtt|textcolor|text)\{[a-zA-Z0-9]+\}$/);
+  const texCmd = before.match(/^\\(?:mathbb|mathbf|mathrm|mathcal|mathfrak|mathit|mathsf|mathtt|textcolor|text)\{(?:\\[a-zA-Z]+|[^\s{}]+)\}$/);
   if (texCmd && !after) return { cmd: before, ins: before, back: 0, tex: item.render || before, desc: item.title || before };
 
   const colTemplate = before.match(/^(\\textcolor\{[a-zA-Z]+\})\{$/);
@@ -261,7 +267,8 @@ export function getAutocompleteCatalog() {
     });
   };
 
-  for (const seed of LATEX_AC_ITEMS) {
+  for (const rawSeed of LATEX_AC_ITEMS) {
+    const seed = resolveItemForEngine(rawSeed);
     const seedCmds = extractPrimaryCommands({ before: seed.cmd, render: seed.tex });
     const seedAliases = seedCmds.map(c => buildAliasList({ before: c, render: seed.tex, title: seed.desc }, '', '')).join(' ');
     registerItem(seed, seedAliases);
@@ -274,7 +281,8 @@ export function getAutocompleteCatalog() {
     if (!Array.isArray(tbList)) continue;
     for (const tb of tbList) {
       for (const grp of tb.groups || []) {
-        for (const item of grp.items || []) {
+        for (const rawItem of grp.items || []) {
+          const item = resolveItemForEngine(rawItem);
           const derived = deriveAcEntryFromItem(item);
           if (!derived) continue;
           registerItem(derived, buildAliasList(item, grp.id, grp.title));

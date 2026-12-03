@@ -591,7 +591,7 @@
       if (Date.now() - mountedAt > 250) closeFloatingPanelForToggle();
       return;
     }
-    const isPanelAlt = e.altKey && !isMod && !e.shiftKey && /^(Key[NCTOBKPSRMELFXGWIHAVQUYZJ]|Digit[0-9]|Slash|Equal|Minus|NumpadAdd|NumpadSubtract|Numpad[0-9])$/.test(e.code);
+    const isPanelAlt = e.altKey && !isMod && !e.shiftKey && /^(Key[NCTOBKPSRMELFXGIHAVQUYZJ]|Digit[0-9]|Slash|Equal|Minus|NumpadAdd|NumpadSubtract|Numpad[0-9])$/.test(e.code);
     const isPanelAltShift = e.altKey && !isMod && e.shiftKey && /^(Key[ABCHSIGEDLP]|Backspace|Equal|Minus|NumpadAdd|NumpadSubtract|Digit0|Numpad0)$/.test(e.code);
     const isPanelCtrl = inPanel && isMod && !e.altKey && (e.key === 'Enter' || /^(Key[BFIKU]|Backslash)$/.test(e.code) || (e.shiftKey && /^(Key[FX]|Digit[78])$/.test(e.code)));
     const isPanelEsc = inPanel && e.key === 'Escape';

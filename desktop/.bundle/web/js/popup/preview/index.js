@@ -54,7 +54,7 @@ function handlePreviewCopy(e) {
     if (rawRects.length > 0) {
       const r0 = rawRects[0];
       const r1 = rawRects[rawRects.length - 1];
-      const kEl = state.preview.querySelector('.katex-html') || state.preview.querySelector('.katex') || state.preview;
+      const kEl = state.preview.querySelector('mjx-container[jax="SVG"] > svg, mjx-container[jax="SVG"], .katex-html, .katex') || state.preview;
       const kRect = kEl.getBoundingClientRect();
       const coversFull = kRect.width > 4 && r0.left <= kRect.left + 4 && r1.right >= kRect.right - 4;
       if (!coversFull) {

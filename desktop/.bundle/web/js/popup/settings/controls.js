@@ -4,10 +4,11 @@ import { get, mirrorGet, onChanged } from '../../core/storage.js';
 import { computeAutoScale } from '../../core/scale.js';
 import { state, SCALE_PROP, persist, openDonatePage, loadScalesFromSnapshot } from './state.js';
 import {
+  isInlineMode,
   isThemeLocked, syncThemeLockUi, applyTheme, snapTransparency, applyTransparency, applyBlur,
-  applyToolbarHidden, applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden,
+  applyToolbarHidden, applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden, applySettingsCollapsed,
   applyPreviewEdit, applyPreviewClickCursorLock, applyNotepadLayout,
-  applySansFont, applyMonoFont, applyWindowPreset, applyAutoBraces,
+  applyMathEngine, applySansFont, applyMonoFont, applyWindowPreset, applyAutoBraces,
   applyPreviewFollow, applyPreviewCaret, applySlotHints,
   applyUpdaterEnabled, setSize,
 } from './visuals.js';
@@ -37,6 +38,7 @@ export async function load() {
     if (savedDataset !== undefined && (r[KEYS.dataset] === undefined || mirrorGet(KEYS.dataset) !== state.dataset)) {
       persist(KEYS.dataset, state.dataset);
     }
+    applyMathEngine(r[KEYS.mathEngine] ?? mirrorGet(KEYS.mathEngine) ?? DEFAULTS.mathEngine, false);
     state.firstRun = r[KEYS.firstRun] ?? mirrorGet(KEYS.firstRun, 'bool') ?? DEFAULTS.firstRun;
     state.recent = Array.isArray(r[KEYS.recent]) ? r[KEYS.recent] : (mirrorGet(KEYS.recent, 'json') || []);
     const rawEqHist = r[KEYS.equationHistory] ?? mirrorGet(KEYS.equationHistory, 'json');
@@ -45,13 +47,20 @@ export async function load() {
     state.favoriteEquations = Array.isArray(rawEqFavs) ? rawEqFavs.filter(x => typeof x === 'string' && x.trim()) : [];
 
     const isMobileApp = document.documentElement.getAttribute('data-mobile') === 'true';
-    applyTheme(r[KEYS.theme] ?? mirrorGet(KEYS.theme) ?? DEFAULTS.theme, false);
-    applyTransparency(isMobileApp ? 0 : (r[KEYS.transparency] ?? mirrorGet(KEYS.transparency, 'num') ?? DEFAULTS.transparency), false);
-    applyBlur(isMobileApp ? false : (r[KEYS.blurEnabled] ?? mirrorGet(KEYS.blurEnabled, 'bool') ?? DEFAULTS.blurEnabled), false);
+    const inlineMode = isInlineMode();
+    applyTheme(
+      inlineMode
+        ? (r[KEYS.inlineTheme] ?? mirrorGet(KEYS.inlineTheme) ?? DEFAULTS.inlineTheme)
+        : (r[KEYS.theme] ?? mirrorGet(KEYS.theme) ?? DEFAULTS.theme),
+      false
+    );
+    applyTransparency((isMobileApp || inlineMode) ? 0 : (r[KEYS.transparency] ?? mirrorGet(KEYS.transparency, 'num') ?? DEFAULTS.transparency), false);
+    applyBlur((isMobileApp || inlineMode) ? false : (r[KEYS.blurEnabled] ?? mirrorGet(KEYS.blurEnabled, 'bool') ?? DEFAULTS.blurEnabled), false);
     applyToolbarHidden(r[KEYS.toolbarHidden] ?? mirrorGet(KEYS.toolbarHidden, 'bool') ?? DEFAULTS.toolbarHidden, false);
     applyNotepadToolbarHidden(r[KEYS.notepadToolbarHidden] ?? mirrorGet(KEYS.notepadToolbarHidden, 'bool') ?? DEFAULTS.notepadToolbarHidden, false);
     applyPreviewHidden(r[KEYS.previewHidden] ?? mirrorGet(KEYS.previewHidden, 'bool') ?? DEFAULTS.previewHidden, false);
     applyActionsHidden(r[KEYS.actionsHidden] ?? mirrorGet(KEYS.actionsHidden, 'bool') ?? DEFAULTS.actionsHidden, false);
+    applySettingsCollapsed(r[KEYS.settingsCollapsed] ?? mirrorGet(KEYS.settingsCollapsed, 'bool') ?? DEFAULTS.settingsCollapsed, false);
     applyPreviewEdit(false, false);
     applyPreviewClickCursorLock();
     applyNotepadLayout(r[KEYS.previewLayout] ?? r[KEYS.notepadLayout] ?? mirrorGet(KEYS.previewLayout) ?? mirrorGet(KEYS.notepadLayout) ?? DEFAULTS.previewLayout, false);
@@ -183,6 +192,14 @@ export function bindControls(ac) {
   on($('#sans-font-select'), 'change', e => applySansFont(e.target.value, true), false, sig);
   on($('#mono-font-select'), 'change', e => applyMonoFont(e.target.value, true), false, sig);
   on($('#window-size-select'), 'change', e => applyWindowPreset(e.target.value, true, true), false, sig);
+  for (const [sel, eng] of [['#math-engine-latex', 'latex'], ['#math-engine-katex', 'katex']]) {
+    const el = $(sel);
+    if (!el) continue;
+    on(el, 'click', e => {
+      e.stopPropagation();
+      applyMathEngine(eng, true);
+    }, false, sig);
+  }
 
   for (const [sels, getCur, fn] of [
     [['#follow-led-btn', '#notepad-follow-led-btn'], () => state.previewFollowEnabled, applyPreviewFollow],
@@ -233,21 +250,31 @@ export function bindControls(ac) {
   }
 
   const unsub = onChanged(c => {
-    if (c[KEYS.theme]) {
-      const nextTheme = c[KEYS.theme].newValue === 'light' ? 'light' : 'dark';
-      state.manualTheme = nextTheme;
-      if (!isThemeLocked()) applyTheme(nextTheme, false);
+    const inlineMode = isInlineMode();
+    if (inlineMode) {
+      if (c[KEYS.inlineTheme]) {
+        const nextTheme = c[KEYS.inlineTheme].newValue === 'light' ? 'light' : 'dark';
+        state.manualTheme = nextTheme;
+        applyTheme(nextTheme, false);
+      }
+    } else {
+      if (c[KEYS.theme]) {
+        const nextTheme = c[KEYS.theme].newValue === 'light' ? 'light' : 'dark';
+        state.manualTheme = nextTheme;
+        if (!isThemeLocked()) applyTheme(nextTheme, false);
+      }
+      if (c[KEYS.transparency]) applyTransparency(c[KEYS.transparency].newValue, false);
+      if (c[KEYS.blurEnabled]) applyBlur(c[KEYS.blurEnabled].newValue, false);
     }
-    if (c[KEYS.transparency]) applyTransparency(c[KEYS.transparency].newValue, false);
-    if (c[KEYS.blurEnabled]) applyBlur(c[KEYS.blurEnabled].newValue, false);
     if (c[KEYS.toolbarHidden]) applyToolbarHidden(c[KEYS.toolbarHidden].newValue, false);
     if (c[KEYS.notepadToolbarHidden]) applyNotepadToolbarHidden(c[KEYS.notepadToolbarHidden].newValue, false);
     if (c[KEYS.previewHidden]) applyPreviewHidden(c[KEYS.previewHidden].newValue, false);
     if (c[KEYS.actionsHidden]) applyActionsHidden(c[KEYS.actionsHidden].newValue, false);
+    if (c[KEYS.settingsCollapsed]) applySettingsCollapsed(c[KEYS.settingsCollapsed].newValue, false);
     if (c[KEYS.previewLayout]) applyNotepadLayout(c[KEYS.previewLayout].newValue, false);
     if (c[KEYS.sansFont]) applySansFont(c[KEYS.sansFont].newValue, false);
     if (c[KEYS.monoFont]) applyMonoFont(c[KEYS.monoFont].newValue, false);
-    if (c[KEYS.windowPreset]) applyWindowPreset(c[KEYS.windowPreset].newValue, false, false);
+    if (!inlineMode && c[KEYS.windowPreset]) applyWindowPreset(c[KEYS.windowPreset].newValue, false, false);
     if (c[KEYS.previewFollow]) applyPreviewFollow(c[KEYS.previewFollow].newValue, false);
     if (c[KEYS.previewCaret]) applyPreviewCaret(c[KEYS.previewCaret].newValue, false);
     if (c[KEYS.updaterEnabled]) applyUpdaterEnabled(c[KEYS.updaterEnabled].newValue, false);
@@ -256,6 +283,7 @@ export function bindControls(ac) {
     if (c[KEYS.mobileKbdKeyScale]) setMobileKeyboardKeyScale(c[KEYS.mobileKbdKeyScale].newValue, false);
     if (c[KEYS.mobileKbdLayer]) setMobileKeyboardLayer(c[KEYS.mobileKbdLayer].newValue, false);
     if (c[KEYS.mobileKbdHaptic]) setMobileKeyboardHaptic(c[KEYS.mobileKbdHaptic].newValue, false);
+    if (c[KEYS.mathEngine]) applyMathEngine(c[KEYS.mathEngine].newValue, false);
     if (c[KEYS.dataset]) {
       const nextDataset = normalizeDatasetKey(c[KEYS.dataset].newValue ?? DEFAULTS.dataset);
       if (state.dataset !== nextDataset) {
@@ -284,8 +312,9 @@ export function bindControls(ac) {
   const sb = $('#settings-btn'), tg = $('#toggle-group');
   on(sb, 'click', () => {
     if (!tg || !sb) return;
-    const h = tg.classList.toggle('hidden'); sb.classList.toggle('active', h);
-    persist(KEYS.settingsCollapsed, h); window.__reportNaturalSize?.(400);
+    const nextCollapsed = !tg.classList.contains('hidden');
+    applySettingsCollapsed(nextCollapsed, true);
+    window.__reportNaturalSize?.(400);
   }, false, sig);
 
   const resetBtn = $('#reset-defaults-btn');

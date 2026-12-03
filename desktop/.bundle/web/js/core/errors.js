@@ -3,7 +3,10 @@ export function translateLatexErrorToGreek(err) {
   let msg = raw.trim();
   if (!msg) return 'Άγνωστο σφάλμα σύνταξης LaTeX.';
 
-  msg = msg.replace(/^ParseError:\s*/i, '').replace(/^KaTeX parse error:\s*/i, '');
+  msg = msg
+    .replace(/^ParseError:\s*/i, '')
+    .replace(/^KaTeX parse error:\s*/i, '')
+    .replace(/^TeX input error:\s*/i, '');
 
   // Εξαγωγή του τμήματος τοποθεσίας ("at position N: ..." ή "at end of input: ...")
   let locSuffix = '';
@@ -26,7 +29,20 @@ export function translateLatexErrorToGreek(err) {
   const formatExpected = tok => (tok === 'EOF' ? 'τέλος εξίσωσης' : `«${tok}»`);
 
   const rules = [
-    [/^Undefined control sequence:\s*(.+)$/i, (_m, cmd) => `Άγνωστη εντολή LaTeX: ${cmd}`],
+    [/^Undefined control sequence:?\s*(.+)$/i, (_m, cmd) => `Άγνωστη εντολή LaTeX: ${cmd}`],
+    [/^Missing close brace$/i, 'Λείπει κλείσιμο αγκίστρου «}»'],
+    [/^Extra close brace or missing open brace$/i, 'Περιττό κλείσιμο αγκίστρου «}» ή λείπει άνοιγμα «{»'],
+    [/^Extra open brace or missing close brace$/i, 'Λείπει κλείσιμο αγκίστρου «}»'],
+    [/^Missing open brace for (subscript|superscript)$/i, (_m, kind) => `Αναμενόταν «{» μετά από ${kind === 'subscript' ? 'δείκτη (_)' : 'εκθέτη (^)'}`],
+    [/^Missing argument for (.+)$/i, (_m, cmd) => `Λείπει όρισμα για την εντολή ${cmd}`],
+    [/^Missing or unrecognized delimiter for (.+)$/i, (_m, cmd) => `Λείπει ή μη έγκυρος οριοθέτης για ${cmd}`],
+    [/^Misplaced (.+)$/i, (_m, tok) => `Λανθασμένη τοποθέτηση του «${tok}»`],
+    [/^Unknown environment\s+'([^']+)'$/i, (_m, env) => `Άγνωστο περιβάλλον LaTeX: «${env}»`],
+    [/^\\begin\{([^}]+)\}\s+ended with\s+\\end\{([^}]+)\}$/i, (_m, b, e) => `Αναντιστοιχία περιβάλλοντος: \\begin{${b}} έκλεισε με \\end{${e}}`],
+    [/^Missing \\end\{([^}]+)\}$/i, (_m, env) => `Λείπει το κλείσιμο \\end{${env}}`],
+    [/^Double exponent: use braces to clarify$/i, 'Διπλός εκθέτης (^). Χρησιμοποιήστε αγκύλες, π.χ. x^{a^b}.'],
+    [/^Double subscripts\?:?\s*use braces to clarify$/i, 'Διπλός δείκτης (_). Χρησιμοποιήστε αγκύλες, π.χ. x_{i_1}.'],
+    [/^Extra alignment tab has been changed to \\cr$/i, 'Πάρα πολλοί χαρακτήρες στοίχισης (&) στη σειρά'],
     [/^Unexpected end of input in a macro argument,\s*expected '([^']+)'$/i, (_m, exp) => `Απρόσμενο τέλος εισόδου μέσα σε όρισμα εντολής — αναμενόταν «${exp}»`],
     [/^Expected 'EOF',\s*got '([^']+)'$/i, (_m, tok) => `Μη αναμενόμενο «${tok}» (πιθανό περιττό κλείσιμο ή σύμβολο)`],
     [/^Expected '([^']+)',\s*got 'EOF'$/i, (_m, exp) => `Αναμενόταν ${formatExpected(exp)} πριν το τέλος της εξίσωσης (ανοιχτό τμήμα που δεν έκλεισε)`],
@@ -40,8 +56,9 @@ export function translateLatexErrorToGreek(err) {
     [/^No such environment:\s*([^\s]+)$/i, (_m, env) => `Άγνωστο περιβάλλον LaTeX: «${env}»`],
     [/^Mismatch(?:ed)?:\s*\\begin\{([^}]+)\} matched by \\end\{([^}]+)\}$/i, (_m, b, e) => `Αναντιστοιχία περιβάλλοντος: \\begin{${b}} έκλεισε με \\end{${e}}`],
     [/^Mismatched \\begin\{([^}]+)\} matched by \\end\{([^}]+)\}$/i, (_m, b, e) => `Αναντιστοιχία περιβάλλοντος: \\begin{${b}} έκλεισε με \\end{${e}}`],
-    [/^Missing \\right\.$/i, 'Λείπει το αντίστοιχο \\right (π.χ. \\right) ή \\right.)'],
-    [/^Extra \\right$/i, 'Περιττό \\right χωρίς αντίστοιχο \\left'],
+    [/^Missing \\right\.?$/i, 'Λείπει το αντίστοιχο \\right (π.χ. \\right) ή \\right.)'],
+    [/^Missing \\left\.?$/i, 'Λείπει το αντίστοιχο \\left'],
+    [/^Extra \\right\.?$/i, 'Περιττό \\right χωρίς αντίστοιχο \\left'],
     [/^Extra close brace$/i, 'Περιττό κλείσιμο αγκίστρου «}»'],
     [/^Too many tab characters: expected (\d+), but got (\d+)$/i, (_m, exp, got) => `Πάρα πολλοί χαρακτήρες στοίχισης (&): έως ${exp}, βρέθηκαν ${got}`],
     [/^Unicode text character "([^"]+)" used in math mode$/i, (_m, ch) => `Ο χαρακτήρας κειμένου «${ch}» δεν επιτρέπεται σε math mode. Τυλίξτε με \\text{...}.`],
@@ -74,7 +91,7 @@ export function translateAppErrorToGreek(err, fallback = 'Προέκυψε απ�
   if (!raw.trim()) return fallback;
   if (/[\u0370-\u03FF\u1F00-\u1FFF]/.test(raw)) return raw;
   const lower = raw.toLowerCase();
-  if (lower.includes('parseerror') || lower.includes('katex')) return translateLatexErrorToGreek(raw);
+  if (lower.includes('parseerror') || lower.includes('katex') || lower.includes('mathjax') || lower.includes('undefined control sequence')) return translateLatexErrorToGreek(raw);
   if (lower.includes('jspdf') || lower.includes('pdf')) return 'Αποτυχία δημιουργίας αρχείου PDF.';
   if (lower.includes('canvas') || lower.includes('toblob') || lower.includes('html2canvas')) return 'Αποτυχία δημιουργίας εικόνας PNG.';
   if (lower.includes('clipboard')) return 'Δεν ήταν δυνατή η πρόσβαση στο πρόχειρο.';
@@ -102,20 +119,21 @@ export function extractLatexErrorPosition(err, sourceStr = null) {
   if (posMatch) return parseInt(posMatch[1], 10);
 
   const src = typeof sourceStr === 'string' ? sourceStr : '';
-  if (/\bat end of input\b/i.test(msg)) return src.length;
+  if (/\bat end of input\b/i.test(msg) || /Missing close brace/i.test(msg)) return src.length;
 
   if (src) {
-    const mismatch = msg.match(/Mismatched\s+\\begin\{[^}]+\}\s+matched by\s+(\\end\{[^}]+\})/i);
+    const mismatch = msg.match(/Mismatched\s+\\begin\{[^}]+\}\s+matched by\s+(\\end\{[^}]+\})/i)
+      || msg.match(/\\begin\{[^}]+\}\s+ended with\s+(\\end\{[^}]+\})/i);
     if (mismatch) {
       const idx = src.indexOf(mismatch[1]);
       if (idx !== -1) return idx;
     }
-    const undef = msg.match(/Undefined control sequence:\s*(\\[A-Za-z@]+|\\.)/i);
+    const undef = msg.match(/Undefined control sequence:?\s*(\\[A-Za-z@]+|\\.)/i);
     if (undef) {
       const idx = src.indexOf(undef[1]);
       if (idx !== -1) return idx;
     }
-    const noEnv = msg.match(/No such environment:\s*([^\s]+)/i);
+    const noEnv = msg.match(/(?:No such environment:|Unknown environment)\s*'?([^'\s]+)'?/i);
     if (noEnv) {
       const idx = src.indexOf(`\\begin{${noEnv[1]}}`);
       if (idx !== -1) return idx;

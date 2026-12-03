@@ -4,6 +4,8 @@
 // που render-άρεται ως ένα λεπτό μοβ ορθογώνιο. Μετά το render το βρίσκουμε με
 // findCaretElement() και του προσθέτουμε class .mg-katex-caret για styling/animation.
 
+import { renderToString as renderMathToString, isEngineReady } from '../../core/math-engine.js';
+
 export const CARET_COLOR_HEX = '#8b7bfe';
 export const CARET_TEX = `\\rlap{\\color{${CARET_COLOR_HEX}}{\\rule[-0.18em]{0.11em}{1.08em}}}`;
 
@@ -57,10 +59,10 @@ const COMMON_KNOWN_CMDS = /^\\(?:frac|dfrac|tfrac|cfrac|binom|dbinom|tbinom|sqrt
 function isKnownLatexCommand(cmd, customChecker) {
   if (typeof customChecker === 'function') return Boolean(customChecker(cmd));
   if (KNOWN_CMD_CACHE.has(cmd)) return KNOWN_CMD_CACHE.get(cmd);
-  if (typeof katex !== 'undefined' && typeof katex.renderToString === 'function') {
+  if (isEngineReady()) {
     let known = true;
     try {
-      katex.renderToString(cmd, { throwOnError: true });
+      renderMathToString(cmd, { throwOnError: true, displayMode: false });
     } catch (err) {
       known = !/Undefined control sequence/i.test(String(err?.message || ''));
     }
@@ -221,9 +223,14 @@ export function injectLatexCaret(rawMath, cursorOffset, opts = {}) {
 
 export function findCaretElement(root) {
   if (!root) return null;
-  return root.querySelector(
-    '.mg-katex-caret, .katex-rule[style*="#8b7bfe"], .katex-rule[style*="139, 123, 254"], ' +
-    '.rule[style*="#8b7bfe"], .rule[style*="139, 123, 254"]'
+  return (
+    root.querySelector('.mg-katex-caret') ||
+    root.querySelector('rect[fill="#8b7bfe"], rect[fill*="139, 123, 254"]') ||
+    root.querySelector('g[fill="#8b7bfe"], g[fill*="139, 123, 254"]') ||
+    root.querySelector(
+      '.katex-rule[style*="#8b7bfe"], .katex-rule[style*="139, 123, 254"], ' +
+      '.rule[style*="#8b7bfe"], .rule[style*="139, 123, 254"]'
+    )
   );
 }
 

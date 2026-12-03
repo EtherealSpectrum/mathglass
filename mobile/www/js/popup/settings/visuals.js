@@ -1,6 +1,8 @@
 import { KEYS, LIMITS, DEFAULTS, FONT_PRESETS, WINDOW_PRESETS } from '../../core/constants.js';
 import { $, clamp } from '../../core/dom.js';
+import { normalizeEngine, setEngine } from '../../core/math-engine.js';
 import { mirrorSet } from '../../core/storage.js';
+import { previewState, katexPreviewCache } from '../preview/state.js';
 import { state, SCALE_PROP, SCALE_KEY, persist } from './state.js';
 import {
   isThemeLocked,
@@ -13,14 +15,20 @@ import {
 
 export { applyAdaptiveInk, isThemeLocked, syncThemeLockUi };
 
+export function isInlineMode() {
+  return document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
+}
+
 export function applyTheme(theme, shouldPersist = true, { fromAuto = false } = {}) {
+  const inlineMode = isInlineMode();
   const t = theme === 'light' ? 'light' : 'dark';
-  if (!fromAuto && isThemeLocked()) return;
+  if (!fromAuto && !inlineMode && isThemeLocked()) return;
   if (!fromAuto) state.manualTheme = t;
   applyDomTheme(t);
   if (!fromAuto) {
-    if (shouldPersist) persist(KEYS.theme, t);
-    else mirrorSet(KEYS.theme, t);
+    const themeKey = inlineMode ? KEYS.inlineTheme : KEYS.theme;
+    if (shouldPersist) persist(themeKey, t);
+    else mirrorSet(themeKey, t);
   }
 }
 
@@ -30,7 +38,8 @@ export function snapTransparency(raw) {
 }
 
 export function applyTransparency(lvl, shouldPersist = true) {
-  const level = clamp(Math.round(Number(lvl) || 0), 0, 100);
+  const inlineMode = isInlineMode();
+  const level = inlineMode ? 0 : clamp(Math.round(Number(lvl) || 0), 0, 100);
   document.documentElement.setAttribute('data-transparent', level > 0 ? 'true' : 'false');
   document.documentElement.setAttribute('data-full-transparent', level >= 100 ? 'true' : 'false');
   document.documentElement.style.setProperty('--panel-alpha', level > 0 ? 1 - level / 100 : 1);
@@ -43,17 +52,22 @@ export function applyTransparency(lvl, shouldPersist = true) {
   }
   if (trV) { trV.textContent = `${level}%`; trV.classList.toggle('at-magnet', level === 90); }
   syncDesktopVisualState();
-  if (shouldPersist) persist(KEYS.transparency, level);
-  else mirrorSet(KEYS.transparency, level);
+  if (!inlineMode) {
+    if (shouldPersist) persist(KEYS.transparency, level);
+    else mirrorSet(KEYS.transparency, level);
+  }
 }
 
 export function applyBlur(enabled, shouldPersist = true) {
-  const b = enabled !== false;
+  const inlineMode = isInlineMode();
+  const b = inlineMode ? false : (enabled !== false);
   document.documentElement.setAttribute('data-blur', b ? 'true' : 'false');
   const btn = $('#blur-toggle');
   if (btn) { btn.classList.toggle('active', b); btn.title = (b ? 'Θόλωμα (Τζαμαρία): ΕΝΕΡΓΟ' : 'Θόλωμα (Τζαμαρία): ΑΝΕΝΕΡΓΟ') + ' (Alt+B)'; }
-  if (shouldPersist) persist(KEYS.blurEnabled, b);
-  else mirrorSet(KEYS.blurEnabled, b);
+  if (!inlineMode) {
+    if (shouldPersist) persist(KEYS.blurEnabled, b);
+    else mirrorSet(KEYS.blurEnabled, b);
+  }
   syncDesktopVisualState();
 }
 
@@ -106,6 +120,20 @@ export function applyActionsHidden(hidden, shouldPersist = true) {
   else mirrorSet(KEYS.actionsHidden, h);
 }
 
+export function applySettingsCollapsed(collapsed, shouldPersist = true) {
+  const h = collapsed !== false;
+  const tg = $('#toggle-group');
+  const sb = $('#settings-btn');
+  if (tg) tg.classList.toggle('hidden', h);
+  if (sb) {
+    sb.classList.toggle('active', h);
+    sb.setAttribute('aria-expanded', String(!h));
+    sb.title = (h ? 'Εμφάνιση διακοπτών μορφοποίησης' : 'Απόκρυψη διακοπτών μορφοποίησης') + ' (Alt+V)';
+  }
+  if (shouldPersist) persist(KEYS.settingsCollapsed, h);
+  else mirrorSet(KEYS.settingsCollapsed, h);
+}
+
 // Legacy no-op: WYSIWYG LEDs were removed in v3.5.0.
 export function syncNavIndicators() {}
 if (typeof window !== 'undefined') window.__syncNavIndicators = syncNavIndicators;
@@ -137,6 +165,40 @@ export function applyNotepadLayout(layout, shouldPersist = true) {
     if (shouldPersist) persist(KEYS.previewLayout, lay);
     else mirrorSet(KEYS.previewLayout, lay);
   }
+}
+
+export function applyMathEngine(engine, shouldPersist = true) {
+  const eng = normalizeEngine(engine);
+  const prev = state.mathEngine;
+  state.mathEngine = eng;
+  setEngine(eng);
+  document.documentElement.setAttribute('data-math-engine', eng);
+
+  const btnLatex = $('#math-engine-latex');
+  const btnKatex = $('#math-engine-katex');
+  if (btnLatex) {
+    btnLatex.classList.toggle('active', eng === 'latex');
+    btnLatex.setAttribute('aria-checked', String(eng === 'latex'));
+  }
+  if (btnKatex) {
+    btnKatex.classList.toggle('active', eng === 'katex');
+    btnKatex.setAttribute('aria-checked', String(eng === 'katex'));
+  }
+
+  if (prev !== eng) {
+    katexPreviewCache.clear();
+    previewState.lastRenderedSrc = null;
+    previewState.lastRenderedEngine = eng;
+    window.__invalidateAutocompleteCatalog?.();
+    window.__rebuildToolbar?.();
+    window.__rebuildMobileKeyboard?.();
+    window.__renderPreview?.(false, true);
+    window.__renderHybridPreview?.(true, false, true);
+    window.__refreshSyntaxHighlight?.();
+  }
+
+  if (shouldPersist) persist(KEYS.mathEngine, eng);
+  else mirrorSet(KEYS.mathEngine, eng);
 }
 
 export function applySansFont(preset, shouldPersist = true) {

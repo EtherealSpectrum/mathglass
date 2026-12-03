@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, globalShortcut, screen, desktopCapturer, dialog } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, shell, globalShortcut, screen, desktopCapturer, dialog, session, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -8,6 +8,7 @@ const { registerDesktopIpcHandlers } = require('./ipc-handlers');
 const { createBackdropManager } = require('./backdrop-manager');
 const { createHeaderBlurManager } = require('./header-blur-manager');
 const { createBackdropSampler } = require('./backdrop-sampler');
+const { createForumController } = require('./forum-window');
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
@@ -111,6 +112,27 @@ function resolveWebAsset(...segments) {
     if (fs.existsSync(candidate)) return candidate;
   }
   return candidates[0];
+}
+
+const forumController = createForumController({
+  app,
+  BrowserWindow,
+  WebContentsView,
+  Menu,
+  shell,
+  session,
+  ipcMain,
+  webContents,
+  resolveWebAsset,
+});
+
+function extractForumArgUrl(argv = []) {
+  for (const arg of argv) {
+    if (typeof arg !== 'string') continue;
+    if (arg === '--open-forum') return 'https://www.mathematica.gr/forum/';
+    if (/^https:\/\/www\.mathematica\.gr\/forum\//i.test(arg)) return arg;
+  }
+  return '';
 }
 
 async function loadBoundsClamp() {
@@ -366,10 +388,17 @@ resetDragSession = registerDesktopIpcHandlers({
   applyDesktopBlurState,
   headerBlurManager,
   backdropSampler,
+  openForumWindow: url => forumController.openForumWindow(url),
+  toggleForumWindow: url => forumController.toggleForumWindow(url),
 });
 
 if (gotSingleInstanceLock) {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    const forumUrl = extractForumArgUrl(argv);
+    if (forumUrl) {
+      forumController.openForumWindow(forumUrl);
+      return;
+    }
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
@@ -380,6 +409,10 @@ if (gotSingleInstanceLock) {
     await loadBoundsClamp();
     Menu.setApplicationMenu(null);
     createWindow();
+    const initialForumUrl = extractForumArgUrl(process.argv);
+    if (initialForumUrl) {
+      forumController.openForumWindow(initialForumUrl);
+    }
     try {
       globalPinRegistered = globalShortcut.register('Alt+Shift+P', () => {
         if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -394,6 +427,7 @@ if (gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
+    forumController.destroy();
     backdropManager.restoreTaskbar();
     headerBlurManager.destroy();
     pinManager.clearTimers();

@@ -15,7 +15,7 @@ function resolveDomBoundaryToSourceOffset(previewEl, src, targetNode, targetOffs
     const rawMath = src.slice(cs, ce);
     if (!rawMath.trim()) return clamp(isEnd ? tokEnd : tokStart, 0, src.length);
 
-    const kEl = mathEl.querySelector('.katex-html') || mathEl.querySelector('.katex') || mathEl;
+    const kEl = mathEl.querySelector('mjx-container[jax="SVG"] > svg, mjx-container[jax="SVG"], .katex-html, .katex') || mathEl;
     const kRect = kEl.getBoundingClientRect();
     if (rectHint && kRect.width > 2) {
       if (!isEnd && rectHint.left <= kRect.left + 3) return clamp(cs, 0, src.length);
@@ -112,7 +112,7 @@ export function handleNotepadPreviewCopy(e, ta, previewEl, previewWrap) {
     const endMath = endEl?.closest?.('.np-math-display[data-np-cstart], .np-math-inline[data-np-cstart]');
 
     if (startMath && endMath && startMath === endMath && previewEl.contains(startMath) && rFirst && rLast) {
-      const kEl = startMath.querySelector('.katex-html') || startMath.querySelector('.katex') || startMath;
+      const kEl = startMath.querySelector('mjx-container[jax="SVG"] > svg, mjx-container[jax="SVG"], .katex-html, .katex') || startMath;
       const kRect = kEl.getBoundingClientRect();
       if (kRect.width > 2 && rFirst.left <= kRect.left + 3 && rLast.right >= kRect.right - 3) {
         const inner = src.slice(Number(startMath.getAttribute('data-np-cstart')), Number(startMath.getAttribute('data-np-cend'))).trim();

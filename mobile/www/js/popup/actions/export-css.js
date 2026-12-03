@@ -1,6 +1,6 @@
-// Export CSS — το πλήρες stylesheet για PNG/PDF/SVG exports.
-// Περιλαμβάνει και το inline KaTeX CSS (προαιρετικά με embedded fonts για SVG).
-import { blobToDataUrl } from './shared.js';
+// Export CSS — το πλήρες stylesheet για PNG/PDF/SVG/HTML exports.
+// Περιλαμβάνει και το inline MathJax SVG CSS ή KaTeX CSS (αυτοτελές, με embedded fonts).
+import { getMathJaxCss, getEngine, ENGINE_KATEX } from '../../core/math-engine.js';
 
 export const PHPBB_EXPORT_CSS = `
 .phpbb-export-root {
@@ -75,7 +75,8 @@ export const PHPBB_EXPORT_CSS = `
 .phpbb-export-root .phpbb-center { text-align: center; margin: 4px 0; }
 .phpbb-export-root a { color: #4338ca; text-decoration: underline; }
 .phpbb-export-root img { max-width: 100%; height: auto; border-radius: 6px; margin: 4px 0; }
-.phpbb-export-root .katex { white-space: normal !important; max-width: 100%; }
+.phpbb-export-root .katex,
+.phpbb-export-root mjx-container[jax="SVG"] { white-space: normal !important; max-width: 100%; }
 .phpbb-export-root .np-math-inline {
   display: inline-block !important;
   vertical-align: middle !important;
@@ -83,8 +84,10 @@ export const PHPBB_EXPORT_CSS = `
   max-width: calc(100% - 4px) !important;
 }
 .phpbb-export-root .np-math-inline > .katex,
-.phpbb-export-root .np-math-inline .katex-partial-valid > .katex {
-  display: block !important;
+.phpbb-export-root .np-math-inline > mjx-container[jax="SVG"],
+.phpbb-export-root .np-math-inline .katex-partial-valid > .katex,
+.phpbb-export-root .np-math-inline .katex-partial-valid > mjx-container[jax="SVG"] {
+  display: inline-block !important;
   max-width: 100% !important;
   white-space: normal !important;
 }
@@ -94,7 +97,8 @@ export const PHPBB_EXPORT_CSS = `
   max-width: 100% !important;
   overflow: visible !important;
 }
-.phpbb-export-root .np-math-display .katex-display {
+.phpbb-export-root .np-math-display .katex-display,
+.phpbb-export-root .np-math-display mjx-container[jax="SVG"][display="true"] {
   margin: 0 !important;
   max-width: 100% !important;
   overflow: visible !important;
@@ -103,7 +107,66 @@ export const PHPBB_EXPORT_CSS = `
   white-space: normal !important;
   max-width: 100% !important;
 }
+.katex-display[data-fleqn="true"] {
+  text-align: left !important;
+}
 `;
+
+const FALLBACK_KATEX_CSS =
+  '.katex{font:normal 1.21em KaTeX_Main,Times New Roman,serif;line-height:1.2;text-indent:0;text-rendering:auto}' +
+  '.katex-display{display:block;margin:1em 0;text-align:center}' +
+  '.katex-display[data-fleqn="true"]{text-align:left}' +
+  '.katex-display>.katex{display:block;text-align:center;white-space:nowrap}' +
+  '.katex-display[data-fleqn="true"]>.katex{text-align:left}';
+
+let cachedInlineKatexCssPromise = null;
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function buildInlineKatexCss() {
+  if (typeof fetch !== 'function') return FALLBACK_KATEX_CSS;
+  try {
+    const cssUrl = typeof document !== 'undefined' && document.baseURI
+      ? new URL('lib/katex/katex.min.css', document.baseURI).href
+      : 'lib/katex/katex.min.css';
+    const res = await fetch(cssUrl);
+    if (!res.ok) return FALLBACK_KATEX_CSS;
+    let cssText = await res.text();
+    const woff2Urls = new Set();
+    cssText.replace(/url\((['"]?)(fonts\/[^'")?#]+\.woff2)\1\)/gi, (_, _q, rel) => {
+      woff2Urls.add(rel);
+      return '';
+    });
+    const dataUriMap = new Map();
+    await Promise.all(Array.from(woff2Urls).map(async rel => {
+      try {
+        const fontHref = typeof document !== 'undefined' && document.baseURI
+          ? new URL(`lib/katex/${rel}`, document.baseURI).href
+          : `lib/katex/${rel}`;
+        const fRes = await fetch(fontHref);
+        if (!fRes.ok) return;
+        const buf = await fRes.arrayBuffer();
+        dataUriMap.set(rel, `data:font/woff2;base64,${arrayBufferToBase64(buf)}`);
+      } catch { }
+    }));
+    cssText = cssText.replace(/url\((['"]?)(fonts\/[^'")?#]+\.(?:woff2|woff|ttf))\1\)/gi, (full, _q, rel) => {
+      const base = rel.replace(/\.(woff|ttf)$/i, '.woff2');
+      const dataUrl = dataUriMap.get(rel) || dataUriMap.get(base);
+      return dataUrl ? `url("${dataUrl}")` : full;
+    });
+    return `${cssText}\n.katex-display[data-fleqn="true"]{text-align:left!important;}`;
+  } catch {
+    return FALLBACK_KATEX_CSS;
+  }
+}
 
 export function mountExportStyleTag() {
   const existing = document.getElementById('mg-export-temp-style');
@@ -115,49 +178,16 @@ export function mountExportStyleTag() {
   return st;
 }
 
-let cachedKatexCssPromise = null;
-
-export async function getInlineKatexCss(embedFonts = false) {
-  if (!cachedKatexCssPromise) {
-    cachedKatexCssPromise = (async () => {
-      try {
-        const cssUrl = new URL('lib/katex/katex.min.css', location.href).href;
-        const res = await fetch(cssUrl);
-        if (!res.ok) return '';
-        let cssText = await res.text();
-        if (!embedFonts) {
-          cssText = cssText.replace(/@font-face\{[^}]*\}/g, '');
-          return cssText;
-        }
-        const fontUrls = new Set();
-        cssText.replace(/url\(["']?(fonts\/[^)"']+?\.woff2)["']?\)/g, (_, rel) => {
-          fontUrls.add(rel);
-          return _;
-        });
-        const fontMap = new Map();
-        await Promise.all(Array.from(fontUrls).map(async rel => {
-          try {
-            const abs = new URL(`lib/katex/${rel}`, location.href).href;
-            const r = await fetch(abs);
-            if (!r.ok) return;
-            const b = await r.blob();
-            const du = await blobToDataUrl(b);
-            if (du) fontMap.set(rel, du);
-          } catch { }
-        }));
-        cssText = cssText.replace(/@font-face\{([^}]*)\}/g, (block, inner) => {
-          const m = inner.match(/url\(["']?(fonts\/[^)"']+?\.woff2)["']?\)/);
-          if (m && fontMap.has(m[1])) {
-            const cleanedInner = inner.replace(/src:[^;]+;/, `src:url("${fontMap.get(m[1])}") format("woff2");`);
-            return `@font-face{${cleanedInner}}`;
-          }
-          return '';
-        });
-        return cssText;
-      } catch {
-        return '';
-      }
-    })();
+export async function getInlineKatexCss() {
+  if (!cachedInlineKatexCssPromise) {
+    cachedInlineKatexCssPromise = buildInlineKatexCss();
   }
-  return await cachedKatexCssPromise;
+  return cachedInlineKatexCssPromise;
+}
+
+export async function getInlineMathCss(engine = getEngine()) {
+  if (engine === ENGINE_KATEX) {
+    return getInlineKatexCss();
+  }
+  return getMathJaxCss();
 }

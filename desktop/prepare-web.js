@@ -42,12 +42,12 @@ copied += copyRecursive(path.join(rootDir, 'icons'), path.join(outDir, 'icons'))
 const libCount = copyRecursive(path.join(rootDir, 'lib'), path.join(outDir, 'lib'));
 copied += libCount;
 if (libCount === 0) {
-  console.warn('Προειδοποίηση: Ο φάκελος ../lib/ (KaTeX, html2canvas, jspdf) δεν βρέθηκε. Βεβαιωθείτε ότι υπάρχει στο root πριν το τελικό πακέτο Release.');
+  console.warn('Προειδοποίηση: Ο φάκελος ../lib/ (MathJax, html2canvas, jspdf) δεν βρέθηκε. Βεβαιωθείτε ότι υπάρχει στο root πριν το τελικό πακέτο Release.');
 }
 
 copied += copyRecursive(path.join(rootDir, 'js'), path.join(outDir, 'js'), srcPath => {
   const rel = path.relative(path.join(rootDir, 'js'), srcPath).replace(/\\/g, '/');
-  return rel === 'background.js' || rel === 'content' || rel.startsWith('content/');
+  return rel === 'background.js';
 });
 
 function convertIndexedPngToRgba(srcBuf) {

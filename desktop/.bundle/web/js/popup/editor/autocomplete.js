@@ -1,5 +1,6 @@
 import { KEYS } from '../../core/constants.js';
 import { $, on, clamp } from '../../core/dom.js';
+import { render as renderMath, resolveItemForEngine } from '../../core/math-engine.js';
 import { replaceRangePreservingUndo } from '../../core/latex-nav.js';
 import { normalizeSearchStr } from '../../core/latex-search.js';
 import { set } from '../../core/storage.js';
@@ -64,9 +65,10 @@ export function closeLatexAutocomplete() {
  * @returns {void}
  */
 export function acceptLatexAutocomplete(idx = acState.activeIdx) {
-  const item = acState.matches[idx];
+  const rawItem = acState.matches[idx];
   const ta = acState.target;
-  if (!item || !ta) { closeLatexAutocomplete(); return; }
+  if (!rawItem || !ta) { closeLatexAutocomplete(); return; }
+  const item = resolveItemForEngine(rawItem);
   recordAcRecent(item.cmd);
   const val = ta.value || '';
   let insText = item.ins;
@@ -105,7 +107,8 @@ function renderLatexAutocompletePopup(ta, caretPos) {
   }
 
   const frag = document.createDocumentFragment();
-  acState.matches.forEach((item, i) => {
+  acState.matches.forEach((rawItem, i) => {
+    const item = resolveItemForEngine(rawItem);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'latex-ac-item' + (i === acState.activeIdx ? ' active' : '');
@@ -113,7 +116,7 @@ function renderLatexAutocompletePopup(ta, caretPos) {
     btn.setAttribute('aria-selected', String(i === acState.activeIdx));
     const icon = document.createElement('span');
     icon.className = 'latex-ac-preview';
-    try { katex.render(item.tex, icon, { throwOnError: false }); } catch { icon.textContent = item.cmd; }
+    try { renderMath(item.tex, icon, { throwOnError: false, displayMode: false }); } catch { icon.textContent = item.cmd; }
     const cmdSpan = document.createElement('span');
     cmdSpan.className = 'latex-ac-cmd';
     cmdSpan.textContent = item.cmd;

@@ -3,10 +3,11 @@ import { $ } from '../../core/dom.js';
 import { MSG } from '../../core/constants.js';
 import { state } from '../settings.js';
 import { translateAppErrorToGreek } from '../../core/errors.js';
+import { renderToString as renderMathToString, renderToMathML } from '../../core/math-engine.js';
 import { tokenizeHybridLatex, renderPhpbbHtml } from '../notepad.js';
 import { feedback, showErrorToast, triggerDownload } from './shared.js';
 import { copyText } from './clipboard.js';
-import { PHPBB_EXPORT_CSS, mountExportStyleTag, getInlineKatexCss } from './export-css.js';
+import { PHPBB_EXPORT_CSS, mountExportStyleTag, getInlineMathCss } from './export-css.js';
 import {
   convertNotepadToMarkdown,
   convertNotepadToLatex,
@@ -61,7 +62,7 @@ export async function runExport(mode, format, btn) {
           ).join('');
       await copyText(bb, btn);
     } else if (format === 'mathml' && mode === 'editor') {
-      const mml = katex.renderToString(trimmed, { throwOnError: true, displayMode: true, output: 'mathml' });
+      const mml = renderToMathML(trimmed, { throwOnError: true, displayMode: true });
       const m = mml.match(/<math[\s\S]*?<\/math>/);
       await copyText(m ? m[0] : mml, btn);
     } else if (format === 'raw-tex') {
@@ -108,23 +109,22 @@ export async function runExport(mode, format, btn) {
         temp.remove();
         styleTag.remove();
       }
-      const katexCss = await getInlineKatexCss(true);
-      const safeCss = `${katexCss}\n${PHPBB_EXPORT_CSS}\n.katex-mathml{display:none!important;}`.replace(/\]\]>/g, ']]&gt;');
+      const mathCss = await getInlineMathCss();
+      const safeCss = `${mathCss}\n${PHPBB_EXPORT_CSS}\n.katex-mathml,mjx-assistive-mml{display:none!important;}`.replace(/\]\]>/g, ']]&gt;');
       const svgDoc = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n  <defs>\n    <style type="text/css"><![CDATA[\n${safeCss}\n    ]]></style>\n  </defs>\n  <rect width="100%" height="100%" fill="#ffffff" />\n  <foreignObject x="6" y="6" width="${width - 12}" height="${height - 12}">\n    ${serializedBody}\n  </foreignObject>\n</svg>\n`;
       triggerDownload(new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' }), `${baseName}.svg`);
       if (btn) feedback(btn, 'Έτοιμο!', '#4caf50');
     } else if (format === 'html') {
       const body = mode === 'editor'
-        ? katex.renderToString(trimmed, { throwOnError: true, displayMode: true, fleqn: state.alignLeft })
+        ? renderMathToString(trimmed, { throwOnError: true, displayMode: true, fleqn: state.alignLeft })
         : `<div class="phpbb-export-root">${renderPhpbbHtml(raw, true)}</div>`;
-      const offlineKatexCss = await getInlineKatexCss(false);
+      const inlineMathCss = await getInlineMathCss();
       const htmlDoc = `<!DOCTYPE html>
 <html lang="el">
 <head>
 <meta charset="UTF-8">
 <title>${mode === 'editor' ? 'MathGlass — Εξίσωση LaTeX' : 'MathGlass — Σημειωματάριο phpBB'}</title>
-<style>${offlineKatexCss}</style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>${inlineMathCss}</style>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:780px;margin:40px auto;padding:0 24px;color:#111827;background:#ffffff;line-height:1.7;}
 ${PHPBB_EXPORT_CSS}

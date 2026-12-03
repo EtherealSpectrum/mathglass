@@ -16,6 +16,7 @@ import * as tutorial from './tutorial.js';
 import * as layout from './layout/index.js';
 import * as onboarding from './onboarding/index.js';
 import * as updater from './updater/index.js';
+import { initWebBrowser, toggleWebBrowser } from './web-browser.js';
 
 const ac = new AbortController();
 
@@ -41,6 +42,7 @@ function isTouchDevice() {
 function mountStandaloneHeaderIfNeeded() {
   const isDesktop = Boolean(window.mathglassDesktop?.isDesktop);
   const isMobile = isMobileAppContext();
+  const isInline = document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
   if (isDesktop) {
     document.documentElement.setAttribute('data-desktop', 'true');
     if (window.mathglassDesktop?.platform) {
@@ -53,16 +55,24 @@ function mountStandaloneHeaderIfNeeded() {
   if (isTouchDevice()) {
     document.documentElement.setAttribute('data-touch', 'true');
   }
-  if (isDesktop || isMobile) {
+  if ((isDesktop || isMobile) && !isInline) {
     $('#insert-btn')?.remove();
     $('#notepad-insert-btn')?.remove();
   }
+
+  if (isInline && window.parent !== window) return;
 
   const isExtensionContext = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
   if (window.parent !== window && !isDesktop && isExtensionContext) return;
   if (document.querySelector('.standalone-header')) return;
   const bar = document.createElement('div');
   bar.className = 'standalone-header';
+
+  const forumBtnHtml = (!isInline && !isExtensionContext)
+    ? `<button class="preview-toggle" id="forum-open-btn" type="button" aria-label="Λειτουργία Web (mathematica.gr)" title="Λειτουργία Web — mathematica.gr (Alt+W)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+      </button>`
+    : '';
 
   const desktopBtnsHtml = isDesktop
     ? `<span class="standalone-win-sep" aria-hidden="true"></span>
@@ -99,6 +109,7 @@ function mountStandaloneHeaderIfNeeded() {
 
   bar.innerHTML = `
     <div class="standalone-drag-spacer" aria-hidden="true"><span class="standalone-brand-label">MathGlass</span></div>
+    ${forumBtnHtml}
     <button class="preview-toggle" id="settings-toggle" type="button" aria-label="Ρυθμίσεις" title="Ρυθμίσεις">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
     </button>
@@ -140,6 +151,20 @@ function mountStandaloneHeaderIfNeeded() {
     ${desktopBtnsHtml}
   `;
   document.body.insertBefore(bar, document.body.firstChild);
+  const forumOpenBtn = $('#forum-open-btn');
+  if (forumOpenBtn) {
+    forumOpenBtn.addEventListener('click', () => {
+      if (isDesktop && typeof window.mathglassDesktop?.toggleForum === 'function') {
+        window.mathglassDesktop.toggleForum();
+      } else if (isDesktop && typeof window.mathglassDesktop?.openForum === 'function') {
+        window.mathglassDesktop.openForum();
+      } else if (isMobile && typeof window.MathGlassAndroid?.openForumBrowser === 'function') {
+        window.MathGlassAndroid.openForumBrowser('');
+      } else {
+        toggleWebBrowser();
+      }
+    }, { signal: ac.signal });
+  }
   if (isDesktop) bindDesktopBridge(ac);
 }
 
@@ -163,7 +188,12 @@ function mountStandaloneHeaderIfNeeded() {
 
     window.__insertSnippet = editor.insertSnippet;
 
-    await load();
+    await Promise.all([
+      load(),
+      (window.MathJax?.startup?.promise && typeof window.MathJax.tex2svg !== 'function')
+        ? Promise.resolve(window.MathJax.startup.promise).catch(() => { })
+        : Promise.resolve(),
+    ]);
     applyVisuals();
     toolbar.build();
 
@@ -194,6 +224,10 @@ function mountStandaloneHeaderIfNeeded() {
     bridge.reportNaturalSize(200);
 
     updater.init(ac);
+    const isExtProtocol = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
+    if (!isExtProtocol || window.mathglassDesktop?.isDesktop) {
+      initWebBrowser(ac);
+    }
     await onboarding.init(ac, () => window.__focusActiveEditor?.());
 
     setTimeout(() => {

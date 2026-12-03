@@ -1,32 +1,34 @@
 /**
- * Builds the step-by-step MathGlass v3.7.0 guided tutorial definitions.
- * @param {boolean | { isDesktop?: boolean, isMobile?: boolean }} [isDesktopOrOpts=false]
+ * Builds the step-by-step MathGlass v3.8.0 guided tutorial definitions.
+ * @param {boolean | { isDesktop?: boolean, isMobile?: boolean, isExtension?: boolean }} [isDesktopOrOpts=false]
  * @param {boolean} [isMobileArg=false]
  * @returns {Array<object>}
  */
 export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = false) {
   const opts = typeof isDesktopOrOpts === 'object' && isDesktopOrOpts !== null
     ? isDesktopOrOpts
-    : { isDesktop: Boolean(isDesktopOrOpts), isMobile: Boolean(isMobileArg) };
+    : { isDesktop: Boolean(isDesktopOrOpts), isMobile: Boolean(isMobileArg), isExtension: false };
   const isDesktop = Boolean(opts.isDesktop);
   const isMobile = Boolean(opts.isMobile);
+  const isExtension = Boolean(opts.isExtension);
 
   return [
     {
       id: 'welcome',
       mode: 'editor',
       title: 'Καλώς ήρθατε στο MathGlass',
-      body:
-        'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με ζωντανή απόδοση KaTeX και ενσωματωμένο Σημειωματάριο phpBB. Ας δούμε γρήγορα τι κάνει κάθε κουμπί.',
+      body: isExtension
+        ? 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με επιλογή μηχανής απόδοσης (MathJax / KaTeX) και ενσωματωμένο Σημειωματάριο phpBB. Ας δούμε γρήγορα τι κάνει κάθε κουμπί.'
+        : 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με επιλογή μηχανής απόδοσης (MathJax / KaTeX), ενσωματωμένο Σημειωματάριο phpBB και Λειτουργία Web (Desktop & Android). Ας δούμε γρήγορα τι κάνει κάθε κουμπί.',
       shortcuts: ['→ Επόμενο', '← Προηγούμενο', 'Esc Παράλειψη'],
       targets: null,
     },
     {
       id: 'toolbars',
       mode: 'editor',
-      title: 'Μπάρες Συμβόλων KaTeX',
+      title: 'Μπάρες Συμβόλων LaTeX / KaTeX',
       body:
-        'Κάντε κλικ σε οποιοδήποτε σύμβολο για άμεση εισαγωγή στον κώδικα. Ομάδες με ▾ ανοίγουν επιπλέον σύμβολα, ενώ το εικονίδιο πίνακα δημιουργεί προσαρμοσμένους πίνακες.',
+        'Κάντε κλικ σε οποιοδήποτε σύμβολο για άμεση εισαγωγή στον κώδικα — προσαρμόζονται αυτόματα στη μηχανή απόδοσης. Ομάδες με ▾ ανοίγουν επιπλέον σύμβολα, ενώ το εικονίδιο πίνακα δημιουργεί προσαρμοσμένους πίνακες.',
       shortcuts: ['Alt+M Πίνακας'],
       targets: ['#toolbars-container'],
     },
@@ -74,18 +76,18 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
     {
       id: 'footer-controls',
       mode: 'editor',
-      title: 'Μορφοποίηση Εξαγωγής & Κάτω Μπάρα',
+      title: 'Διακόπτες Μορφοποίησης (Alt+V) & Κάτω Μπάρα',
       body:
         isMobile
-          ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, καθαρίστε, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Μπορείτε να αποκρύψετε αυτή τη μπάρα δράσης από την κορυφή για περισσότερο χώρο.'
+          ? 'Οι διακόπτες περιτύλιξης $, \\textstyle και \\displaystyle είναι αρχικά κρυμμένοι — πατήστε το βέλος στην κάτω μπάρα για εμφάνιση/απόκρυψη. Καθαρίστε, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode) ή αποκρύψτε τη μπάρα δράσης από την κορυφή.'
           : isDesktop
-            ? 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode). Κρύψτε τη μπάρα με Alt+Shift+A.'
-            : 'Ενεργοποιήστε περιτύλιξη $, \\textstyle ή \\displaystyle, αντιγράψτε, εξάγετε ή εισαγάγετε κατευθείαν στη σελίδα. Κρύψτε τη μπάρα με Alt+Shift+A.',
+            ? 'Πατήστε Alt+V (ή το βέλος στην κάτω μπάρα) για εμφάνιση/απόκρυψη των διακοπτών περιτύλιξης $, \\textstyle και \\displaystyle (αρχικά κρυμμένοι). Αντιγράψτε ή εξάγετε (PNG, PDF, SVG, HTML, Markdown, MathML & BBCode) ή κρύψτε τη μπάρα με Alt+Shift+A.'
+            : 'Πατήστε Alt+V (ή το βέλος στην κάτω μπάρα) για εμφάνιση/απόκρυψη των διακοπτών περιτύλιξης $, \\textstyle και \\displaystyle (αρχικά κρυμμένοι). Αντιγράψτε, εξάγετε ή εισαγάγετε κατευθείαν στη σελίδα, ή κρύψτε τη μπάρα με Alt+Shift+A.',
       shortcuts: isMobile
-        ? ['Περιτύλιξη $', 'Εκκαθάριση', 'Αντιγραφή', 'Εξαγωγή']
+        ? ['Διακόπτες $, textstyle', 'Εκκαθάριση', 'Αντιγραφή', 'Εξαγωγή']
         : isDesktop
-          ? ['Alt+1/2/3 Διακόπτες', 'Alt+Shift+A Μπάρα', 'Alt+C Αντιγραφή', 'Alt+Z Εξαγωγή']
-          : ['Alt+1/2/3', 'Alt+Shift+A Μπάρα', 'Alt+C Αντιγραφή', 'Ctrl+Enter Εισαγωγή'],
+          ? ['Alt+V Διακόπτες', 'Alt+1/2/3', 'Alt+Shift+A Μπάρα', 'Alt+Z Εξαγωγή']
+          : ['Alt+V Διακόπτες', 'Alt+1/2/3', 'Alt+Shift+A Μπάρα', 'Ctrl+Enter Εισαγωγή'],
       targets: ['footer'],
     },
     {
@@ -93,10 +95,27 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
       mode: 'editor',
       title: 'Ρυθμίσεις & Πρόσφατα / Ιστορικό',
       body:
-        'Το γρανάζι ανοίγει τις Ρυθμίσεις (σετ συμβόλων, ενιαία μεγέθη Κειμένου & Προεπισκόπησης, γραμματοσειρές, χρωματισμός, ενημερώσεις). Το ρολόι εμφανίζει τα πρόσφατα σύμβολα, το ιστορικό και τις αγαπημένες εξισώσεις (★).',
+        'Το γρανάζι ανοίγει τις Ρυθμίσεις (μηχανή απόδοσης MathJax/KaTeX, σετ συμβόλων, ενιαία μεγέθη Κειμένου & Προεπισκόπησης, γραμματοσειρές, χρωματισμός, ενημερώσεις). Το ρολόι εμφανίζει τα πρόσφατα σύμβολα, το ιστορικό και τις αγαπημένες εξισώσεις (★).',
       shortcuts: ['Alt+S Ρυθμίσεις', 'Alt+R Πρόσφατα'],
       targets: ['#settings-toggle', '#recent-toggle'],
     },
+    ...(!isExtension
+      ? [
+          {
+            id: 'header-web-globe',
+            mode: 'editor',
+            title: 'Λειτουργία Web — mathematica.gr (Desktop & Android)',
+            body: isDesktop
+              ? 'Το εικονίδιο της υδρογείου ανοίγει τον ενσωματωμένο περιηγητή τύπου Chrome για το mathematica.gr με καρτέλες, γραμμή URL, πλοήγηση, αυτόματη επαναφορά και ανανέωση ενεργής καρτέλας με Ctrl+R.'
+              : 'Το εικονίδιο της υδρογείου ανοίγει τον ενσωματωμένο περιηγητή για το mathematica.gr με καρτέλες, γραμμή URL, πλοήγηση και αυτόματη επαναφορά της τελευταίας σελίδας.',
+            shortcuts: isDesktop
+              ? ['Alt+W Λειτουργία Web', 'Ctrl+R Ανανέωση σελίδας Web', 'Καρτέλες · Ιστορικό']
+              : ['Alt+W Λειτουργία Web (Desktop & Android)', 'Καρτέλες · Ιστορικό'],
+            targets: ['#forum-open-btn'],
+            optionalTargets: true,
+          },
+        ]
+      : []),
     {
       id: 'header-modes-view',
       mode: 'editor',

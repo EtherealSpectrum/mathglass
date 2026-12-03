@@ -1,5 +1,6 @@
 import { KEYS, DEFAULTS, LIMITS } from '../../core/constants.js';
 import { $, on, clamp } from '../../core/dom.js';
+import { render as renderMath, isEngineReady, resolveItemForEngine } from '../../core/math-engine.js';
 import { computeTabJumpTarget, replaceRangePreservingUndo } from '../../core/latex-nav.js';
 import { set, mirrorSet } from '../../core/storage.js';
 import { state } from '../settings/state.js';
@@ -169,7 +170,7 @@ const SYM_PAGE_2_ROWS = [
   {
     layout: '10',
     keys: [
-      { label: '£', tex: '\\pounds', before: '\\pounds', after: '', title: '\\pounds', cls: 'is-cmd is-cmd-sym' },
+      { label: '£', tex: '\\text{£}', katexTex: '\\pounds', before: '\\text{£}', katexBefore: '\\pounds', after: '', title: 'Λίρα (£)', cls: 'is-cmd is-cmd-sym' },
       { ch: '¢' },
       { ch: '€' },
       { ch: '¥' },
@@ -186,7 +187,7 @@ const SYM_PAGE_2_ROWS = [
     keys: [
       { action: 'sympage', label: '?123', title: 'Επιστροφή στα βασικά σύμβολα', cls: 'is-mod is-sympage active' },
       { label: '%', tex: '\\%', before: '\\%', after: '', title: '\\% (παρατεταμένα: απλό %)', cls: 'is-cmd is-cmd-sym', variantKey: '\\%' },
-      { label: '©', tex: '\\copyright', before: '\\copyright', after: '', title: '\\copyright', cls: 'is-cmd is-cmd-sym' },
+      { label: '©', tex: '\\text{©}', katexTex: '\\copyright', before: '\\text{©}', katexBefore: '\\copyright', after: '', title: 'Πνευματικά δικαιώματα (©)', cls: 'is-cmd is-cmd-sym' },
       { ch: '®' },
       { ch: '™' },
       { label: '✓', tex: '\\checkmark', before: '\\checkmark', after: '', title: '\\checkmark', cls: 'is-cmd is-cmd-sym' },
@@ -270,6 +271,7 @@ let backspaceRepeatTimer = null;
 let backspaceRepeatInterval = null;
 let activeKeyPress = null;
 let historyBridge = null;
+let webModeActive = false;
 
 const clipboardManager = createClipboardManager({
   onPaste: clipText => pasteClipboardText(clipText),
@@ -504,7 +506,7 @@ function performSlotJump() {
 }
 
 function syncSoftKeyboardSuppression() {
-  const active = isMobileMode() && state.mobileKbdEnabled !== false;
+  const active = isMobileMode() && state.mobileKbdEnabled !== false && !isMobileWebModeActive();
   document.documentElement?.setAttribute?.('data-custom-kbd', active ? 'true' : 'false');
   if (typeof document.querySelectorAll !== 'function') return;
   for (const el of document.querySelectorAll(getManagedInputSelectors())) {
@@ -533,7 +535,7 @@ function applyKeyboardCssVars() {
 
 function syncReopenBarVisibility() {
   if (!kbdReopenBar) return;
-  const show = !kbdOpen && isTouchMode() && state.mobileKbdEnabled !== false;
+  const show = !kbdOpen && isTouchMode() && state.mobileKbdEnabled !== false && !isMobileWebModeActive();
   kbdReopenBar.classList.toggle('is-visible', show);
   kbdReopenBar.setAttribute('aria-hidden', String(!show));
 }
@@ -553,14 +555,14 @@ export function getUpperRowsForLayer(layer, curSymPage = 0) {
 }
 
 function renderKeyTexVisual(host, tex, fallbackLabel) {
-  if (tex && typeof katex !== 'undefined' && typeof katex.render === 'function') {
-    const katexWrap = document.createElement('span');
-    katexWrap.className = 'mg-kbd-katex';
-    katexWrap.setAttribute('aria-hidden', 'true');
+  if (tex && isEngineReady()) {
+    const mathWrap = document.createElement('span');
+    mathWrap.className = 'mg-kbd-katex';
+    mathWrap.setAttribute('aria-hidden', 'true');
     try {
-      katex.render(tex, katexWrap, { throwOnError: true, displayMode: false });
-      host.replaceChildren?.(katexWrap);
-      if (!host.replaceChildren) host.appendChild(katexWrap);
+      renderMath(tex, mathWrap, { throwOnError: true, displayMode: false });
+      host.replaceChildren?.(mathWrap);
+      if (!host.replaceChildren) host.appendChild(mathWrap);
       return true;
     } catch { }
   }
@@ -568,7 +570,8 @@ function renderKeyTexVisual(host, tex, fallbackLabel) {
   return false;
 }
 
-function buildKeyButton(def, layer) {
+function buildKeyButton(rawDef, layer) {
+  const def = resolveItemForEngine(rawDef);
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'mg-kbd-key' + (def.cls ? ` ${def.cls}` : '');
@@ -903,8 +906,9 @@ function isOutsideLongPressZone(press, clientX, clientY) {
   return dy < -95 || dy > 44 || Math.abs(dx) > maxHoriz;
 }
 
-function commitVariant(variant) {
-  if (!variant) return;
+function commitVariant(rawVariant) {
+  if (!rawVariant) return;
+  const variant = resolveItemForEngine(rawVariant);
   pulseHaptic(4);
   if (variant.action === 'layer') {
     setMobileKeyboardLayer(variant.targetLayer || 'latex', true);
@@ -1005,8 +1009,24 @@ export function getMobileKeyboardVisibleHeight() {
   return kbdOpen ? kbdVisibleHeight : 0;
 }
 
+export function isMobileWebModeActive() {
+  return webModeActive || document.documentElement?.getAttribute?.('data-web-mode') === 'true';
+}
+
+export function setMobileWebModeActive(active) {
+  webModeActive = Boolean(active);
+  document.documentElement?.setAttribute?.('data-web-mode', webModeActive ? 'true' : 'false');
+  if (webModeActive) {
+    closeMobileKeyboard();
+    try { window.__closeLatexAutocomplete?.(); } catch { }
+  }
+  syncSoftKeyboardSuppression();
+  syncReopenBarVisibility();
+  return webModeActive;
+}
+
 export function openMobileKeyboard({ heightPx, visibleHeightPx } = {}) {
-  if (!kbdRoot) return;
+  if (!kbdRoot || isMobileWebModeActive()) return;
   if (typeof heightPx === 'number' && Number.isFinite(heightPx)) {
     setMobileKeyboardHeight(heightPx, false);
   }
@@ -1793,7 +1813,7 @@ export function initMobileKeyboard(ac) {
     on(document, 'pointerup', e => {
       const editable = e.target?.closest?.(getManagedInputSelectors());
       if (!isManagedEditable(editable)) return;
-      if (!isMobileMode() || state.mobileKbdEnabled === false) return;
+      if (!isMobileMode() || state.mobileKbdEnabled === false || isMobileWebModeActive()) return;
       if (performance.now() < suppressAutoOpenUntil) return;
       syncSoftKeyboardSuppression();
       try { window.MathGlassAndroid?.hideSoftKeyboard?.(); } catch { }
@@ -1806,7 +1826,7 @@ export function initMobileKeyboard(ac) {
       if (!isManagedEditable(editable)) return;
       lastEditableTarget = editable;
       historyBridge?.sync?.();
-      if (!isMobileMode() || state.mobileKbdEnabled === false) return;
+      if (!isMobileMode() || state.mobileKbdEnabled === false || isMobileWebModeActive()) return;
       syncSoftKeyboardSuppression();
       try { window.MathGlassAndroid?.hideSoftKeyboard?.(); } catch { }
       const tappedRecently = performance.now() - lastPointerTapAt < 600;
@@ -1825,12 +1845,17 @@ export function initMobileKeyboard(ac) {
 
 if (typeof window !== 'undefined') {
   window.__isMobileKeyboardOpen = isMobileKeyboardOpen;
+  window.__isMobileWebModeActive = isMobileWebModeActive;
+  window.__setMobileWebModeActive = setMobileWebModeActive;
+  window.__enterMobileWebMode = () => setMobileWebModeActive(true);
+  window.__exitMobileWebMode = () => setMobileWebModeActive(false);
   window.__getMobileKeyboardVisibleHeight = getMobileKeyboardVisibleHeight;
   window.__openMobileKeyboard = openMobileKeyboard;
   window.__closeMobileKeyboard = closeMobileKeyboard;
   window.__toggleMobileKeyboard = toggleMobileKeyboard;
   window.__setMobileKeyboardHeight = setMobileKeyboardHeight;
   window.__setMobileKeyboardLayer = setMobileKeyboardLayer;
+  window.__rebuildMobileKeyboard = renderKeyboardKeys;
   window.__recordClipboardClip = recordClipboardClip;
   window.__suppressNextMobileKeyboardAutoOpen = () => { suppressAutoOpenUntil = performance.now() + 350; };
 }

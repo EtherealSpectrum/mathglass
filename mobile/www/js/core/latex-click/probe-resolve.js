@@ -5,6 +5,7 @@
 //   2. Αν κλικ στο έγκυρο τμήμα combo (.katex-partial-valid) — περιόρισε το target.
 //   3. Batch probe render (γρήγορο).
 //   4. Fallback: coarse→fine (αργό αλλά ακριβές).
+import { isEngineReady } from '../math-engine.js';
 import { buildProbePass } from './probe-builder.js';
 import { getCachedProbes, resolveCoarseToFine, scoreProbe } from './probe-measure.js';
 
@@ -88,11 +89,11 @@ export function resolveLatexOffsetAtPoint(rawMath, clickX, clickY, liveRoot, opt
   }
 
   const liveKatexEl =
-    clickTarget?.closest?.('.katex-display > .katex, .katex') ||
-    liveRoot.querySelector('.katex-display > .katex, .katex') ||
+    clickTarget?.closest?.('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') ||
+    liveRoot.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') ||
     liveRoot;
 
-  if (typeof katex === 'undefined' || !katex?.renderToString) {
+  if (!isEngineReady()) {
     return rawMath.length;
   }
 

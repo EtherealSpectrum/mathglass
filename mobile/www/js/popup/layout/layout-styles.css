@@ -227,7 +227,7 @@ html[data-preview-layout="top"] main {
   display: grid;
   grid-template-areas: "preview" "resizer" "editor";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(80px, var(--preview-height, 170px)) var(--resizer-size, 10px) minmax(80px, 1fr);
+  grid-template-rows: minmax(64px, min(var(--preview-height, 170px), calc(100% - 84px))) var(--resizer-size, 10px) minmax(64px, 1fr);
   overflow: hidden;
 }
 
@@ -244,7 +244,7 @@ html[data-preview-layout="bottom"] main {
   display: grid;
   grid-template-areas: "editor" "resizer" "preview";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(80px, 1fr) var(--resizer-size, 10px) minmax(80px, var(--preview-height, 170px));
+  grid-template-rows: minmax(64px, 1fr) var(--resizer-size, 10px) minmax(64px, min(var(--preview-height, 170px), calc(100% - 84px)));
   overflow: hidden;
 }
 

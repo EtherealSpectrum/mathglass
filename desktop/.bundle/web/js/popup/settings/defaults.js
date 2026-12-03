@@ -1,12 +1,13 @@
-import { KEYS, DEFAULTS } from '../../core/constants.js';
+import { KEYS, MSG, DEFAULTS } from '../../core/constants.js';
 import { $ } from '../../core/dom.js';
 import { remove } from '../../core/storage.js';
 import { computeAutoScale } from '../../core/scale.js';
 import { state, SCALE_PROP, persist } from './state.js';
 import {
+  isInlineMode,
   applyTheme, applyTransparency, applyBlur, applyToolbarHidden,
-  applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden, applyPreviewEdit,
-  applyPreviewClickCursorLock, applyNotepadLayout, applySansFont,
+  applyNotepadToolbarHidden, applyPreviewHidden, applyActionsHidden, applySettingsCollapsed, applyPreviewEdit,
+  applyPreviewClickCursorLock, applyNotepadLayout, applyMathEngine, applySansFont,
   applyMonoFont, applyWindowPreset, applyAutoBraces, applyPreviewFollow,
   applyPreviewCaret, applySlotHints, applyUpdaterEnabled, setSize,
 } from './visuals.js';
@@ -42,16 +43,17 @@ export function resetAllDefaults() {
 
   for (const k of [
     KEYS.previewHeight, KEYS.notepadHeight, KEYS.notepadWidth,
-    KEYS.notepadBottomHeight, KEYS.geometry, KEYS.notepadAutoDollar,
+    KEYS.notepadBottomHeight, KEYS.geometry, KEYS.notepadAutoDollar, KEYS.inlineHeight,
   ]) remove(k);
   document.documentElement.style.removeProperty('--notepad-preview-width');
   document.documentElement.style.removeProperty('--notepad-bottom-height');
   const lhw = $('#latex-highlight-wrap');
   if (lhw) lhw.style.height = '';
 
-  applyTransparency(DEFAULTS.transparency, true);
-  applyTheme(DEFAULTS.theme, true);
-  applyBlur(DEFAULTS.blurEnabled, true);
+  const inlineMode = isInlineMode();
+  applyTransparency(inlineMode ? 0 : DEFAULTS.transparency, !inlineMode);
+  applyTheme(inlineMode ? DEFAULTS.inlineTheme : DEFAULTS.theme, true);
+  applyBlur(inlineMode ? false : DEFAULTS.blurEnabled, !inlineMode);
   applyToolbarHidden(DEFAULTS.toolbarHidden, true);
   applyNotepadToolbarHidden(DEFAULTS.notepadToolbarHidden, true);
   applyPreviewHidden(DEFAULTS.previewHidden, true);
@@ -59,6 +61,7 @@ export function resetAllDefaults() {
   applyPreviewEdit(false, true);
   applyPreviewClickCursorLock();
   applyNotepadLayout(DEFAULTS.previewLayout, true);
+  applyMathEngine(DEFAULTS.mathEngine, true);
   applySansFont(DEFAULTS.sansFont, true);
   applyMonoFont(DEFAULTS.monoFont, true);
   applyAutoBraces(DEFAULTS.autoBraces, true);
@@ -89,16 +92,16 @@ export function resetAllDefaults() {
     persist(key, Boolean(defVal));
   }
 
-  const tg = $('#toggle-group');
-  const sb = $('#settings-btn');
-  if (tg) tg.classList.toggle('hidden', DEFAULTS.settingsCollapsed);
-  if (sb) sb.classList.toggle('active', DEFAULTS.settingsCollapsed);
-  persist(KEYS.settingsCollapsed, DEFAULTS.settingsCollapsed);
+  applySettingsCollapsed(DEFAULTS.settingsCollapsed, true);
+  if (inlineMode && window.parent !== window) {
+    try { window.parent.postMessage({ type: MSG.PANEL_ACTION, action: 'reset-inline-height' }, '*'); } catch { }
+  }
+  window.__reportNaturalSize?.(60);
 
   const scaleKinds = ['toolbar', 'preview', 'editor', 'headerBtn'];
   for (const k of scaleKinds) setSize(k, computeAutoScale(k), true);
 
-  applyWindowPreset(DEFAULTS.windowPreset, true, true);
+  applyWindowPreset(DEFAULTS.windowPreset, !inlineMode, !inlineMode);
   setTimeout(() => {
     for (const k of scaleKinds) {
       if (state[`${SCALE_PROP[k]}Auto`]) setSize(k, computeAutoScale(k), true);

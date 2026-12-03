@@ -1,0 +1,178 @@
+/* MathGlass — Full LaTeX (MathJax SVG) Override Styles for mathematica.gr */
+
+.texintegr-katex.mg-math-override {
+  color: inherit !important;
+  display: inline;
+}
+
+.texintegr-katex.mg-math-override[data-display="true"],
+.mg-math-override.mg-tex-display {
+  display: block;
+  margin: 0.55em 0;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+}
+
+.mg-math-override.mg-tex-inline {
+  display: inline;
+}
+
+.mg-math-override mjx-container[jax="SVG"] {
+  direction: ltr;
+  display: inline-block;
+  line-height: normal;
+  vertical-align: middle;
+  max-width: 100%;
+}
+
+.mg-math-override mjx-container[jax="SVG"][display="true"] {
+  display: block;
+  text-align: center;
+  margin: 0.45em auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.mg-math-override mjx-container[jax="SVG"] > svg {
+  overflow: visible;
+  min-height: 1px;
+  min-width: 1px;
+  vertical-align: middle;
+}
+
+/* Hide any residual KaTeX DOM fragments if a race occurred before override */
+.mg-math-override .katex,
+.mg-math-override .katex-error {
+  display: none !important;
+}
+
+.mg-math-override {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mg-math-override:hover,
+.mg-math-override.mg-source-active {
+  background-color: rgba(139, 123, 255, 0.14);
+  box-shadow: 0 0 0 2px rgba(139, 123, 255, 0.28);
+}
+
+#mg-source-popup {
+  position: fixed;
+  z-index: 2147483646;
+  width: min(440px, calc(100vw - 16px));
+  max-height: min(320px, calc(100vh - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(19, 22, 31, 0.96);
+  color: #eceef2;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  display: none;
+  box-sizing: border-box;
+  text-align: left;
+  direction: ltr;
+}
+
+#mg-source-popup.active {
+  display: block;
+}
+
+#mg-source-popup .mg-src-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+#mg-source-popup .mg-src-close {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+#mg-source-popup .mg-src-close:hover {
+  color: #ffffff;
+}
+
+#mg-source-popup .mg-src-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+#mg-source-popup .mg-src-block:last-child {
+  margin-bottom: 0;
+}
+
+#mg-source-popup .mg-src-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#mg-source-popup .mg-src-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #a5b4fc;
+}
+
+#mg-source-popup .mg-src-copy {
+  border: 1px solid rgba(139, 123, 255, 0.45);
+  background: rgba(139, 123, 255, 0.2);
+  color: #f8fafc;
+  border-radius: 7px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+#mg-source-popup .mg-src-copy:hover {
+  background: #8b7bff;
+  color: #ffffff;
+}
+
+#mg-source-popup .mg-src-code {
+  display: block;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(10, 12, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+  font-family: Consolas, "Cascadia Code", "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 92px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
+}
+

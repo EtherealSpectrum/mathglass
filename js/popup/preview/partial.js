@@ -5,8 +5,18 @@
 //   2. Δοκιμάζει balanced candidate (με ghost tokens)
 //   3. Κάνει δυαδική αναζήτηση για το μεγαλύτερο έγκυρο prefix
 //   4. Δείχνει το υπόλοιπο ως .katex-error-tail
+import { renderToString as renderMathToString } from '../../core/math-engine.js';
 import { injectLatexCaret } from './caret.js';
 import { buildBalancedCandidate } from './balanced.js';
+
+function isRenderedValid(html) {
+  return Boolean(
+    html &&
+    (html.includes('<mjx-container') || html.includes('class="katex"')) &&
+    !html.includes('data-mml-node="merror"') &&
+    !html.includes('<mjx-merror')
+  );
+}
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -37,13 +47,13 @@ export function renderPartialLatexHtml(src, err, alignLeft, displayMode = true, 
 
   for (const variant of tryVariants) {
     try {
-      const nonThrowingHtml = katex.renderToString(variant, {
-        throwOnError: false,
+      const nonThrowingHtml = renderMathToString(variant, {
+        throwOnError: true,
         displayMode,
         fleqn: alignLeft,
         errorColor,
       });
-      if (nonThrowingHtml.includes('class="katex"')) {
+      if (isRenderedValid(nonThrowingHtml)) {
         return nonThrowingHtml;
       }
     } catch {
@@ -54,18 +64,18 @@ export function renderPartialLatexHtml(src, err, alignLeft, displayMode = true, 
     let candidate = buildBalancedCandidate(variant, errorColor);
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const html = katex.renderToString(candidate, {
-          throwOnError: false,
+        const html = renderMathToString(candidate, {
+          throwOnError: true,
           displayMode,
           fleqn: alignLeft,
           errorColor,
         });
-        if (html.includes('class="katex"')) {
+        if (isRenderedValid(html)) {
           return html;
         }
       } catch (balErr) {
         const msg = String(balErr?.message || '');
-        if (/Expected group|got 'EOF'|Expected '\{'|Missing/i.test(msg)) {
+        if (/Expected group|got 'EOF'|Expected '\{'|Missing|argument/i.test(msg)) {
           candidate += ghost;
           continue;
         }
@@ -82,7 +92,7 @@ export function renderPartialLatexHtml(src, err, alignLeft, displayMode = true, 
   const tryRender = str => {
     if (!str.trim()) return null;
     try {
-      return katex.renderToString(str, { throwOnError: true, displayMode, fleqn: alignLeft });
+      return renderMathToString(str, { throwOnError: true, displayMode, fleqn: alignLeft });
     } catch {
       return null;
     }
@@ -128,8 +138,8 @@ export function renderPartialLatexHtml(src, err, alignLeft, displayMode = true, 
     if (localCursor !== null && localCursor <= bestPos) {
       try {
         const prefixWithCaret = injectLatexCaret(trimmed.slice(0, bestPos), localCursor, { errorColor });
-        const rendered = katex.renderToString(prefixWithCaret, { throwOnError: false, displayMode, fleqn: alignLeft, errorColor });
-        if (rendered.includes('class="katex"')) validHtml = rendered;
+        const rendered = renderMathToString(prefixWithCaret, { throwOnError: false, displayMode, fleqn: alignLeft, errorColor });
+        if (isRenderedValid(rendered)) validHtml = rendered;
       } catch { }
     }
     const tail = trimmed.slice(bestPos);

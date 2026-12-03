@@ -1,6 +1,7 @@
 // Canvas-based exports — PNG / PDF / SVG. Χρησιμοποιεί html2canvas + jsPDF.
 import { state } from '../settings.js';
 import { translateLatexErrorToGreek } from '../../core/errors.js';
+import { render as renderMath } from '../../core/math-engine.js';
 import { renderPhpbbHtml } from '../notepad.js';
 import { blobToDataUrl } from './shared.js';
 import { PHPBB_EXPORT_CSS, mountExportStyleTag } from './export-css.js';
@@ -90,21 +91,21 @@ export function getAvailableBlockWidth(el, rootEl) {
 export function fitOverflowingExportBlocks(rootEl) {
   for (let pass = 0; pass < 2; pass++) {
     for (const block of rootEl.querySelectorAll('.np-math-display, .np-math-inline')) {
-      const katexEl = block.querySelector('.katex');
-      if (!katexEl) continue;
+      const mathEl = block.querySelector('mjx-container[jax="SVG"], .katex');
+      if (!mathEl) continue;
       const avail = getAvailableBlockWidth(block, rootEl);
-      const katexHtml = katexEl.querySelector('.katex-html') || katexEl;
-      const innerMax = Array.from(katexEl.querySelectorAll('.mtable, .base')).reduce(
-        (mx, node) => Math.max(mx, node.getBoundingClientRect().width, node.scrollWidth),
+      const innerSvg = mathEl.querySelector('svg') || mathEl.querySelector('.katex-html') || mathEl;
+      const innerMax = Array.from(mathEl.querySelectorAll('.mtable, .base, svg')).reduce(
+        (mx, node) => Math.max(mx, node.getBoundingClientRect().width, node.scrollWidth || 0),
         0
       );
-      const needed = Math.max(katexEl.scrollWidth, katexHtml.scrollWidth, innerMax);
+      const needed = Math.max(mathEl.scrollWidth || 0, innerSvg.scrollWidth || 0, mathEl.getBoundingClientRect().width, innerMax);
       if (needed > avail + 1) {
-        const curFs = parseFloat(getComputedStyle(katexEl).fontSize) || 16;
+        const curFs = parseFloat(getComputedStyle(mathEl).fontSize) || 16;
         const ratio = avail / needed;
         const nextFs = Math.max(8, Math.floor(curFs * ratio * 0.96 * 10) / 10);
         if (nextFs < curFs - 0.05) {
-          katexEl.style.setProperty('font-size', `${nextFs}px`, 'important');
+          mathEl.style.setProperty('font-size', `${nextFs}px`, 'important');
         }
       }
     }
@@ -132,7 +133,7 @@ export function buildExportContainer(mode, content, bgMode = 'white') {
     temp.style.padding = '24px 28px';
     temp.style.fontSize = '24px';
     try {
-      katex.render(content.trim(), temp, { throwOnError: true, displayMode: true, fleqn: state.alignLeft });
+      renderMath(content.trim(), temp, { throwOnError: true, displayMode: true, fleqn: state.alignLeft });
     } catch (e) {
       throw new Error(translateLatexErrorToGreek(e));
     }

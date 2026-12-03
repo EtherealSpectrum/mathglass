@@ -25,6 +25,8 @@ function registerDesktopIpcHandlers({
   applyDesktopBlurState,
   headerBlurManager,
   backdropSampler,
+  openForumWindow,
+  toggleForumWindow,
 }) {
   let dragSession = null;
 
@@ -213,6 +215,14 @@ function registerDesktopIpcHandlers({
 
   ipcMain.on('mathglass:open-external', (_e, url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+
+  ipcMain.on('mathglass:open-forum', (_e, url) => {
+    openForumWindow?.(typeof url === 'string' ? url : undefined);
+  });
+
+  ipcMain.on('mathglass:toggle-forum', (_e, url) => {
+    toggleForumWindow?.(typeof url === 'string' ? url : undefined);
   });
 
   ipcMain.handle('mathglass:fetch-image-data-url', async (_e, rawUrl) => {

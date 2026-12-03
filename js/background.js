@@ -117,6 +117,7 @@
       const f = document.forms?.postform;
       if (f?.elements?.message) el = f.elements.message;
     }
+    if (!isEditable(el)) el = document.getElementById('message');
     if (!isEditable(el)) {
       el = Array.prototype.slice.call(document.querySelectorAll('textarea'))
         .find(t => t.offsetParent !== null && !t.disabled && !t.readOnly) || null;
@@ -269,6 +270,21 @@
   }
   if (!ffRuntime && typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg?.action === MSG.INSERT) {
+        (sender?.tab?.id ? Promise.resolve(sender.tab) : queryActiveTab())
+          .then(async tab => {
+            if (!tab?.id || !/^https?:/.test(tab.url || '')) {
+              sendResponse({ success: false, reason: 'no-eligible-tab' });
+              return;
+            }
+            const results = await chrome.scripting.executeScript({
+              target: { tabId: tab.id }, func: __insertIntoPageFn, args: [msg.code],
+            });
+            sendResponse({ success: Boolean(results?.[0]?.result?.success) });
+          })
+          .catch(err => sendResponse({ success: false, reason: String(err?.message || err) }));
+        return true;
+      }
       if (msg?.action === MSG.CAPTURE_TAB) {
         handleCaptureTab(sender, msg).then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
         return true;

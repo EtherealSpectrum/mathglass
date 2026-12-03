@@ -190,8 +190,8 @@ const TOOLBARS_BASIC_MATH = [
           { render: '\\textbf{abc}', title: 'Έντονο κείμενο', before: '\\textbf{', after: '}' },
           { render: '\\mathbf{B}', title: 'Έντονα γράμματα', before: '\\mathbf{', after: '}' },
           { render: '\\mathbb{R}', title: 'Blackboard', before: '\\mathbb{', after: '}' },
-          { render: '\\,', title: 'Μικρό κενό', before: '\\,', after: '' },
-          { render: '\\quad', title: 'Μεγάλο κενό', before: '\\quad', after: '' },
+          { render: 'a\\,b', title: 'Μικρό κενό', before: '\\,', after: '', label: 'thin' },
+          { render: 'a\\quad b', title: 'Μεγάλο κενό', before: '\\quad', after: '', label: 'quad' },
         ]
       },
       {

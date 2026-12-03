@@ -1,6 +1,7 @@
 // renderLatexWithCaret + render (κύριο rendering).
 import { clamp } from '../../core/dom.js';
 import { translateLatexErrorToGreek, extractLatexErrorPosition } from '../../core/errors.js';
+import { renderToString as renderMathToString, getEngine } from '../../core/math-engine.js';
 import {
   applyLatexSelectionHighlight,
   clearActiveSlotHighlight,
@@ -24,7 +25,7 @@ export function renderLatexWithCaret(rawMath, cursorOffset, alignLeft, displayMo
   if (!trimmed) return { html: '', ok: true, error: null };
 
   if (typeof cursorOffset !== 'number') {
-    const cacheKey = `${displayMode ? 1 : 0}:${alignLeft ? 1 : 0}:${isLight ? 1 : 0}:${trimmed}`;
+    const cacheKey = `${getEngine()}:${displayMode ? 1 : 0}:${alignLeft ? 1 : 0}:${isLight ? 1 : 0}:${trimmed}`;
     if (katexPreviewCache.has(cacheKey)) {
       const hit = katexPreviewCache.get(cacheKey);
       katexPreviewCache.delete(cacheKey);
@@ -33,7 +34,7 @@ export function renderLatexWithCaret(rawMath, cursorOffset, alignLeft, displayMo
     }
     let result;
     try {
-      const html = katex.renderToString(trimmed, {
+      const html = renderMathToString(trimmed, {
         throwOnError: true,
         displayMode,
         fleqn: alignLeft,
@@ -57,7 +58,7 @@ export function renderLatexWithCaret(rawMath, cursorOffset, alignLeft, displayMo
   const withCaret = injectLatexCaret(trimmed, localPos);
 
   try {
-    const html = katex.renderToString(withCaret, {
+    const html = renderMathToString(withCaret, {
       throwOnError: true,
       displayMode,
       fleqn: alignLeft,
@@ -65,7 +66,7 @@ export function renderLatexWithCaret(rawMath, cursorOffset, alignLeft, displayMo
     return { html, ok: true, error: null };
   } catch {
     try {
-      const html = katex.renderToString(trimmed, {
+      const html = renderMathToString(trimmed, {
         throwOnError: true,
         displayMode,
         fleqn: alignLeft,
@@ -95,6 +96,7 @@ export function render(shouldScroll = false, forceScroll = false) {
   previewState.lastRenderedSrc = raw;
   previewState.lastRenderedAlign = state.alignLeft;
   previewState.lastRenderedTheme = isLight;
+  previewState.lastRenderedEngine = getEngine();
   previewState.lastCursorPos = cursorPos;
   previewState.lastSelStart = sel.start;
   previewState.lastSelEnd = sel.end;

@@ -16,6 +16,7 @@
   try {
     var root = document.documentElement;
     var isDesktop = Boolean((window.mathglassDesktop && window.mathglassDesktop.isDesktop) || /[?&]mode=desktop\b/.test(location.search));
+    var isInline = /[?&]mode=inline\b/.test(location.search);
     var isExtension = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
     var isCapacitorNative = Boolean(
       (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
@@ -28,6 +29,9 @@
       (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
       (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
     );
+    if (isInline) {
+      root.setAttribute('data-inline', 'true');
+    }
     if (isDesktop) {
       root.setAttribute('data-desktop', 'true');
     } else if (!isExtension) {
@@ -39,13 +43,13 @@
     if (isTouch) {
       root.setAttribute('data-touch', 'true');
     }
-    var t = localStorage.getItem('latex_theme');
-    root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+    var t = isInline ? localStorage.getItem('latex_inline_theme') : localStorage.getItem('latex_theme');
+    root.setAttribute('data-theme', isInline ? (t === 'light' ? 'light' : 'dark') : (t === 'light' ? 'light' : 'dark'));
 
     var tr = localStorage.getItem('latex_transparency_level');
     var parsedTr = tr !== null ? parseFloat(tr) : NaN;
-    var level = isCapacitorNative ? 0 : (!Number.isNaN(parsedTr) ? parsedTr : 35);
-    if (!isCapacitorNative && !(level > 0) && tr === null && localStorage.getItem('latex_transparent') === 'true') {
+    var level = (isCapacitorNative || isInline) ? 0 : (!Number.isNaN(parsedTr) ? parsedTr : 35);
+    if (!isCapacitorNative && !isInline && !(level > 0) && tr === null && localStorage.getItem('latex_transparent') === 'true') {
       level = 50;
     }
 
@@ -64,7 +68,7 @@
     }
 
     var bl = localStorage.getItem('latex_blur_enabled');
-    var blurOn = isCapacitorNative ? false : (bl !== 'false');
+    var blurOn = (isCapacitorNative || isInline) ? false : (bl !== 'false');
     root.setAttribute('data-blur', blurOn ? 'true' : 'false');
     if (isDesktop && window.mathglassDesktop && typeof window.mathglassDesktop.setBlur === 'function') {
       try { window.mathglassDesktop.setBlur({ blur: blurOn, transparent: level > 0 }); } catch (e) {}

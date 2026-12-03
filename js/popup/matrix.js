@@ -1,8 +1,9 @@
 import { $, on } from '../core/dom.js';
+import { render as renderMath, getEngine } from '../core/math-engine.js';
 import { state } from './settings.js';
 
 let savedCols = 3;
-let previewsRendered = false;
+let previewsRenderedEngine = null;
 const modal = () => $('#matrix-modal');
 
 function colsVisibility(type) {
@@ -16,10 +17,11 @@ function colsVisibility(type) {
 }
 
 function ensureMatrixPreviewsRendered() {
-  if (previewsRendered) return;
-  previewsRendered = true;
+  const eng = getEngine();
+  if (previewsRenderedEngine === eng) return;
+  previewsRenderedEngine = eng;
   document.querySelectorAll('.matrix-preview[data-latex]').forEach(el => {
-    try { katex.render(el.getAttribute('data-latex'), el, { throwOnError: false }); } catch { }
+    try { renderMath(el.getAttribute('data-latex'), el, { throwOnError: false, displayMode: false }); } catch { }
   });
 }
 

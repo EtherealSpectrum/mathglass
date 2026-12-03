@@ -1,6 +1,7 @@
 // Probe measurement — render + LRU cache + DOM measurement.
 //
 // Χρησιμοποιεί ένα hidden clone element (reusable) για να μην σπάει το layout.
+import { renderToString as renderMathToString } from '../math-engine.js';
 import { buildProbePass, parseColorRgb } from './probe-builder.js';
 
 const probeClones = { display: null, inline: null };
@@ -117,7 +118,7 @@ const probeMeasureCache = new Map();
 const PROBE_CACHE_MAX = 200;
 
 export function measureBatchInDom(probedTex, probeMeta, liveRoot, liveKatexEl, { displayMode, alignLeft, inlineMaxWidth = null }) {
-  const html = katex.renderToString(probedTex, {
+  const html = renderMathToString(probedTex, {
     throwOnError: true,
     displayMode,
     fleqn: alignLeft,
@@ -128,14 +129,15 @@ export function measureBatchInDom(probedTex, probeMeta, liveRoot, liveKatexEl, {
   clone.innerHTML = html;
 
   try {
-    const cloneK = clone.querySelector('.katex-display > .katex, .katex') || clone;
+    const cloneK = clone.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') || clone;
     const cloneKRect = cloneK.getBoundingClientRect();
     const probes = [];
-    const rules = clone.querySelectorAll('.katex-rule, .rule');
+    const rules = clone.querySelectorAll('rect[data-bgcolor="true"], g[data-mml-node="mspace"] > rect[fill], .katex-rule, .rule');
 
     for (const ruleEl of rules) {
       const styleAttr = ruleEl.getAttribute('style') || '';
       const rawStyle =
+        ruleEl.getAttribute('fill') ||
         ruleEl.style.borderTopColor ||
         ruleEl.style.borderColor ||
         ruleEl.style.color ||
@@ -143,7 +145,7 @@ export function measureBatchInDom(probedTex, probeMeta, liveRoot, liveKatexEl, {
       let rgb = parseColorRgb(rawStyle);
       if (!rgb) {
         const ruleCs = getComputedStyle(ruleEl);
-        rgb = parseColorRgb(ruleCs.borderTopColor) || parseColorRgb(ruleCs.color);
+        rgb = parseColorRgb(ruleCs.fill) || parseColorRgb(ruleCs.borderTopColor) || parseColorRgb(ruleCs.color);
       }
       if (!rgb || rgb.r !== 2) continue;
       const id = ((rgb.g & 0xff) << 8) | (rgb.b & 0xff);
@@ -208,14 +210,14 @@ export function resolveCoarseToFine(trimmed, clickX, clickY, liveRoot, liveKatex
   const testOffset = offset => {
     try {
       const tex = injectLatexCaret(trimmed, offset);
-      clone.innerHTML = katex.renderToString(tex, {
+      clone.innerHTML = renderMathToString(tex, {
         throwOnError: false,
         displayMode,
         fleqn: alignLeft,
       });
       const caretEl = findCaretElement(clone);
       if (!caretEl) return null;
-      const cloneK = clone.querySelector('.katex-display > .katex, .katex') || clone;
+      const cloneK = clone.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') || clone;
       const cloneKRect = cloneK.getBoundingClientRect();
       const r = caretEl.getBoundingClientRect();
       const probe = {

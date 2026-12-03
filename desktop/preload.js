@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('mathglassDesktop', {
   endDrag: () => ipcRenderer.send('mathglass:drag-end'),
   snapZone: zone => ipcRenderer.send('mathglass:snap-zone', zone),
   openExternal: url => ipcRenderer.send('mathglass:open-external', url),
+  openForum: url => ipcRenderer.send('mathglass:open-forum', url),
+  toggleForum: url => ipcRenderer.send('mathglass:toggle-forum', url),
   setBlur: payload => ipcRenderer.send('mathglass:set-blur', payload),
   setSamplerConfig: cfg => ipcRenderer.send('mathglass:set-sampler-config', cfg),
   fetchImageDataUrl: url => ipcRenderer.invoke('mathglass:fetch-image-data-url', url),

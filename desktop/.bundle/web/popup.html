@@ -7,10 +7,12 @@
     <meta name="theme-color" content="#14161b">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="description" content="Σύνταξη εξισώσεων LaTeX &amp; σημειωματάριο phpBB με ζωντανή προεπισκόπηση KaTeX, αυτόματα άγκιστρα και εξαγωγή PNG/PDF/SVG.">
+    <meta name="description" content="Σύνταξη εξισώσεων LaTeX &amp; σημειωματάριο phpBB με ζωντανή προεπισκόπηση LaTeX (MathJax), αυτόματα άγκιστρα και εξαγωγή PNG/PDF/SVG.">
     <link rel="icon" type="image/png" href="icons/icon48.png">
     <title>MathGlass — Επεξεργαστής LaTeX &amp; phpBB</title>
     <script src="js/pre-init.js"></script>
+    <script src="js/core/mathjax-config.js"></script>
+    <script src="lib/mathjax/tex-svg-full.js"></script>
     <link rel="stylesheet" href="lib/katex/katex.min.css">
     <script src="lib/katex/katex.min.js"></script>
     <link rel="stylesheet" href="css/style.css">
@@ -28,7 +30,7 @@
         <div class="toolbar-row" id="toolbar-row-2"></div>
     </div>
     <div class="toolbar-search-wrap" id="toolbar-search-wrap">
-        <div class="toolbar-search-bar" id="toolbar-search-bar" role="search" aria-label="Αναζήτηση συμβόλων KaTeX">
+        <div class="toolbar-search-bar" id="toolbar-search-bar" role="search" aria-label="Αναζήτηση συμβόλων LaTeX">
             <div class="toolbar-search-input-row">
                 <svg class="toolbar-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="7"></circle>
@@ -71,7 +73,7 @@
         </div>
     </main>
     <footer>
-        <div class="toggle-group" id="toggle-group">
+        <div class="toggle-group hidden" id="toggle-group">
             <div class="toggle-container">
                 <label class="toggle-switch">
                     <input type="checkbox" id="tex-toggle" checked>
@@ -95,8 +97,9 @@
             </div>
         </div>
         <div class="actions">
-            <button class="action ghost btn-settings" id="settings-btn" type="button"
-                title="Απόκρυψη/Εμφάνιση ρυθμίσεων (Alt+V)">
+            <button class="action ghost btn-settings active" id="settings-btn" type="button"
+                aria-controls="toggle-group" aria-expanded="false"
+                title="Εμφάνιση/Απόκρυψη διακοπτών μορφοποίησης (Alt+V)">
                 <svg class="chevron" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="6 9 12 15 18 9"></polyline>
@@ -129,7 +132,7 @@
         </div>
     </footer>
 
-    <!-- Σημειωματάριο phpBB (mathematica.gr + KaTeX) -->
+    <!-- Σημειωματάριο phpBB (mathematica.gr + LaTeX) -->
     <section class="notepad-view" id="notepad-view" aria-label="Σημειωματάριο phpBB">
         <!-- Εργαλειοθήκη Μορφοποίησης phpBB (mathematica.gr) -->
         <div class="phpbb-toolbar" id="phpbb-toolbar">
@@ -280,6 +283,13 @@
 
     <!-- Ρυθμίσεις -->
     <div class="panel-popup" id="settings-popup">
+        <div class="settings-group-title">Μηχανή Απόδοσης</div>
+        <div class="settings-engine-switch" id="math-engine-switch" role="radiogroup" aria-label="Μηχανή Απόδοσης Μαθηματικών">
+            <button type="button" class="settings-engine-btn active" id="math-engine-latex" data-math-engine="latex" role="radio" aria-checked="true"
+                title="MathJax v3 LaTeX — Προεπιλογή (πλήρης συμβατότητα mathematica.gr)">LaTeX (Προεπιλογή)</button>
+            <button type="button" class="settings-engine-btn" id="math-engine-katex" data-math-engine="katex" role="radio" aria-checked="false"
+                title="KaTeX — Υψηλή ταχύτητα &amp; κλασική σύνταξη KaTeX">KaTeX</button>
+        </div>
         <div class="settings-group-title">Εργαλειοθήκη &amp; Μεγέθη</div>
         <div class="settings-section-label">Σετ Εργαλειοθήκης</div>
         <select id="toolbar-dataset-select" class="settings-select">

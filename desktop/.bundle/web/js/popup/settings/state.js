@@ -55,6 +55,7 @@ export const state = {
   equationHistory: [],
   favoriteEquations: [],
   dataset: DEFAULTS.dataset,
+  mathEngine: DEFAULTS.mathEngine,
   transparencyLevel: DEFAULTS.transparency,
   manualTheme: DEFAULTS.theme,
   themeLocked: false,

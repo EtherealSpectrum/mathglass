@@ -1,5 +1,6 @@
 import { KEYS } from '../../core/constants.js';
 import { $, on } from '../../core/dom.js';
+import { render as renderMath } from '../../core/math-engine.js';
 import { set } from '../../core/storage.js';
 import { state, toggleFavoriteEquation, removeEquationFromHistory, clearEquationHistory } from '../settings.js';
 import { makeCell, closePopup } from './builder.js';
@@ -50,7 +51,7 @@ function renderEquationListSection(popup, title, items, favSet, allowDeleteHisto
     mainBtn.type = 'button';
     mainBtn.className = 'equation-item-preview';
     mainBtn.title = eq;
-    try { katex.render(eq, mainBtn, { throwOnError: false, displayMode: false }); } catch { mainBtn.textContent = eq; }
+    try { renderMath(eq, mainBtn, { throwOnError: false, displayMode: false }); } catch { mainBtn.textContent = eq; }
     on(mainBtn, 'mousedown', e => e.preventDefault());
     on(mainBtn, 'click', e => {
       e.stopPropagation();

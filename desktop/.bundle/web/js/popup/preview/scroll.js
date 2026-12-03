@@ -1,5 +1,6 @@
 // Scrolling + min-height measurement + textarea scroll sync.
 import { clamp } from '../../core/dom.js';
+import { render as renderMath } from '../../core/math-engine.js';
 import { state } from '../settings.js';
 import { previewState } from './state.js';
 import { findCaretElement, getActiveCursorPos } from './caret.js';
@@ -28,7 +29,7 @@ function measurePrefixWidth(beforeRow) {
 
   let w = 0;
   try {
-    katex.render(candidate, prefixMeasureEl, { throwOnError: false, displayMode: true });
+    renderMath(candidate, prefixMeasureEl, { throwOnError: false, displayMode: true });
     w = prefixMeasureEl.getBoundingClientRect().width;
   } catch { }
   prefixMeasureEl.textContent = '';
@@ -106,7 +107,7 @@ export function scrollToCursor(center = false) {
       if (pos <= 0) wrap.scrollLeft = 0;
       else if (pos >= raw.length) wrap.scrollLeft = maxX;
       else {
-        const katexEl = state.preview.querySelector('.katex-display > .katex, .katex');
+        const katexEl = state.preview.querySelector('mjx-container[jax="SVG"] > svg, mjx-container[jax="SVG"], .katex-display > .katex, .katex');
         const katexLeft = katexEl ? katexEl.offsetLeft : 0;
         const katexWidth = katexEl ? katexEl.offsetWidth : state.preview.scrollWidth;
         const w = measurePrefixWidth(linesBefore[linesBefore.length - 1] || '');

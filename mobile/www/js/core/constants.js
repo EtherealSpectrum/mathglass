@@ -58,17 +58,25 @@ export const KEYS = {
   mobileKbdKeyScale:       'latex_mobile_kbd_key_scale',
   mobileKbdLayer:          'latex_mobile_kbd_layer',
   mobileKbdHaptic:         'latex_mobile_kbd_haptic',
+  inlineTheme:             'latex_inline_theme',
+  inlineHeight:            'latex_inline_height',
+  inlineCollapsed:         'latex_inline_collapsed',
+  mathEngine:              'latex_math_engine',
+  forumLastUrl:            'latex_forum_last_url',
+  forumTabsState:          'latex_forum_tabs_state',
 };
 
 export const MSG = {
-  PANEL_SCROLL:       'latex-panel-scroll',
-  PANEL_NATURAL_SIZE: 'latex-panel-natural-size',
-  PANEL_WILL_CLOSE:   'latex-panel-will-close',
-  PANEL_SAVE_DRAFT:   'latex-panel-save-draft',
-  PANEL_ACTION:       'latex-panel-action',
-  PANEL_POPUP_STATE:  'latex-panel-popup-state',
-  INSERT_INTO_PAGE:   'latex-insert-into-page',
-  INJECT_TRACKER:     'latex-inject-tracker',
+  PANEL_SCROLL:         'latex-panel-scroll',
+  PANEL_NATURAL_SIZE:   'latex-panel-natural-size',
+  PANEL_WILL_CLOSE:     'latex-panel-will-close',
+  PANEL_SAVE_DRAFT:     'latex-panel-save-draft',
+  PANEL_ACTION:         'latex-panel-action',
+  PANEL_POPUP_STATE:    'latex-panel-popup-state',
+  INSERT_INTO_PAGE:     'latex-insert-into-page',
+  INJECT_TRACKER:       'latex-inject-tracker',
+  INLINE_INSERT:        'latex-inline-insert',
+  INLINE_INSERT_RESULT: 'latex-inline-insert-result',
 };
 
 export const LIMITS = {
@@ -129,7 +137,7 @@ export const DEFAULTS = {
   notepadToolbarHidden: false,
   previewHidden: false,
   actionsHidden: false,
-  settingsCollapsed: false,
+  settingsCollapsed: true,
   alignLeft: false,
   syntaxHighlight: true,
   texWrap: true,
@@ -156,6 +164,9 @@ export const DEFAULTS = {
   mobileKbdKeyScale: 1.45,
   mobileKbdLayer: 'latex',
   mobileKbdHaptic: true,
+  inlineTheme: 'dark',
+  mathEngine: 'latex',
+  forumLastUrl: 'https://www.mathematica.gr/forum/',
 };
 
 const DATASET_LEGACY_MAP = {

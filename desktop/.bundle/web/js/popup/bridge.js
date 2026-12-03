@@ -33,6 +33,9 @@ export const __insertIntoPageFn = function (code) {
     if (form?.elements?.message) el = form.elements['message'];
   }
   if (!isEditable(el)) {
+    el = document.getElementById('message');
+  }
+  if (!isEditable(el)) {
     const cand = Array.prototype.slice.call(document.querySelectorAll('textarea'))
       .filter(t => t.offsetParent !== null && !t.disabled && !t.readOnly);
     if (cand.length) el = cand[0];
@@ -67,10 +70,12 @@ export const __insertIntoPageFn = function (code) {
   return { success: true };
 };
 
+const isInlineMode = document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
 const isExtensionContext = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
+const canBridgeToParent = isExtensionContext || isInlineMode;
 
 export function reportNaturalSize(delay) {
-  if (window.parent === window || !isExtensionContext) return;
+  if (window.parent === window || !canBridgeToParent) return;
   clearTimeout(reportNaturalSize._t);
   reportNaturalSize._t = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
     const q = s => document.querySelector(s);
@@ -127,6 +132,11 @@ export function init(ac) {
           if (window.__isTutorialOpen?.()) window.__closeTutorial?.(true);
           else window.__openTutorial?.(true);
           break;
+        case 'toggle-web-mode':
+          if (!isExtensionContext || window.mathglassDesktop?.isDesktop) {
+            window.__toggleWebBrowser?.();
+          }
+          break;
         case 'open-donate': openDonatePage(); break;
         case 'close-popups': toolbar.closeAllPopups(); break;
         case 'focus-editor': try { window.focus(); } catch { } window.__focusActiveEditor?.(); break;
@@ -166,7 +176,7 @@ export function init(ac) {
   on(document, 'visibilitychange', () => { if (document.hidden) flushDrafts(); }, false, sig);
 
   on(window, 'wheel', e => {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || window.parent === window || !isExtensionContext) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || window.parent === window || !canBridgeToParent) return;
     let el = e.target;
     while (el && el !== document.body && el !== document.documentElement) {
       const cs = getComputedStyle(el);

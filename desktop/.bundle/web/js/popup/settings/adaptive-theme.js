@@ -62,6 +62,7 @@ export function applyDomTheme(theme) {
   const t = theme === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', t);
   syncDesktopVisualState();
+  try { window.MathGlassAndroid?.setForumTheme?.(t === 'light'); } catch { }
   window.__renderPreview?.(false);
   window.__renderHybridPreview?.(true, false);
   window.__refreshNotepadCaret?.();

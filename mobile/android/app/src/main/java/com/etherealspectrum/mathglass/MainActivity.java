@@ -6,8 +6,11 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,13 +18,31 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.Base64;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -31,11 +52,17 @@ import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.getcapacitor.BridgeActivity;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -43,8 +70,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -55,6 +86,27 @@ public class MainActivity extends BridgeActivity {
     private static final long MAX_APK_BYTES = 150L * 1024L * 1024L;
     private static final long MAX_IMAGE_BYTES = 25L * 1024L * 1024L;
     private static final int MAX_REDIRECTS = 5;
+    private static final String FORUM_DEFAULT_URL = "https://www.mathematica.gr/forum/";
+    private static final String FORUM_LAST_URL_PREF = "forum_last_url";
+    private static final String FORUM_LIGHT_THEME_PREF = "forum_is_light";
+    private static final String INLINE_ASSET_HOST = "appassets.mathglass.local";
+    private static final String INLINE_PREFS_NAME = "mathglass_inline_prefs";
+
+    private static class ForumTab {
+        final String id;
+        String url;
+        String title;
+        boolean isBlank;
+        final WebView webView;
+
+        ForumTab(String id, String url, String title, boolean isBlank, WebView webView) {
+            this.id = id;
+            this.url = url;
+            this.title = title;
+            this.isBlank = isBlank;
+            this.webView = webView;
+        }
+    }
 
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean updateInProgress = new AtomicBoolean(false);
@@ -62,6 +114,31 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean awaitingInstallPermission = false;
     private volatile boolean suppressOsKeyboard = true;
     private ActivityResultLauncher<String[]> imagePickerLauncher;
+
+    private LinearLayout forumContainer = null;
+    private LinearLayout forumTabStripRow = null;
+    private LinearLayout forumTabBarLinear = null;
+    private LinearLayout forumNavRow = null;
+    private LinearLayout forumOmniboxWrap = null;
+    private TextView forumLockBadge = null;
+    private EditText forumUrlEdit = null;
+    private Button forumBackToAppBtn = null;
+    private Button forumNewTabBtn = null;
+    private Button forumNavBackBtn = null;
+    private Button forumNavFwdBtn = null;
+    private Button forumNavReloadBtn = null;
+    private Button forumNavHomeBtn = null;
+    private Button forumMoreBtn = null;
+    private FrameLayout forumWebStack = null;
+    private LinearLayout forumNewTabCardWrap = null;
+    private LinearLayout forumNewTabCard = null;
+    private TextView forumNewTabTitle = null;
+    private TextView forumNewTabDesc = null;
+    private final List<ForumTab> forumTabs = new ArrayList<>();
+    private String activeForumTabId = null;
+    private int nextForumTabSeq = 1;
+    private volatile boolean forumLightTheme = false;
+    private final Map<String, String> assetTextCache = new HashMap<>();
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -73,12 +150,20 @@ public class MainActivity extends BridgeActivity {
         configureSystemBars();
         configureWebViewBridge();
         configureBackHandler();
+        handleForumIntentIfPresent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleForumIntentIfPresent(intent);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (suppressOsKeyboard) {
+        if (suppressOsKeyboard && !isForumVisible()) {
             hideSoftKeyboardInternal();
         }
         if (awaitingInstallPermission && pendingApkFile != null) {
@@ -100,7 +185,928 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         updateExecutor.shutdownNow();
+        for (ForumTab tab : forumTabs) {
+            if (tab != null && tab.webView != null) {
+                try {
+                    tab.webView.stopLoading();
+                    tab.webView.loadUrl("about:blank");
+                    tab.webView.removeAllViews();
+                    tab.webView.destroy();
+                } catch (Exception ignored) { }
+            }
+        }
+        forumTabs.clear();
+        activeForumTabId = null;
         super.onDestroy();
+    }
+
+    private void handleForumIntentIfPresent(Intent intent) {
+        if (intent == null) return;
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        String raw = data.toString();
+        if (raw.startsWith("https://www.mathematica.gr/forum")) {
+            openForumBrowserInternal(raw);
+        }
+    }
+
+    private boolean isForumVisible() {
+        return forumContainer != null && forumContainer.getVisibility() == View.VISIBLE;
+    }
+
+    private static boolean isTargetOverrideUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            Uri u = Uri.parse(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(u.getScheme())) return false;
+            if (!"www.mathematica.gr".equalsIgnoreCase(u.getHost())) return false;
+            String path = u.getPath();
+            if ("/forum/".equals(path)) {
+                String q = u.getQuery();
+                return q == null || q.isEmpty();
+            }
+            if ("/forum/viewtopic.php".equals(path)) {
+                String p = u.getQueryParameter("p");
+                return p != null && !p.trim().isEmpty();
+            }
+            if ("/forum/posting.php".equals(path)) {
+                String mode = u.getQueryParameter("mode");
+                String t = u.getQueryParameter("t");
+                return "reply".equals(mode) && t != null && !t.trim().isEmpty();
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean isTargetReplyUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            Uri u = Uri.parse(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(u.getScheme())) return false;
+            if (!"www.mathematica.gr".equalsIgnoreCase(u.getHost())) return false;
+            if (!"/forum/posting.php".equals(u.getPath())) return false;
+            String mode = u.getQueryParameter("mode");
+            String t = u.getQueryParameter("t");
+            return "reply".equals(mode) && t != null && !t.trim().isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean isBlankWebUrl(String rawUrl) {
+        if (rawUrl == null) return true;
+        String s = rawUrl.trim().toLowerCase(Locale.ROOT);
+        return s.isEmpty() || "about:blank".equals(s);
+    }
+
+    private static String normalizeForumUrl(String rawUrl) {
+        return normalizeWebUrl(rawUrl, FORUM_DEFAULT_URL);
+    }
+
+    private static String normalizeWebUrl(String rawUrl, String fallback) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return fallback;
+        String trimmed = rawUrl.trim();
+        if ("about:blank".equalsIgnoreCase(trimmed)) return "about:blank";
+        try {
+            String candidate = trimmed.matches("^[a-zA-Z][a-zA-Z0-9+.-]*://.*") ? trimmed : ("https://" + trimmed);
+            Uri u = Uri.parse(candidate);
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+            if ("https".equals(scheme) || "http".equals(scheme)) {
+                return u.toString();
+            }
+        } catch (Exception ignored) { }
+        return fallback;
+    }
+
+    private void saveLastForumUrl(String url) {
+        if (isBlankWebUrl(url)) return;
+        String low = url.toLowerCase(Locale.ROOT);
+        if (!low.startsWith("http://") && !low.startsWith("https://")) return;
+        try {
+            getSharedPreferences(INLINE_PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(FORUM_LAST_URL_PREF, url)
+                .apply();
+        } catch (Exception ignored) { }
+    }
+
+    private String getSavedLastForumUrl() {
+        try {
+            String saved = getSharedPreferences(INLINE_PREFS_NAME, MODE_PRIVATE).getString(FORUM_LAST_URL_PREF, null);
+            if (saved != null && (saved.startsWith("http://") || saved.startsWith("https://"))) {
+                return saved;
+            }
+        } catch (Exception ignored) { }
+        return FORUM_DEFAULT_URL;
+    }
+
+    private static String deriveTabTitleFromUrl(String url) {
+        if (isBlankWebUrl(url)) return "Νέα καρτέλα";
+        try {
+            Uri u = Uri.parse(url);
+            String host = u.getHost();
+            if (host != null && !host.isEmpty()) {
+                return host.replaceFirst("^www\\.", "");
+            }
+        } catch (Exception ignored) { }
+        return url;
+    }
+
+    private static String guessMimeType(String path) {
+        String lower = path == null ? "" : path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".txt")) return "text/plain";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".woff")) return "font/woff";
+        return "application/octet-stream";
+    }
+
+    private String readPublicAssetText(String relPath) {
+        synchronized (assetTextCache) {
+            if (assetTextCache.containsKey(relPath)) {
+                return assetTextCache.get(relPath);
+            }
+        }
+        String clean = relPath.replaceAll("^/+", "");
+        try (InputStream is = getAssets().open("public/" + clean);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = is.read(buf)) != -1) {
+                bos.write(buf, 0, n);
+            }
+            String text = bos.toString(StandardCharsets.UTF_8.name());
+            synchronized (assetTextCache) {
+                assetTextCache.put(relPath, text);
+            }
+            return text;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private WebResourceResponse serveLocalInlineAsset(Uri uri) {
+        String rawPath = uri.getPath();
+        if (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath)) {
+            rawPath = "/popup.html";
+        }
+        String clean = rawPath.replaceFirst("^/+", "");
+        if (clean.contains("..") || clean.contains("\\")) {
+            return null;
+        }
+        try {
+            InputStream stream = getAssets().open("public/" + clean);
+            String mime = guessMimeType(clean);
+            String encoding = (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json") || mime.contains("svg"))
+                ? "utf-8"
+                : null;
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("Cache-Control", "no-cache");
+            return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private ForumTab getActiveForumTab() {
+        if (activeForumTabId == null) return null;
+        for (ForumTab t : forumTabs) {
+            if (t.id.equals(activeForumTabId)) return t;
+        }
+        return forumTabs.isEmpty() ? null : forumTabs.get(0);
+    }
+
+    private ForumTab findForumTabByWebView(WebView view) {
+        if (view == null) return null;
+        for (ForumTab t : forumTabs) {
+            if (t.webView == view) return t;
+        }
+        return null;
+    }
+
+    private Button makeChromeToolbarBtn(String label, int minWidthDp, float textSp) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setSingleLine(true);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+        b.setMinWidth(0);
+        b.setMinimumWidth(dp(minWidthDp));
+        b.setMinHeight(0);
+        b.setMinimumHeight(dp(34));
+        int ph = dp(8);
+        int pv = dp(4);
+        b.setPadding(ph, pv, ph, pv);
+        return b;
+    }
+
+    private void applyForumThemeColors() {
+        if (forumContainer == null) return;
+        boolean light = forumLightTheme;
+        int bgMain = Color.parseColor(light ? "#dee1e6" : "#14161f");
+        int bgNav = Color.parseColor(light ? "#ffffff" : "#222536");
+        int bgOmni = Color.parseColor(light ? "#f1f3f6" : "#12141e");
+        int ink = Color.parseColor(light ? "#111318" : "#eceef2");
+        int inkSoft = Color.parseColor(light ? "#4b5563" : "#9aa2b4");
+        int border = Color.parseColor(light ? "#26111214" : "#26ffffff");
+        int accent = Color.parseColor(light ? "#5b4cf0" : "#8b7bff");
+        int accentSoft = Color.parseColor(light ? "#225b4cf0" : "#338b7bff");
+
+        forumContainer.setBackgroundColor(bgMain);
+        if (forumTabStripRow != null) forumTabStripRow.setBackgroundColor(bgMain);
+        if (forumNavRow != null) forumNavRow.setBackgroundColor(bgNav);
+        if (forumOmniboxWrap != null) {
+            GradientDrawable omniBg = new GradientDrawable();
+            omniBg.setColor(bgOmni);
+            omniBg.setCornerRadius(dp(999));
+            omniBg.setStroke(dp(1), border);
+            forumOmniboxWrap.setBackground(omniBg);
+        }
+        if (forumUrlEdit != null) {
+            forumUrlEdit.setTextColor(ink);
+            forumUrlEdit.setHintTextColor(inkSoft);
+        }
+        if (forumBackToAppBtn != null) {
+            GradientDrawable backBg = new GradientDrawable();
+            backBg.setColor(accentSoft);
+            backBg.setCornerRadius(dp(999));
+            backBg.setStroke(dp(1), accent);
+            forumBackToAppBtn.setBackground(backBg);
+            forumBackToAppBtn.setTextColor(ink);
+        }
+        for (Button btn : new Button[]{forumNewTabBtn, forumNavBackBtn, forumNavFwdBtn, forumNavReloadBtn, forumNavHomeBtn, forumMoreBtn}) {
+            if (btn == null) continue;
+            btn.setBackgroundColor(Color.TRANSPARENT);
+            btn.setTextColor(ink);
+        }
+        if (forumNewTabCardWrap != null) forumNewTabCardWrap.setBackgroundColor(Color.parseColor(light ? "#f4f6fb" : "#151722"));
+        if (forumNewTabCard != null) {
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setColor(bgNav);
+            cardBg.setCornerRadius(dp(16));
+            cardBg.setStroke(dp(1), border);
+            forumNewTabCard.setBackground(cardBg);
+        }
+        if (forumNewTabTitle != null) forumNewTabTitle.setTextColor(ink);
+        if (forumNewTabDesc != null) forumNewTabDesc.setTextColor(inkSoft);
+        renderForumTabsUi();
+        syncForumNavUi();
+    }
+
+    private void renderForumTabsUi() {
+        if (forumTabBarLinear == null) return;
+        forumTabBarLinear.removeAllViews();
+        boolean light = forumLightTheme;
+        int activeBg = Color.parseColor(light ? "#ffffff" : "#222536");
+        int inactiveBg = Color.parseColor(light ? "#10000000" : "#12ffffff");
+        int activeInk = Color.parseColor(light ? "#111318" : "#eceef2");
+        int softInk = Color.parseColor(light ? "#4b5563" : "#9aa2b4");
+
+        for (final ForumTab tab : forumTabs) {
+            boolean isActive = tab.id.equals(activeForumTabId);
+            LinearLayout pill = new LinearLayout(this);
+            pill.setOrientation(LinearLayout.HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor(isActive ? activeBg : inactiveBg);
+            pillBg.setCornerRadii(new float[]{dp(10), dp(10), dp(10), dp(10), 0, 0, 0, 0});
+            pill.setBackground(pillBg);
+            int pH = dp(10);
+            int pV = dp(6);
+            pill.setPadding(pH, pV, dp(4), pV);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(32)
+            );
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            pill.setLayoutParams(lp);
+            pill.setOnClickListener(v -> activateForumTab(tab.id));
+
+            TextView titleTv = new TextView(this);
+            titleTv.setText(tab.title != null && !tab.title.isEmpty() ? tab.title : "Νέα καρτέλα");
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            titleTv.setTextColor(isActive ? activeInk : softInk);
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            titleTv.setMaxWidth(dp(140));
+            pill.addView(titleTv);
+
+            TextView closeTv = new TextView(this);
+            closeTv.setText("×");
+            closeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            closeTv.setTextColor(isActive ? activeInk : softInk);
+            closeTv.setGravity(Gravity.CENTER);
+            closeTv.setPadding(dp(8), 0, dp(6), 0);
+            closeTv.setOnClickListener(v -> closeForumTab(tab.id));
+            pill.addView(closeTv);
+
+            forumTabBarLinear.addView(pill);
+        }
+    }
+
+    private void syncForumNavUi() {
+        ForumTab active = getActiveForumTab();
+        boolean hasTab = active != null;
+        boolean isBlank = !hasTab || active.isBlank || isBlankWebUrl(active.url);
+        if (forumNavBackBtn != null) {
+            boolean canBack = hasTab && !isBlank && active.webView.canGoBack();
+            forumNavBackBtn.setEnabled(canBack);
+            forumNavBackBtn.setAlpha(canBack ? 1f : 0.35f);
+        }
+        if (forumNavFwdBtn != null) {
+            boolean canFwd = hasTab && active.webView.canGoForward();
+            forumNavFwdBtn.setEnabled(canFwd);
+            forumNavFwdBtn.setAlpha(canFwd ? 1f : 0.35f);
+        }
+        if (forumUrlEdit != null && !forumUrlEdit.hasFocus()) {
+            forumUrlEdit.setText(isBlank ? "" : active.url);
+        }
+        if (forumLockBadge != null) {
+            boolean isHttps = hasTab && !isBlank && active.url.toLowerCase(Locale.ROOT).startsWith("https://");
+            forumLockBadge.setText(isHttps ? "🔒" : "🌐");
+            forumLockBadge.setTextColor(Color.parseColor(isHttps ? "#10b981" : "#94a3b8"));
+        }
+        if (forumNewTabCardWrap != null) {
+            forumNewTabCardWrap.setVisibility(isBlank ? View.VISIBLE : View.GONE);
+        }
+        for (ForumTab t : forumTabs) {
+            boolean visible = active != null && t.id.equals(active.id) && !t.isBlank && !isBlankWebUrl(t.url);
+            t.webView.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void navigateForumTab(ForumTab tab, String rawUrl) {
+        if (tab == null) return;
+        String nextUrl = normalizeWebUrl(rawUrl, FORUM_DEFAULT_URL);
+        if (isBlankWebUrl(nextUrl)) {
+            tab.isBlank = true;
+            tab.url = "about:blank";
+            tab.title = "Νέα καρτέλα";
+            tab.webView.loadUrl("about:blank");
+        } else {
+            tab.isBlank = false;
+            tab.url = nextUrl;
+            tab.title = deriveTabTitleFromUrl(nextUrl);
+            saveLastForumUrl(nextUrl);
+            tab.webView.loadUrl(nextUrl);
+        }
+        renderForumTabsUi();
+        syncForumNavUi();
+    }
+
+    private void activateForumTab(String tabId) {
+        for (ForumTab t : forumTabs) {
+            if (t.id.equals(tabId)) {
+                activeForumTabId = t.id;
+                if (!t.isBlank) saveLastForumUrl(t.url);
+                renderForumTabsUi();
+                syncForumNavUi();
+                t.webView.requestFocus();
+                return;
+            }
+        }
+    }
+
+    private void closeForumTab(String tabId) {
+        int idx = -1;
+        for (int i = 0; i < forumTabs.size(); i++) {
+            if (forumTabs.get(i).id.equals(tabId)) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) return;
+        ForumTab removed = forumTabs.remove(idx);
+        if (removed != null && removed.webView != null) {
+            try {
+                if (forumWebStack != null) forumWebStack.removeView(removed.webView);
+                removed.webView.stopLoading();
+                removed.webView.loadUrl("about:blank");
+                removed.webView.removeAllViews();
+                removed.webView.destroy();
+            } catch (Exception ignored) { }
+        }
+        if (forumTabs.isEmpty()) {
+            activeForumTabId = null;
+            hideForumBrowserInternal();
+            return;
+        }
+        if (tabId.equals(activeForumTabId)) {
+            activeForumTabId = forumTabs.get(Math.min(idx, forumTabs.size() - 1)).id;
+        }
+        renderForumTabsUi();
+        syncForumNavUi();
+    }
+
+    private ForumTab createForumTab(String initialUrl, boolean activate) {
+        ensureForumBrowserCreated();
+        if (forumWebStack == null) return null;
+
+        final String cleanUrl = isBlankWebUrl(initialUrl) ? "about:blank" : normalizeWebUrl(initialUrl, FORUM_DEFAULT_URL);
+        final boolean blank = isBlankWebUrl(cleanUrl);
+        final WebView wv = new WebView(this);
+        wv.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        WebSettings settings = wv.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        wv.setFocusable(true);
+        wv.setFocusableInTouchMode(true);
+        wv.addJavascriptInterface(new MathGlassAndroidBridge(), "MathGlassAndroid");
+
+        final ForumTab tab = new ForumTab(
+            "tab-" + (nextForumTabSeq++),
+            cleanUrl,
+            deriveTabTitleFromUrl(cleanUrl),
+            blank,
+            wv
+        );
+
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onReceivedTitle(WebView view, String title) {
+                super.onReceivedTitle(view, title);
+                ForumTab owner = findForumTabByWebView(view);
+                if (owner != null && !owner.isBlank && title != null && !title.trim().isEmpty()) {
+                    owner.title = title.trim();
+                    renderForumTabsUi();
+                }
+            }
+        });
+
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                super.doUpdateVisitedHistory(view, url, isReload);
+                ForumTab owner = findForumTabByWebView(view);
+                if (owner != null && url != null && !isBlankWebUrl(url) && url.startsWith("http")) {
+                    owner.isBlank = false;
+                    owner.url = url;
+                    saveLastForumUrl(url);
+                    if (owner.id.equals(activeForumTabId)) syncForumNavUi();
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request != null ? request.getUrl() : null;
+                if (u == null) return false;
+                String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+                if ("https".equals(scheme) || "http".equals(scheme)) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) { }
+                return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri u = request != null ? request.getUrl() : null;
+                if (u != null) {
+                    String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+                    if ("https".equalsIgnoreCase(u.getScheme()) && INLINE_ASSET_HOST.equals(host)) {
+                        WebResourceResponse localResp = serveLocalInlineAsset(u);
+                        if (localResp != null) return localResp;
+                    }
+                    String raw = u.toString().toLowerCase(Locale.ROOT);
+                    ForumTab owner = findForumTabByWebView(view);
+                    String pageUrl = owner != null ? owner.url : "";
+                    if (host.contains("jsdelivr.net") && raw.contains("katex") && isTargetOverrideUrl(pageUrl)) {
+                        return new WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            200,
+                            "OK",
+                            new HashMap<>(),
+                            new ByteArrayInputStream(new byte[0])
+                        );
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                ForumTab owner = findForumTabByWebView(view);
+                if (owner != null && url != null && !isBlankWebUrl(url)) {
+                    owner.isBlank = false;
+                    owner.url = url;
+                    owner.title = deriveTabTitleFromUrl(url);
+                    renderForumTabsUi();
+                    if (owner.id.equals(activeForumTabId)) syncForumNavUi();
+                }
+                if (isTargetOverrideUrl(url)) {
+                    injectEarlyKatexBlocker(view);
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                ForumTab owner = findForumTabByWebView(view);
+                if (owner != null && url != null && !isBlankWebUrl(url)) {
+                    owner.isBlank = false;
+                    owner.url = url;
+                    saveLastForumUrl(url);
+                    String t = view.getTitle();
+                    if (t != null && !t.trim().isEmpty()) owner.title = t.trim();
+                    renderForumTabsUi();
+                    if (owner.id.equals(activeForumTabId)) syncForumNavUi();
+                }
+                if (isTargetOverrideUrl(url)) {
+                    injectForumOverrideAndInline(view, url);
+                }
+            }
+        });
+
+        forumTabs.add(tab);
+        forumWebStack.addView(wv, 0);
+        if (activate) activeForumTabId = tab.id;
+        if (!blank) {
+            saveLastForumUrl(cleanUrl);
+            wv.loadUrl(cleanUrl);
+        }
+        renderForumTabsUi();
+        syncForumNavUi();
+        return tab;
+    }
+
+    private void showForumOverflowMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, "Νέα καρτέλα");
+        popup.getMenu().add(0, 2, 1, "Αρχική mathematica.gr");
+        popup.getMenu().add(0, 3, 2, "Άνοιγμα σε εξωτερικό browser");
+        popup.getMenu().add(0, 4, 3, "Κλείσιμο τρέχουσας καρτέλας");
+        popup.getMenu().add(0, 5, 4, "Επιστροφή στο MathGlass");
+        popup.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == 1) {
+                createForumTab("about:blank", true);
+                return true;
+            }
+            if (id == 2) {
+                ForumTab active = getActiveForumTab();
+                if (active != null) navigateForumTab(active, FORUM_DEFAULT_URL);
+                else createForumTab(FORUM_DEFAULT_URL, true);
+                return true;
+            }
+            if (id == 3) {
+                ForumTab active = getActiveForumTab();
+                String url = (active != null && !active.isBlank) ? active.url : FORUM_DEFAULT_URL;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) { }
+                return true;
+            }
+            if (id == 4) {
+                if (activeForumTabId != null) closeForumTab(activeForumTabId);
+                return true;
+            }
+            if (id == 5) {
+                hideForumBrowserInternal();
+                return true;
+            }
+            return false;
+        });
+        popup.show();
+    }
+
+    private void ensureForumBrowserCreated() {
+        if (forumContainer != null) return;
+        ViewGroup root = findViewById(android.R.id.content);
+        if (root == null) return;
+
+        try {
+            forumLightTheme = getSharedPreferences(INLINE_PREFS_NAME, MODE_PRIVATE).getBoolean(FORUM_LIGHT_THEME_PREF, false);
+        } catch (Exception ignored) { }
+
+        forumContainer = new LinearLayout(this);
+        forumContainer.setOrientation(LinearLayout.VERTICAL);
+        forumContainer.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        forumContainer.setVisibility(View.GONE);
+
+        // Top Bar Row 1: Top-left ← MathGlass + Chrome Tabs + New Tab (+)
+        forumTabStripRow = new LinearLayout(this);
+        forumTabStripRow.setOrientation(LinearLayout.HORIZONTAL);
+        forumTabStripRow.setGravity(Gravity.CENTER_VERTICAL);
+        forumTabStripRow.setPadding(dp(6), dp(6), dp(6), 0);
+
+        forumBackToAppBtn = makeChromeToolbarBtn("← MathGlass", 88, 12f);
+        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(30)
+        );
+        backLp.setMargins(0, 0, dp(6), dp(4));
+        forumBackToAppBtn.setLayoutParams(backLp);
+        forumBackToAppBtn.setOnClickListener(v -> hideForumBrowserInternal());
+        forumTabStripRow.addView(forumBackToAppBtn);
+
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tabScroll.setLayoutParams(scrollLp);
+        forumTabBarLinear = new LinearLayout(this);
+        forumTabBarLinear.setOrientation(LinearLayout.HORIZONTAL);
+        forumTabBarLinear.setGravity(Gravity.BOTTOM);
+        tabScroll.addView(forumTabBarLinear);
+        forumTabStripRow.addView(tabScroll);
+
+        forumNewTabBtn = makeChromeToolbarBtn("+", 34, 17f);
+        forumNewTabBtn.setOnClickListener(v -> createForumTab("about:blank", true));
+        forumTabStripRow.addView(forumNewTabBtn);
+        forumContainer.addView(forumTabStripRow);
+
+        // Top Bar Row 2: Back, Forward, Reload, Home, Omnibox, 3-dot Menu
+        forumNavRow = new LinearLayout(this);
+        forumNavRow.setOrientation(LinearLayout.HORIZONTAL);
+        forumNavRow.setGravity(Gravity.CENTER_VERTICAL);
+        forumNavRow.setPadding(dp(4), dp(4), dp(4), dp(6));
+
+        forumNavBackBtn = makeChromeToolbarBtn("◀", 34, 13f);
+        forumNavBackBtn.setOnClickListener(v -> {
+            ForumTab t = getActiveForumTab();
+            if (t != null && !t.isBlank && t.webView.canGoBack()) t.webView.goBack();
+        });
+        forumNavFwdBtn = makeChromeToolbarBtn("▶", 34, 13f);
+        forumNavFwdBtn.setOnClickListener(v -> {
+            ForumTab t = getActiveForumTab();
+            if (t != null && t.webView.canGoForward()) t.webView.goForward();
+        });
+        forumNavReloadBtn = makeChromeToolbarBtn("↻", 34, 16f);
+        forumNavReloadBtn.setOnClickListener(v -> {
+            ForumTab t = getActiveForumTab();
+            if (t != null && !t.isBlank) t.webView.reload();
+        });
+        forumNavHomeBtn = makeChromeToolbarBtn("⌂", 34, 16f);
+        forumNavHomeBtn.setOnClickListener(v -> {
+            ForumTab t = getActiveForumTab();
+            if (t != null) navigateForumTab(t, FORUM_DEFAULT_URL);
+            else createForumTab(FORUM_DEFAULT_URL, true);
+        });
+
+        forumOmniboxWrap = new LinearLayout(this);
+        forumOmniboxWrap.setOrientation(LinearLayout.HORIZONTAL);
+        forumOmniboxWrap.setGravity(Gravity.CENTER_VERTICAL);
+        forumOmniboxWrap.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams omniLp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        omniLp.setMargins(dp(4), 0, dp(4), 0);
+        forumOmniboxWrap.setLayoutParams(omniLp);
+
+        forumLockBadge = new TextView(this);
+        forumLockBadge.setText("🌐");
+        forumLockBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        forumLockBadge.setPadding(0, 0, dp(6), 0);
+        forumOmniboxWrap.addView(forumLockBadge);
+
+        forumUrlEdit = new EditText(this);
+        forumUrlEdit.setHint("Πληκτρολογήστε διεύθυνση URL...");
+        forumUrlEdit.setSingleLine(true);
+        forumUrlEdit.setBackground(null);
+        forumUrlEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        forumUrlEdit.setPadding(0, 0, 0, 0);
+        forumUrlEdit.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        forumUrlEdit.setImeOptions(EditorInfo.IME_ACTION_GO);
+        forumUrlEdit.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        forumUrlEdit.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO
+                || actionId == EditorInfo.IME_ACTION_DONE
+                || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                String raw = forumUrlEdit.getText() != null ? forumUrlEdit.getText().toString().trim() : "";
+                if (!raw.isEmpty()) {
+                    ForumTab t = getActiveForumTab();
+                    if (t != null) navigateForumTab(t, raw);
+                    else createForumTab(raw, true);
+                }
+                forumUrlEdit.clearFocus();
+                hideSoftKeyboardInternal();
+                return true;
+            }
+            return false;
+        });
+        forumOmniboxWrap.addView(forumUrlEdit);
+
+        forumMoreBtn = makeChromeToolbarBtn("⋮", 34, 17f);
+        forumMoreBtn.setOnClickListener(this::showForumOverflowMenu);
+
+        forumNavRow.addView(forumNavBackBtn);
+        forumNavRow.addView(forumNavFwdBtn);
+        forumNavRow.addView(forumNavReloadBtn);
+        forumNavRow.addView(forumNavHomeBtn);
+        forumNavRow.addView(forumOmniboxWrap);
+        forumNavRow.addView(forumMoreBtn);
+        forumContainer.addView(forumNavRow);
+
+        // Content Stack: per-tab WebViews + clean New Tab empty state
+        forumWebStack = new FrameLayout(this);
+        forumWebStack.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ));
+
+        forumNewTabCardWrap = new LinearLayout(this);
+        forumNewTabCardWrap.setGravity(Gravity.CENTER);
+        forumNewTabCardWrap.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        forumNewTabCardWrap.setVisibility(View.GONE);
+
+        forumNewTabCard = new LinearLayout(this);
+        forumNewTabCard.setOrientation(LinearLayout.VERTICAL);
+        forumNewTabCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        forumNewTabCard.setPadding(dp(22), dp(22), dp(22), dp(22));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
+        forumNewTabCard.setLayoutParams(cardLp);
+
+        forumNewTabTitle = new TextView(this);
+        forumNewTabTitle.setText("Νέα Καρτέλα · MathGlass Web");
+        forumNewTabTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        forumNewTabTitle.setGravity(Gravity.CENTER);
+        forumNewTabCard.addView(forumNewTabTitle);
+
+        forumNewTabDesc = new TextView(this);
+        forumNewTabDesc.setText("Πληκτρολογήστε οποιαδήποτε διεύθυνση στη γραμμή URL επάνω ή ανοίξτε το mathematica.gr.");
+        forumNewTabDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        forumNewTabDesc.setGravity(Gravity.CENTER);
+        forumNewTabDesc.setPadding(0, dp(8), 0, dp(16));
+        forumNewTabCard.addView(forumNewTabDesc);
+
+        Button openForumBtn = new Button(this);
+        openForumBtn.setText("Άνοιγμα mathematica.gr");
+        openForumBtn.setAllCaps(false);
+        openForumBtn.setTextColor(Color.WHITE);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(Color.parseColor("#8b7bff"));
+        btnBg.setCornerRadius(dp(10));
+        openForumBtn.setBackground(btnBg);
+        openForumBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+        openForumBtn.setOnClickListener(v -> {
+            ForumTab t = getActiveForumTab();
+            if (t != null) navigateForumTab(t, FORUM_DEFAULT_URL);
+            else createForumTab(FORUM_DEFAULT_URL, true);
+        });
+        forumNewTabCard.addView(openForumBtn);
+        forumNewTabCardWrap.addView(forumNewTabCard);
+        forumWebStack.addView(forumNewTabCardWrap);
+
+        forumContainer.addView(forumWebStack);
+        root.addView(forumContainer);
+        applyForumThemeColors();
+    }
+
+    private void openForumBrowserInternal(String targetUrl) {
+        final boolean hasExplicit = targetUrl != null && !targetUrl.trim().isEmpty();
+        final String resolvedUrl = hasExplicit ? normalizeWebUrl(targetUrl, FORUM_DEFAULT_URL) : getSavedLastForumUrl();
+        runOnUiThread(() -> {
+            ensureForumBrowserCreated();
+            if (forumContainer == null) return;
+            suppressOsKeyboard = false;
+            WebView capWebView = bridge != null ? bridge.getWebView() : null;
+            if (capWebView != null) {
+                capWebView.clearFocus();
+                capWebView.evaluateJavascript("try{window.__enterMobileWebMode&&window.__enterMobileWebMode();}catch(e){}", null);
+            }
+            forumContainer.setVisibility(View.VISIBLE);
+            forumContainer.bringToFront();
+
+            if (forumTabs.isEmpty()) {
+                createForumTab(resolvedUrl, true);
+            } else if (hasExplicit) {
+                ForumTab active = getActiveForumTab();
+                if (active != null && !resolvedUrl.equals(active.url)) {
+                    navigateForumTab(active, resolvedUrl);
+                }
+            }
+            applyForumThemeColors();
+            ForumTab active = getActiveForumTab();
+            if (active != null && !active.isBlank) {
+                active.webView.requestFocus();
+            }
+        });
+    }
+
+    private void hideForumBrowserInternal() {
+        runOnUiThread(() -> {
+            hideSoftKeyboardInternal();
+            if (forumUrlEdit != null) forumUrlEdit.clearFocus();
+            if (forumContainer != null) {
+                forumContainer.setVisibility(View.GONE);
+            }
+            WebView capWebView = bridge != null ? bridge.getWebView() : null;
+            if (capWebView != null) {
+                capWebView.requestFocus();
+                capWebView.evaluateJavascript("try{window.__exitMobileWebMode&&window.__exitMobileWebMode();}catch(e){}", null);
+            }
+        });
+    }
+
+    private void injectEarlyKatexBlocker(WebView view) {
+        updateExecutor.execute(() -> {
+            String blockerJs = readPublicAssetText("js/content/mathematica-katex-blocker.js");
+            if (blockerJs.isEmpty()) return;
+            runOnUiThread(() -> {
+                if (findForumTabByWebView(view) != null) {
+                    view.evaluateJavascript(blockerJs, null);
+                }
+            });
+        });
+    }
+
+    private static String buildCssInjectorJs(String styleId, String cssText) {
+        String idJson = JSONObject.quote(styleId);
+        String cssJson = JSONObject.quote(cssText);
+        return "(function(){try{var id=" + idJson + ";if(document.getElementById(id))return;"
+            + "var s=document.createElement('style');s.id=id;s.textContent=" + cssJson + ";"
+            + "(document.head||document.documentElement).appendChild(s);}catch(e){}})();";
+    }
+
+    private static String buildInlineRuntimeBridgeJs() {
+        String baseUrl = JSONObject.quote("https://" + INLINE_ASSET_HOST + "/");
+        return "(function(){"
+            + "if(window.__mathglassInlineRuntime)return;"
+            + "var BASE=" + baseUrl + ";"
+            + "window.__mathglassInlineRuntime={"
+            + "getURL:function(p){return BASE+String(p||'').replace(/^\\/+/, '');},"
+            + "storageGet:function(keys){try{var arr=Array.isArray(keys)?keys:[keys];"
+            + "var raw=window.MathGlassAndroid&&window.MathGlassAndroid.inlineStorageGet?window.MathGlassAndroid.inlineStorageGet(JSON.stringify(arr)):'{}';"
+            + "return Promise.resolve(JSON.parse(raw||'{}'));}catch(e){return Promise.resolve({});}},"
+            + "storageSet:function(obj){try{if(window.MathGlassAndroid&&window.MathGlassAndroid.inlineStorageSet){"
+            + "window.MathGlassAndroid.inlineStorageSet(JSON.stringify(obj||{}));}}catch(e){}return Promise.resolve();}"
+            + "};})();";
+    }
+
+    private void injectForumOverrideAndInline(WebView view, String pageUrl) {
+        final boolean isReply = isTargetReplyUrl(pageUrl);
+        updateExecutor.execute(() -> {
+            String blockerJs = readPublicAssetText("js/content/mathematica-katex-blocker.js");
+            String overrideCss = readPublicAssetText("css/mathematica-latex-override.css");
+            String mjConfigJs = readPublicAssetText("js/content/mathematica-mathjax-config.js");
+            String mjBundleJs = readPublicAssetText("lib/mathjax/tex-svg-full.js");
+            String overrideJs = readPublicAssetText("js/content/mathematica-latex-override.js");
+
+            String inlineCss = isReply ? readPublicAssetText("css/inline-mathematica.css") : "";
+            String inlineJs = isReply ? readPublicAssetText("js/content/mathematica-inline.js") : "";
+
+            runOnUiThread(() -> {
+                if (findForumTabByWebView(view) == null) return;
+                if (!blockerJs.isEmpty()) view.evaluateJavascript(blockerJs, null);
+                if (!overrideCss.isEmpty()) {
+                    view.evaluateJavascript(buildCssInjectorJs("mg-override-css", overrideCss), null);
+                }
+                if (!mjConfigJs.isEmpty() && !mjBundleJs.isEmpty()) {
+                    String mathJaxLoader = "(function(){if(!window.MathJax||typeof window.MathJax.tex2svg!=='function'){"
+                        + mjConfigJs + "\n" + mjBundleJs
+                        + "}})();";
+                    view.evaluateJavascript(mathJaxLoader, null);
+                }
+                if (!overrideJs.isEmpty()) {
+                    view.evaluateJavascript(overrideJs, null);
+                }
+                if (isReply) {
+                    if (!inlineCss.isEmpty()) {
+                        view.evaluateJavascript(buildCssInjectorJs("mg-inline-css", inlineCss), null);
+                    }
+                    view.evaluateJavascript(buildInlineRuntimeBridgeJs(), null);
+                    if (!inlineJs.isEmpty()) {
+                        view.evaluateJavascript(inlineJs, null);
+                    }
+                }
+            });
+        });
     }
 
     private void configureSystemBars() {
@@ -199,6 +1205,15 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (isForumVisible()) {
+                    ForumTab active = getActiveForumTab();
+                    if (active != null && !active.isBlank && active.webView.canGoBack()) {
+                        active.webView.goBack();
+                    } else {
+                        hideForumBrowserInternal();
+                    }
+                    return;
+                }
                 WebView webView = bridge != null ? bridge.getWebView() : null;
                 if (webView == null) {
                     moveTaskToBack(true);
@@ -317,14 +1332,77 @@ public class MainActivity extends BridgeActivity {
 
     private class MathGlassAndroidBridge {
         @JavascriptInterface
+        public void openForumBrowser(String url) {
+            openForumBrowserInternal(url);
+        }
+
+        @JavascriptInterface
+        public void hideForumBrowser() {
+            hideForumBrowserInternal();
+        }
+
+        @JavascriptInterface
+        public void setForumTheme(boolean isLight) {
+            forumLightTheme = isLight;
+            try {
+                getSharedPreferences(INLINE_PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(FORUM_LIGHT_THEME_PREF, isLight)
+                    .apply();
+            } catch (Exception ignored) { }
+            runOnUiThread(() -> applyForumThemeColors());
+        }
+
+        @JavascriptInterface
+        public String inlineStorageGet(String keysJson) {
+            try {
+                SharedPreferences prefs = getSharedPreferences(INLINE_PREFS_NAME, MODE_PRIVATE);
+                JSONObject out = new JSONObject();
+                JSONArray keys = new JSONArray(keysJson == null ? "[]" : keysJson);
+                for (int i = 0; i < keys.length(); i++) {
+                    String k = keys.optString(i, "");
+                    if (k.isEmpty() || !prefs.contains(k)) continue;
+                    String rawVal = prefs.getString(k, null);
+                    if (rawVal == null) continue;
+                    try {
+                        JSONObject wrapped = new JSONObject(rawVal);
+                        out.put(k, wrapped.opt("v"));
+                    } catch (Exception ignored) { }
+                }
+                return out.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void inlineStorageSet(String patchJson) {
+            try {
+                JSONObject patch = new JSONObject(patchJson == null ? "{}" : patchJson);
+                SharedPreferences prefs = getSharedPreferences(INLINE_PREFS_NAME, MODE_PRIVATE);
+                SharedPreferences.Editor editor = prefs.edit();
+                Iterator<String> it = patch.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    JSONObject wrapped = new JSONObject();
+                    wrapped.put("v", patch.opt(k));
+                    editor.putString(k, wrapped.toString());
+                }
+                editor.apply();
+            } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
         public void hideSoftKeyboard() {
-            hideSoftKeyboardInternal();
+            if (!isForumVisible()) {
+                hideSoftKeyboardInternal();
+            }
         }
 
         @JavascriptInterface
         public void setSoftKeyboardSuppressed(boolean suppressed) {
             suppressOsKeyboard = suppressed;
-            if (suppressed) {
+            if (suppressed && !isForumVisible()) {
                 hideSoftKeyboardInternal();
             }
         }

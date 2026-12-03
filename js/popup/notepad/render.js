@@ -1,5 +1,6 @@
 import { $, clamp } from '../../core/dom.js';
 import { translateLatexErrorToGreek, extractLatexErrorPosition } from '../../core/errors.js';
+import { renderToString as renderMathToString, getEngine } from '../../core/math-engine.js';
 import { state } from '../settings.js';
 import { renderPartialLatexHtml, renderLatexWithCaret } from '../preview.js';
 import { npState, escHtml, getActiveCursorPos, getSelectionBounds } from './state.js';
@@ -45,13 +46,13 @@ export function renderMathWithErrors(rawMath, displayMode, isLight, cursorOffset
     return buildErrorHtml(rawMath, res.html, res.error, contentStart, displayMode);
   }
 
-  const cacheKey = `${displayMode ? '1' : '0'}:${isLight ? 'L' : 'D'}:${contentStart}:${inner}`;
+  const cacheKey = `${getEngine()}:${displayMode ? '1' : '0'}:${isLight ? 'L' : 'D'}:${contentStart}:${inner}`;
   const cached = npState.mathHtmlCache.get(cacheKey);
   if (typeof cached === 'string') return cached;
 
   let html;
   try {
-    html = katex.renderToString(inner, { throwOnError: true, displayMode });
+    html = renderMathToString(inner, { throwOnError: true, displayMode });
   } catch (err) {
     const partial = renderPartialLatexHtml(rawMath, err, false, displayMode, isLight);
     html = buildErrorHtml(rawMath, partial, err, contentStart, displayMode);
@@ -145,13 +146,18 @@ export function renderHybridPreview(force = false, shouldScroll = false, forceSc
   const prevWrapLeft = previewWrap ? previewWrap.scrollLeft : 0;
   const prevWrapTop = previewWrap ? previewWrap.scrollTop : 0;
 
-  if (!force && src === npState.lastRenderedSrc && isLight === npState.lastRenderedTheme && sel.start === npState.lastSelStart && sel.end === npState.lastSelEnd) {
+  const curEngine = getEngine();
+  if (npState.lastRenderedEngine !== curEngine) {
+    npState.mathHtmlCache.clear();
+  }
+  if (!force && src === npState.lastRenderedSrc && isLight === npState.lastRenderedTheme && curEngine === npState.lastRenderedEngine && sel.start === npState.lastSelStart && sel.end === npState.lastSelEnd) {
     updateNotepadCursorTracking(follow, Boolean(forceScroll));
     return;
   }
 
   npState.lastRenderedSrc = src;
   npState.lastRenderedTheme = isLight;
+  npState.lastRenderedEngine = curEngine;
   npState.lastSelStart = sel.start;
   npState.lastSelEnd = sel.end;
   npState.activeMathEl = null;
@@ -166,7 +172,7 @@ export function renderHybridPreview(force = false, shouldScroll = false, forceSc
     const inReaderOnly = document.body.classList.contains('notepad-reader-mode');
     const showPreviewCaret = !inReaderOnly && state.previewCaretEnabled !== false;
     if (!src.trim()) {
-      previewEl.innerHTML = '<span class="np-placeholder">Η υβριδική προεπισκόπηση (phpBB + KaTeX) θα εμφανιστεί εδώ…</span>';
+      previewEl.innerHTML = '<span class="np-placeholder">Η υβριδική προεπισκόπηση (phpBB + LaTeX) θα εμφανιστεί εδώ…</span>';
     } else {
       previewEl.innerHTML = renderPhpbbHtml(src, isLight, {
         trackCursor: !sel.active && !inReaderOnly,
