@@ -7,7 +7,7 @@ import { state, applyMathEngine } from '../settings.js';
 export const ONBOARDING_ENGINE_OPTIONS = [
   {
     id: 'latex',
-    title: 'LaTeX · MathJax',
+    title: 'MathJax',
     badge: 'Προεπιλογή',
     desc: 'Πλήρης συμβατότητα LaTeX και mathematica.gr, απόδοση SVG υψηλής ευκρίνειας και τυπική σύνταξη (π.χ. \\text{£}, \\text{ø}).',
     sample: 'I = \\int_0^\\pi \\sin x\\,dx = 2 \\;\\cdot\\; \\text{£}\\;\\text{¶}\\;\\text{ø}',
