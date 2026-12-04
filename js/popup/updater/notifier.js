@@ -39,6 +39,7 @@ export function showUpdateBanner(info, handlers = {}) {
   const ver = escHtml(info.version || '');
   const cur = escHtml(info.currentVersion || '');
   const notes = escHtml(info.notes || 'Δεν υπάρχουν σημειώσεις έκδοσης.');
+  const actionLabel = escHtml(info.actionLabel || 'Λήψη');
 
   bannerEl = document.createElement('div');
   bannerEl.className = 'mg-update-banner active';
@@ -55,7 +56,7 @@ export function showUpdateBanner(info, handlers = {}) {
     <div class="mg-update-status hidden" id="mg-update-status"></div>
     <div class="mg-update-actions">
       <button type="button" class="mg-update-btn" id="mg-update-notes-btn">Τι νέο υπάρχει;</button>
-      <button type="button" class="mg-update-btn mg-update-btn-primary" id="mg-update-dl-btn">Λήψη</button>
+      <button type="button" class="mg-update-btn mg-update-btn-primary" id="mg-update-dl-btn">${actionLabel}</button>
       <button type="button" class="mg-update-btn" id="mg-update-later-btn">Αργότερα</button>
     </div>
   `;

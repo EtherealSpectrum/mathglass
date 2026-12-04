@@ -1,4 +1,5 @@
 import { ensureHttpsUrl } from './github-api.js';
+import { prepareExtensionDirHandle, applyExtensionZipToHandle } from './zip-extract.js';
 
 function bufferToHex(buf) {
   return Array.from(new Uint8Array(buf))
@@ -111,14 +112,48 @@ function downloadAndInstallViaAndroidBridge(androidBridge, safeUrl, assetName, e
   });
 }
 
+async function downloadAndInstallViaDesktopBridge(desktopBridge, safeUrl, asset, expectedSha256, options = {}) {
+  const expected = expectedSha256 ? String(expectedSha256).trim().toLowerCase() : '';
+  if (expected && !/^[a-f0-9]{64}$/.test(expected)) {
+    throw new Error('Μη έγκυρο SHA-256 checksum.');
+  }
+
+  let unsub = null;
+  if (typeof desktopBridge.onUpdateEvent === 'function') {
+    unsub = desktopBridge.onUpdateEvent(evt => {
+      const msg = String(evt?.message || '').trim();
+      if (msg) options.onProgress?.(msg);
+    });
+  }
+
+  try {
+    const res = await desktopBridge.downloadAndInstallUpdate({
+      url: safeUrl,
+      fileName: asset?.name || 'MathGlass-Desktop-update',
+      platform: asset?.platform || 'desktop-exe',
+      expectedSha256: expected,
+    });
+    return {
+      ok: Boolean(res?.ok !== false),
+      nativeInstaller: true,
+      immediateUpdate: Boolean(res?.immediateUpdate),
+      relaunching: Boolean(res?.relaunching),
+      checksumVerified: expected ? true : null,
+      instructions: String(res?.instructions || 'Η ενημέρωση εγκαταστάθηκε επί τόπου. Επανεκκίνηση...'),
+    };
+  } finally {
+    try { unsub?.(); } catch { }
+  }
+}
+
 /**
  * Downloads a release asset over HTTPS after explicit user consent, verifies optional SHA-256 checksum,
- * and triggers Android native APK installer or browser/desktop save flow cleanly.
+ * and triggers Android native APK installer, Desktop in-place updater, Extension folder updater, or browser save flow cleanly.
  *
  * @param {{ name: string, url: string, platform?: string }} asset
  * @param {string | null} expectedSha256
- * @param {{ consentGranted?: boolean, fetchImpl?: typeof fetch, subtle?: SubtleCrypto, androidBridge?: object, windowObj?: object, androidTimeoutMs?: number, onProgress?: (msg: string) => void }} [options]
- * @returns {Promise<{ ok: boolean, checksumVerified: boolean | null, instructions: string, nativeInstaller?: boolean }>}
+ * @param {{ consentGranted?: boolean, fetchImpl?: typeof fetch, subtle?: SubtleCrypto, androidBridge?: object, desktopBridge?: object, windowObj?: object, androidTimeoutMs?: number, onProgress?: (msg: string) => void, enableExtensionInPlace?: boolean, showDirectoryPickerFn?: Function, runtimeApi?: object }} [options]
+ * @returns {Promise<{ ok: boolean, checksumVerified: boolean | null, instructions: string, nativeInstaller?: boolean, immediateUpdate?: boolean, relaunching?: boolean }>}
  */
 export async function downloadReleaseAsset(asset, expectedSha256 = null, options = {}) {
   if (!options.consentGranted) {
@@ -131,6 +166,26 @@ export async function downloadReleaseAsset(asset, expectedSha256 = null, options
     return await downloadAndInstallViaAndroidBridge(androidBridge, safeUrl, asset.name, expectedSha256, options);
   }
 
+  const desktopBridge = options.desktopBridge ?? globalThis.window?.mathglassDesktop;
+  if (
+    (asset?.platform === 'desktop-exe' || asset?.platform === 'desktop-zip') &&
+    typeof desktopBridge?.downloadAndInstallUpdate === 'function'
+  ) {
+    return await downloadAndInstallViaDesktopBridge(desktopBridge, safeUrl, asset, expectedSha256, options);
+  }
+
+  // Acquire extension directory permission while user click gesture is still fresh
+  let extDirHandle = null;
+  const isExtEnv = options.enableExtensionInPlace ?? (
+    typeof globalThis.location !== 'undefined' &&
+    globalThis.location.protocol === 'chrome-extension:'
+  );
+  if (asset?.platform === 'extension-zip' && isExtEnv) {
+    const prep = await prepareExtensionDirHandle(options);
+    if (prep?.handle) extDirHandle = prep.handle;
+  }
+
+  options.onProgress?.('Γίνεται λήψη & έλεγχος ακεραιότητας...');
   const fetchFn = options.fetchImpl || globalThis.fetch;
   if (typeof fetchFn !== 'function') throw new Error('Μη διαθέσιμο fetch.');
 
@@ -145,6 +200,21 @@ export async function downloadReleaseAsset(asset, expectedSha256 = null, options
       throw new Error(`Αποτυχία επαλήθευσης SHA-256 για το ${asset.name}.`);
     }
     checksumVerified = true;
+  }
+
+  if (extDirHandle) {
+    const applied = await applyExtensionZipToHandle(buf, extDirHandle, options);
+    if (applied.applied) {
+      return {
+        ok: true,
+        nativeInstaller: true,
+        immediateUpdate: true,
+        checksumVerified,
+        instructions: applied.reloaded
+          ? 'Η ενημέρωση ολοκληρώθηκε επί τόπου! Η επέκταση επαναφορτώνεται...'
+          : 'Τα αρχεία της επέκτασης ενημερώθηκαν επί τόπου! Κάντε Reload στο chrome://extensions.',
+      };
+    }
   }
 
   if (typeof document !== 'undefined' && typeof URL?.createObjectURL === 'function') {
@@ -167,7 +237,7 @@ export async function downloadReleaseAsset(asset, expectedSha256 = null, options
       ? 'Η λήψη ολοκληρώθηκε. Αποσυμπιέστε το portable αρχείο .zip στον φάκελό σας.'
       : asset.platform === 'android-apk'
         ? 'Η λήψη του .apk ολοκληρώθηκε. Ανοίξτε το αρχείο από τις Λήψεις για να εγκαταστήσετε τη νέα έκδοση.'
-        : 'Η λήψη ολοκληρώθηκε. Αποσυμπιέστε το .zip και κάντε Reload στο chrome://extensions.';
+        : 'Η λήψη ολοκληρώθηκε. Αποσυμπιέστε το .zip στον φάκελο του MathGlass και κάντε Reload στο chrome://extensions.';
 
   return { ok: true, checksumVerified, instructions };
 }

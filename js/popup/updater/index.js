@@ -154,8 +154,16 @@ export async function checkForUpdates(options = {}) {
       (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
       location.protocol === 'capacitor:'
     );
+    const isDesktop = Boolean(window.mathglassDesktop?.isDesktop);
+    let desktopCaps = null;
+    if (isDesktop && typeof window.mathglassDesktop?.getUpdateCapabilities === 'function') {
+      try {
+        desktopCaps = await window.mathglassDesktop.getUpdateCapabilities();
+      } catch { }
+    }
     const platform = detectRuntimePlatform({
-      isDesktop: Boolean(window.mathglassDesktop?.isDesktop),
+      isDesktop,
+      isPortable: Boolean(desktopCaps?.isPortable),
       isMobile,
     });
     const asset = selectReleaseAsset(release, platform);
@@ -188,13 +196,26 @@ export async function checkForUpdates(options = {}) {
       asset?.platform === 'android-apk' &&
       typeof window.MathGlassAndroid?.downloadAndInstallApk === 'function'
     );
+    const canNativeDesktopUpdate = Boolean(
+      isDesktop &&
+      (asset?.platform === 'desktop-exe' || asset?.platform === 'desktop-zip') &&
+      typeof window.mathglassDesktop?.downloadAndInstallUpdate === 'function'
+    );
+    const isExtContext = typeof location !== 'undefined' && location.protocol === 'chrome-extension:';
+    const canExtensionDirectUpdate = Boolean(
+      asset?.platform === 'extension-zip' &&
+      isExtContext &&
+      typeof window.showDirectoryPicker === 'function' &&
+      window.top === window
+    );
+    const canImmediateUpdate = canNativeAndroidDownload || canNativeDesktopUpdate || canExtensionDirectUpdate;
 
     if (manual) {
       setSettingsStatus(
         statusInfo.message,
         false,
         asset?.url || release.htmlUrl,
-        canNativeAndroidDownload
+        canImmediateUpdate
           ? () => {
               setSettingsStatus('Γίνεται λήψη & έλεγχος ακεραιότητας...');
               triggerConsentedDownload(msg => setSettingsStatus(msg)).catch(err => {
@@ -210,6 +231,7 @@ export async function checkForUpdates(options = {}) {
       currentVersion: CURRENT_VERSION,
       notes: release.notes,
       htmlUrl: release.htmlUrl,
+      actionLabel: canImmediateUpdate ? 'Άμεση ενημέρωση' : 'Λήψη',
     }, {
       onLater: () => set(KEYS.updaterSkippedVersion, statusInfo.remote),
       onDownload: async setBannerStatus => {

@@ -27,6 +27,7 @@ function registerDesktopIpcHandlers({
   backdropSampler,
   openForumWindow,
   toggleForumWindow,
+  desktopUpdater,
 }) {
   let dragSession = null;
 
@@ -284,6 +285,17 @@ function registerDesktopIpcHandlers({
     } catch {
       return '';
     }
+  });
+
+  ipcMain.handle('mathglass:get-update-capabilities', () => {
+    return desktopUpdater?.getUpdateCapabilities?.() || { supported: false, isPortable: false, canAutoUpdateInPlace: false };
+  });
+
+  ipcMain.handle('mathglass:download-and-install-update', (_e, payload) => {
+    if (!desktopUpdater?.downloadAndInstallUpdate) {
+      throw new Error('Δεν είναι διαθέσιμος ο ενσωματωμένος updater Desktop.');
+    }
+    return desktopUpdater.downloadAndInstallUpdate(payload);
   });
 
   return () => { dragSession = null; };

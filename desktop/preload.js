@@ -37,4 +37,11 @@ contextBridge.exposeInMainWorld('mathglassDesktop', {
     ipcRenderer.on('mathglass:shortcut', fn);
     return () => ipcRenderer.removeListener('mathglass:shortcut', fn);
   },
+  getUpdateCapabilities: () => ipcRenderer.invoke('mathglass:get-update-capabilities'),
+  downloadAndInstallUpdate: payload => ipcRenderer.invoke('mathglass:download-and-install-update', payload),
+  onUpdateEvent: cb => {
+    const fn = (_e, payload) => cb?.(payload);
+    ipcRenderer.on('mathglass:update-event', fn);
+    return () => ipcRenderer.removeListener('mathglass:update-event', fn);
+  },
 });

@@ -43,6 +43,7 @@
       "forum-chrome-preload.js",
       "pin-manager.js",
       "snap-manager.js",
+      "updater.js",
       "preload.js",
       "package.json",
       {

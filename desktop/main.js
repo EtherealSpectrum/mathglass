@@ -9,6 +9,7 @@ const { createBackdropManager } = require('./backdrop-manager');
 const { createHeaderBlurManager } = require('./header-blur-manager');
 const { createBackdropSampler } = require('./backdrop-sampler');
 const { createForumController } = require('./forum-window');
+const { createDesktopUpdater } = require('./updater');
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
@@ -124,6 +125,22 @@ const forumController = createForumController({
   ipcMain,
   webContents,
   resolveWebAsset,
+});
+
+const desktopUpdater = createDesktopUpdater({
+  app,
+  net: require('electron').net,
+  shell,
+  getMainWindow: () => mainWindow,
+  beforeQuitForUpdate: () => {
+    try { forumController.destroy(); } catch { }
+    try { backdropManager.restoreTaskbar(); } catch { }
+    try { headerBlurManager.destroy(); } catch { }
+    try { pinManager.clearTimers(); } catch { }
+    try { snapManager.destroyPreview(); } catch { }
+    try { backdropSampler.stop(); } catch { }
+    try { globalShortcut.unregisterAll(); } catch { }
+  },
 });
 
 function extractForumArgUrl(argv = []) {
@@ -390,6 +407,7 @@ resetDragSession = registerDesktopIpcHandlers({
   backdropSampler,
   openForumWindow: url => forumController.openForumWindow(url),
   toggleForumWindow: url => forumController.toggleForumWindow(url),
+  desktopUpdater,
 });
 
 if (gotSingleInstanceLock) {
