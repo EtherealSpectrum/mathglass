@@ -140,6 +140,12 @@ const desktopUpdater = createDesktopUpdater({
     try { snapManager.destroyPreview(); } catch { }
     try { backdropSampler.stop(); } catch { }
     try { globalShortcut.unregisterAll(); } catch { }
+    try {
+      BrowserWindow.getAllWindows().forEach(w => {
+        try { if (w && !w.isDestroyed()) w.destroy(); } catch { }
+      });
+    } catch { }
+    try { app.releaseSingleInstanceLock(); } catch { }
   },
 });
 

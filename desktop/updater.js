@@ -62,7 +62,8 @@ function detectInstallInfo(ctx = {}) {
   const env = ctx.env || process.env;
   const platform = ctx.platform || process.platform;
   const fsImpl = ctx.fsImpl || fs;
-  const appDir = execPath ? path.dirname(execPath) : process.cwd();
+  const pathLib = platform === 'win32' ? path.win32 : path.posix;
+  const appDir = execPath ? pathLib.dirname(execPath) : process.cwd();
 
   if (platform === 'win32') {
     if (!isPackaged) {
@@ -71,19 +72,23 @@ function detectInstallInfo(ctx = {}) {
         isPortable: false,
         canAutoUpdateInPlace: false,
         installKind: 'dev',
+        installPath: appDir,
         appDir,
         launchExe: execPath,
       };
     }
     if (env.PORTABLE_EXECUTABLE_FILE) {
+      const targetFile = pathLib.resolve(env.PORTABLE_EXECUTABLE_FILE);
+      const portableDir = pathLib.resolve(env.PORTABLE_EXECUTABLE_DIR || pathLib.dirname(targetFile));
       return {
         isPackaged: true,
         isPortable: true,
         canAutoUpdateInPlace: true,
         installKind: 'portable-exe',
-        targetFile: env.PORTABLE_EXECUTABLE_FILE,
-        appDir: env.PORTABLE_EXECUTABLE_DIR || path.dirname(env.PORTABLE_EXECUTABLE_FILE),
-        launchExe: env.PORTABLE_EXECUTABLE_FILE,
+        installPath: targetFile,
+        targetFile,
+        appDir: portableDir,
+        launchExe: targetFile,
       };
     }
     let hasUninstaller = false;
@@ -96,6 +101,7 @@ function detectInstallInfo(ctx = {}) {
       isPortable: !hasUninstaller,
       canAutoUpdateInPlace: true,
       installKind: hasUninstaller ? 'nsis' : 'portable-zip',
+      installPath: appDir,
       appDir,
       launchExe: execPath,
     };
@@ -110,6 +116,7 @@ function detectInstallInfo(ctx = {}) {
       isPortable: canMacBundle,
       canAutoUpdateInPlace: canMacBundle,
       installKind: canMacBundle ? 'mac-app' : 'dev',
+      installPath: appBundle,
       appDir: appBundle,
       launchExe: appBundle,
     };
@@ -117,14 +124,16 @@ function detectInstallInfo(ctx = {}) {
 
   if (platform === 'linux') {
     if (env.APPIMAGE) {
+      const targetFile = pathLib.resolve(env.APPIMAGE);
       return {
         isPackaged: true,
         isPortable: true,
         canAutoUpdateInPlace: true,
         installKind: 'linux-appimage',
-        targetFile: env.APPIMAGE,
-        appDir: path.dirname(env.APPIMAGE),
-        launchExe: env.APPIMAGE,
+        installPath: targetFile,
+        targetFile,
+        appDir: pathLib.dirname(targetFile),
+        launchExe: targetFile,
       };
     }
     return {
@@ -132,6 +141,7 @@ function detectInstallInfo(ctx = {}) {
       isPortable: Boolean(isPackaged),
       canAutoUpdateInPlace: Boolean(isPackaged),
       installKind: isPackaged ? 'linux-portable' : 'dev',
+      installPath: appDir,
       appDir,
       launchExe: execPath,
     };
@@ -142,6 +152,7 @@ function detectInstallInfo(ctx = {}) {
     isPortable: false,
     canAutoUpdateInPlace: false,
     installKind: 'dev',
+    installPath: appDir,
     appDir,
     launchExe: execPath,
   };
@@ -178,11 +189,15 @@ function execFileAsync(cmd, args, opts = {}) {
 
 function findPayloadRootAndExe(extractDir, preferredExeName = 'MathGlass.exe', fsImpl = fs) {
   let payloadDir = extractDir;
-  const topEntries = fsImpl.readdirSync(extractDir, { withFileTypes: true });
-  const topDirs = topEntries.filter(e => e.isDirectory());
-  const topFiles = topEntries.filter(e => e.isFile());
-  if (topDirs.length === 1 && topFiles.length === 0) {
-    payloadDir = path.join(extractDir, topDirs[0].name);
+  for (let depth = 0; depth < 3; depth++) {
+    const entries = fsImpl.readdirSync(payloadDir, { withFileTypes: true });
+    const dirs = entries.filter(e => e.isDirectory());
+    const files = entries.filter(e => e.isFile());
+    if (dirs.length === 1 && files.length === 0) {
+      payloadDir = path.join(payloadDir, dirs[0].name);
+      continue;
+    }
+    break;
   }
 
   const payloadEntries = fsImpl.readdirSync(payloadDir, { withFileTypes: true });
@@ -219,30 +234,61 @@ function buildWindowsPsScript({ mode, parentPid, sourcePath, destPath, launchExe
     `$dest = '${qDest}'`,
     `$launchExe = '${qLaunch}'`,
     `$stagingDir = '${qStage}'`,
-    'for ($i = 0; $i -lt 120; $i++) {',
-    '  if (-not (Get-Process -Id $parentPid -ErrorAction SilentlyContinue)) { break }',
+    `$isFileDest = ${mode === 'copy-file' ? '$true' : '$false'}`,
+    '$destFull = [System.IO.Path]::GetFullPath($dest)',
+    '$destPrefix = $destFull.TrimEnd([char]92) + [char]92',
+    'function Get-TargetProcesses {',
+    '  Get-Process -ErrorAction SilentlyContinue | Where-Object {',
+    '    try {',
+    '      if ($_.Id -eq $parentPid) { return $true }',
+    '      $p = $_.Path',
+    '      if (-not $p) { return $false }',
+    '      $fp = [System.IO.Path]::GetFullPath($p)',
+    '      if ($isFileDest) { return $fp.Equals($destFull, [System.StringComparison]::OrdinalIgnoreCase) }',
+    '      return $fp.StartsWith($destPrefix, [System.StringComparison]::OrdinalIgnoreCase)',
+    '    } catch { return $false }',
+    '  }',
+    '}',
+    'for ($i = 0; $i -lt 48; $i++) {',
+    '  $alive = @(Get-TargetProcesses)',
+    '  if ($alive.Count -eq 0) { break }',
+    '  if ($i -eq 40) {',
+    '    foreach ($proc in $alive) {',
+    '      if ($proc.Id -ne $parentPid) {',
+    '        try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }',
+    '      }',
+    '    }',
+    '  }',
     '  Start-Sleep -Milliseconds 250',
     '}',
-    'Start-Sleep -Milliseconds 500',
+    'Start-Sleep -Milliseconds 350',
   ];
 
   if (mode === 'nsis') {
     lines.push(
-      "$proc = Start-Process -FilePath $src -ArgumentList '/S' -Wait -PassThru",
-      'if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $launchExe)) {',
-      '  Start-Process -FilePath $launchExe -WorkingDirectory (Split-Path -Parent $launchExe)',
+      '$psi = New-Object System.Diagnostics.ProcessStartInfo',
+      '$psi.FileName = $src',
+      '$psi.Arguments = "/S /D=$destFull"',
+      '$psi.UseShellExecute = $true',
+      '$proc = [System.Diagnostics.Process]::Start($psi)',
+      'if ($proc) { $proc.WaitForExit() }',
+      'if ($proc -and $proc.ExitCode -eq 0) {',
+      '  $toLaunch = if (Test-Path -LiteralPath $launchExe) { $launchExe } else { Join-Path $destFull "MathGlass.exe" }',
+      '  if (Test-Path -LiteralPath $toLaunch) {',
+      '    Start-Process -FilePath $toLaunch -WorkingDirectory (Split-Path -Parent $toLaunch)',
+      '  }',
       '}'
     );
   } else if (mode === 'copy-file') {
     lines.push(
       '$applied = $false',
-      'for ($try = 0; $try -lt 12; $try++) {',
+      'for ($try = 0; $try -lt 15; $try++) {',
       '  try {',
-      '    Copy-Item -LiteralPath $src -Destination $dest -Force',
+      '    Copy-Item -LiteralPath $src -Destination $destFull -Force',
       '    $applied = $true',
       '    break',
       '  } catch {',
-      '    Start-Sleep -Milliseconds 500',
+      '    Start-Sleep -Milliseconds 450',
       '  }',
       '}',
       'if ($applied -and (Test-Path -LiteralPath $launchExe)) {',
@@ -252,17 +298,17 @@ function buildWindowsPsScript({ mode, parentPid, sourcePath, destPath, launchExe
   } else {
     lines.push(
       '$applied = $false',
-      'for ($try = 0; $try -lt 12; $try++) {',
+      'for ($try = 0; $try -lt 15; $try++) {',
       '  try {',
-      "    Copy-Item -LiteralPath (Join-Path $src '*') -Destination $dest -Recurse -Force",
+      "    Copy-Item -LiteralPath (Join-Path $src '*') -Destination $destFull -Recurse -Force",
       '    $applied = $true',
       '    break',
       '  } catch {',
-      '    Start-Sleep -Milliseconds 500',
+      '    Start-Sleep -Milliseconds 450',
       '  }',
       '}',
       'if ($applied -and (Test-Path -LiteralPath $launchExe)) {',
-      '  Start-Process -FilePath $launchExe -WorkingDirectory $dest',
+      '  Start-Process -FilePath $launchExe -WorkingDirectory $destFull',
       '}'
     );
   }
@@ -297,7 +343,14 @@ function buildPosixUpdateScript({ mode, parentPid, sourcePath, destPath, launchT
 
   if (mode === 'mac-app') {
     lines.push(
-      'rm -rf "$DEST" && ditto "$SRC" "$DEST"',
+      'BACKUP="${DEST}.bak.$$"',
+      'if [ -d "$DEST" ]; then mv "$DEST" "$BACKUP"; fi',
+      'if ditto "$SRC" "$DEST"; then',
+      '  rm -rf "$BACKUP" >/dev/null 2>&1 || true',
+      'else',
+      '  rm -rf "$DEST" >/dev/null 2>&1 || true',
+      '  if [ -d "$BACKUP" ]; then mv "$BACKUP" "$DEST" >/dev/null 2>&1 || true; fi',
+      'fi',
       'if [ -d "$LAUNCH" ]; then open -n "$LAUNCH"; fi'
     );
   } else if (mode === 'replace-file') {
@@ -574,8 +627,9 @@ function createDesktopUpdater({ app, net, shell, getMainWindow, beforeQuitForUpd
             });
           }
         } else if (/\.exe$/i.test(safeName)) {
-          const isNsis = installInfo.installKind === 'nsis' || hasNullsoftSignature(downloadPath);
-          if (!isNsis && installInfo.installKind === 'portable-exe' && installInfo.targetFile) {
+          const isPortableExeTarget = installInfo.installKind === 'portable-exe' && Boolean(installInfo.targetFile);
+          const looksLikeInstaller = /(setup|installer|nsis)/i.test(safeName);
+          if (isPortableExeTarget && !looksLikeInstaller) {
             psContent = buildWindowsPsScript({
               mode: 'copy-file',
               parentPid: process.pid,
@@ -585,14 +639,26 @@ function createDesktopUpdater({ app, net, shell, getMainWindow, beforeQuitForUpd
               stagingDir,
             });
           } else {
-            psContent = buildWindowsPsScript({
-              mode: 'nsis',
-              parentPid: process.pid,
-              sourcePath: downloadPath,
-              destPath: installInfo.appDir,
-              launchExe: installInfo.launchExe,
-              stagingDir,
-            });
+            const isNsis = installInfo.installKind === 'nsis' || hasNullsoftSignature(downloadPath);
+            if (isNsis) {
+              psContent = buildWindowsPsScript({
+                mode: 'nsis',
+                parentPid: process.pid,
+                sourcePath: downloadPath,
+                destPath: installInfo.appDir,
+                launchExe: installInfo.launchExe,
+                stagingDir,
+              });
+            } else {
+              psContent = buildWindowsPsScript({
+                mode: 'copy-file',
+                parentPid: process.pid,
+                sourcePath: downloadPath,
+                destPath: installInfo.launchExe,
+                launchExe: installInfo.launchExe,
+                stagingDir,
+              });
+            }
           }
         } else {
           throw new Error(`Μη υποστηριζόμενος τύπος αρχείου ενημέρωσης (${safeName}).`);

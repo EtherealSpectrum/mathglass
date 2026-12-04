@@ -38,9 +38,9 @@ export function detectRuntimePlatform(env = {}) {
  * @param {'desktop-exe' | 'desktop-zip' | 'android-apk' | 'extension-zip'} [platform]
  * @returns {{ name: string, url: string, size: number, platform: string } | null}
  */
-export function selectReleaseAsset(release, platform = 'extension-zip') {
+export function selectReleaseAsset(release, platform = 'extension-zip', osPlatform = 'win32') {
   const assets = Array.isArray(release?.assets) ? release.assets : [];
-  const patterns = {
+  const winPatterns = {
     'desktop-exe': [
       /^MathGlass-Desktop-.*-win-x64\.exe$/i,
       /Desktop.*\.exe$/i,
@@ -53,6 +53,23 @@ export function selectReleaseAsset(release, platform = 'extension-zip') {
       /^MathGlass-Desktop-.*-win-x64\.exe$/i,
       /Desktop.*\.exe$/i,
     ],
+  };
+  const macPatterns = [
+    /^MathGlass-Desktop-.*-mac-.*\.zip$/i,
+    /Desktop.*mac.*\.zip$/i,
+    /^MathGlass-Desktop-.*-mac-.*\.dmg$/i,
+    /Desktop.*\.dmg$/i,
+  ];
+  const linuxPatterns = [
+    /^MathGlass-Desktop-.*-linux-.*\.AppImage$/i,
+    /Desktop.*\.AppImage$/i,
+    /^MathGlass-Desktop-.*-linux-.*\.zip$/i,
+    /Desktop.*linux.*\.zip$/i,
+    /^MathGlass-Desktop-.*-linux-.*\.deb$/i,
+  ];
+  const patterns = {
+    'desktop-exe': osPlatform === 'darwin' ? macPatterns : (osPlatform === 'linux' ? linuxPatterns : winPatterns['desktop-exe']),
+    'desktop-zip': osPlatform === 'darwin' ? macPatterns : (osPlatform === 'linux' ? linuxPatterns : winPatterns['desktop-zip']),
     'android-apk': [
       /^MathGlass-Android-.*-universal\.apk$/i,
       /^MathGlass-Android-.*\.apk$/i,

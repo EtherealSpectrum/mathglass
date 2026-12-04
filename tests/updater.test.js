@@ -138,6 +138,7 @@ test('Desktop detectInstallInfo accurately classifies NSIS, Portable ZIP, Portab
     assert.equal(nsis.installKind, 'nsis');
     assert.equal(nsis.isPortable, false);
     assert.equal(nsis.canAutoUpdateInPlace, true);
+    assert.equal(nsis.installPath, nsisDir);
 
     const portZip = detectInstallInfo({
       execPath: path.join(portDir, 'MathGlass.exe'),
@@ -148,6 +149,7 @@ test('Desktop detectInstallInfo accurately classifies NSIS, Portable ZIP, Portab
     assert.equal(portZip.installKind, 'portable-zip');
     assert.equal(portZip.isPortable, true);
     assert.equal(portZip.canAutoUpdateInPlace, true);
+    assert.equal(portZip.installPath, portDir);
 
     const portExe = detectInstallInfo({
       execPath: 'C:\\Temp\\MathGlass.exe',
@@ -158,6 +160,7 @@ test('Desktop detectInstallInfo accurately classifies NSIS, Portable ZIP, Portab
     assert.equal(portExe.installKind, 'portable-exe');
     assert.equal(portExe.isPortable, true);
     assert.equal(portExe.targetFile, 'D:\\Apps\\MathGlass-Portable.exe');
+    assert.equal(portExe.installPath, 'D:\\Apps\\MathGlass-Portable.exe');
 
     const mac = detectInstallInfo({
       execPath: '/Applications/MathGlass.app/Contents/MacOS/MathGlass',
@@ -167,6 +170,7 @@ test('Desktop detectInstallInfo accurately classifies NSIS, Portable ZIP, Portab
     });
     assert.equal(mac.installKind, 'mac-app');
     assert.equal(mac.appDir, '/Applications/MathGlass.app');
+    assert.equal(mac.installPath, '/Applications/MathGlass.app');
 
     const appImage = detectInstallInfo({
       execPath: '/tmp/.mount_Math/mathglass',
@@ -176,6 +180,7 @@ test('Desktop detectInstallInfo accurately classifies NSIS, Portable ZIP, Portab
     });
     assert.equal(appImage.installKind, 'linux-appimage');
     assert.equal(appImage.targetFile, '/home/user/Apps/MathGlass.AppImage');
+    assert.equal(appImage.installPath, '/home/user/Apps/MathGlass.AppImage');
 
     const dev = detectInstallInfo({
       execPath: 'C:\\repo\\node_modules\\electron\\dist\\electron.exe',
@@ -193,7 +198,7 @@ test('Desktop detectInstallInfo accurately classifies NSIS, Portable ZIP, Portab
 test('Desktop updater locates extracted payload root and generates safe Windows/POSIX relaunch scripts', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-payload-test-'));
   try {
-    const nested = path.join(tmpDir, 'MathGlass-Desktop-3.8.3-win-x64');
+    const nested = path.join(tmpDir, 'wrapper', 'MathGlass-Desktop-3.8.3-win-x64');
     fs.mkdirSync(path.join(nested, 'resources'), { recursive: true });
     fs.writeFileSync(path.join(nested, 'MathGlass.exe'), 'MZ');
     fs.writeFileSync(path.join(nested, 'Uninstall MathGlass.exe'), 'MZ');
@@ -213,6 +218,7 @@ test('Desktop updater locates extracted payload root and generates safe Windows/
     });
     assert.ok(psCopyDir.startsWith('\uFEFF'), 'PowerShell script must have UTF-8 BOM for Greek paths');
     assert.ok(psCopyDir.includes("mg''s"), 'Must escape single quotes for PowerShell');
+    assert.ok(psCopyDir.includes('Get-TargetProcesses'));
     assert.ok(psCopyDir.includes('Copy-Item -LiteralPath (Join-Path $src'));
     assert.ok(psCopyDir.includes('Start-Process -FilePath $launchExe'));
 
@@ -224,7 +230,8 @@ test('Desktop updater locates extracted payload root and generates safe Windows/
       launchExe: 'C:\\Program Files\\MathGlass\\MathGlass.exe',
       stagingDir: 'C:\\Temp\\mg-stage',
     });
-    assert.ok(psNsis.includes("ArgumentList '/S' -Wait"));
+    assert.ok(psNsis.includes('$psi.Arguments = "/S /D=$destFull"'));
+    assert.ok(psNsis.includes('$psi.UseShellExecute = $true'));
 
     const shMac = buildPosixUpdateScript({
       mode: 'mac-app',
@@ -234,8 +241,12 @@ test('Desktop updater locates extracted payload root and generates safe Windows/
       launchTarget: '/Applications/MathGlass.app',
       stagingDir: '/tmp/stage',
     });
+    assert.ok(shMac.includes('BACKUP="${DEST}.bak.$$"'));
     assert.ok(shMac.includes('ditto "$SRC" "$DEST"'));
     assert.ok(shMac.includes('open -n "$LAUNCH"'));
+
+    const mainSrc = fs.readFileSync(path.join(ROOT, 'desktop', 'main.js'), 'utf8');
+    assert.ok(mainSrc.includes('app.releaseSingleInstanceLock()'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

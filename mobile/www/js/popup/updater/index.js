@@ -166,7 +166,8 @@ export async function checkForUpdates(options = {}) {
       isPortable: Boolean(desktopCaps?.isPortable),
       isMobile,
     });
-    const asset = selectReleaseAsset(release, platform);
+    const desktopOs = desktopCaps?.platform || window.mathglassDesktop?.platform || 'win32';
+    const asset = selectReleaseAsset(release, platform, desktopOs);
     const expectedSha = asset ? extractSha256ForAsset(release.notes, asset.name) : null;
 
     const triggerConsentedDownload = async (onProgressMsg) => {
