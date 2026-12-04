@@ -186,7 +186,10 @@ function createPickerElement(idAttr) {
 export function mountLayoutPickers(sig) {
   const editorControls = $('.preview-controls');
   if (editorControls && !editorControls.querySelector('.layout-picker')) {
-    editorControls.append(createPickerElement('layout-picker'));
+    const pickerEl = createPickerElement('layout-picker');
+    const editorReaderBtn = $('#editor-reader-btn');
+    if (editorReaderBtn && editorControls.contains(editorReaderBtn)) editorReaderBtn.insertAdjacentElement('afterend', pickerEl);
+    else editorControls.append(pickerEl);
   }
 
   const npHeader = $('.notepad-preview-header');

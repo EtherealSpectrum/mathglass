@@ -139,6 +139,7 @@ const TOOLBARS_ADVANCED_MATH = [
           { render: '\\begin{cases}\\cdots\\\\ \\cdots\\end{cases}', title: 'Περιπτώσεις', action: 'matrix-builder', matrixType: 'cases' },
           { render: '\\begin{aligned}y&=a\\\\ &=b\\end{aligned}', title: 'Στοιχισμένες', action: 'matrix-builder', matrixType: 'aligned' },
           { render: '\\begin{array}{c|c}\\cdots\\\\ \\cdots\\end{array}', title: 'Πίνακας Array', action: 'matrix-builder', matrixType: 'array' },
+          { id: 'monotonicity-table', render: '\\begin{array}{c|cc}+&-\\\\\\nearrow&\\searrow\\end{array}', title: 'Πίνακας Μονοτονίας', action: 'monotonicity-builder' },
         ]
       },
       {

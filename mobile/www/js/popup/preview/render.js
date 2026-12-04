@@ -109,7 +109,10 @@ export function render(shouldScroll = false, forceScroll = false) {
       const showEmptyCaret = false;
       state.preview.innerHTML = '<span class="placeholder">Η προεπισκόπηση θα εμφανιστεί εδώ…</span>';
     } else {
-      const inReaderOnly = Boolean(document.body?.classList?.contains?.('notepad-reader-mode'));
+      const inReaderOnly = Boolean(
+        document.body?.classList?.contains?.('notepad-reader-mode') ||
+        document.body?.classList?.contains?.('editor-reader-mode')
+      );
       const showCaret = !sel.active && !inReaderOnly && state.previewCaretEnabled !== false;
       const res = renderLatexWithCaret(raw, showCaret ? cursorPos : null, state.alignLeft, true, isLight);
       if (res.ok) {

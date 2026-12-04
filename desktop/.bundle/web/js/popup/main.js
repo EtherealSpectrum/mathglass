@@ -8,6 +8,7 @@ import * as preview from './preview.js';
 import * as editor from './editor.js';
 import * as actions from './actions.js';
 import * as matrix from './matrix.js';
+import * as monotonicity from './monotonicity.js';
 import * as bridge from './bridge.js';
 import * as notepad from './notepad.js';
 import * as highlighter from './highlighter.js';
@@ -201,6 +202,7 @@ function mountStandaloneHeaderIfNeeded() {
     preview.init(ac);
     actions.init(ac);
     matrix.init(ac);
+    monotonicity.init(ac);
     bridge.init(ac);
     notepad.init(ac);
     shortcuts.init(ac);

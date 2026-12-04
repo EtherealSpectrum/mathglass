@@ -20,10 +20,15 @@ import * as notepad from '../notepad.js';
 export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, scheduleEditorFocus) {
   if (e.code === 'KeyF' && !e.shiftKey) {
     if (!isFromHost) e.preventDefault?.();
-    if (!inNotepad) notepad.setNotepadOpen(true);
-    const willExit = window.__getNotepadViewMode?.() === 'reader';
-    window.__toggleNotepadReaderMode?.();
-    if (willExit) scheduleEditorFocus(true);
+    if (inNotepad) {
+      const willExit = window.__getNotepadViewMode?.() === 'reader';
+      window.__toggleNotepadReaderMode?.();
+      if (willExit) scheduleEditorFocus(true);
+    } else {
+      const willExit = window.__getEditorViewMode?.() === 'reader';
+      window.__toggleEditorReaderMode?.();
+      if (willExit) scheduleEditorFocus(true);
+    }
     return true;
   }
   if (e.key === 'Enter' && inNotepad && (isNpFocused || isFromHost) && !window.mathglassDesktop?.isDesktop) {
@@ -231,10 +236,15 @@ export function handleAltShortcuts(e, isFromHost, inNotepad, scheduleEditorFocus
       return false;
     case 'KeyF': {
       if (!isFromHost) e.preventDefault?.();
-      if (!inNotepad) notepad.setNotepadOpen(true);
-      const willExit = window.__getNotepadViewMode?.() === 'reader';
-      window.__toggleNotepadReaderMode?.();
-      if (willExit) scheduleEditorFocus(true);
+      if (inNotepad) {
+        const willExit = window.__getNotepadViewMode?.() === 'reader';
+        window.__toggleNotepadReaderMode?.();
+        if (willExit) scheduleEditorFocus(true);
+      } else {
+        const willExit = window.__getEditorViewMode?.() === 'reader';
+        window.__toggleEditorReaderMode?.();
+        if (willExit) scheduleEditorFocus(true);
+      }
       return true;
     }
     case 'KeyX':

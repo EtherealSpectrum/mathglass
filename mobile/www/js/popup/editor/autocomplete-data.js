@@ -188,6 +188,15 @@ function deriveAcEntryFromItem(item) {
       desc: item.title || env,
     };
   }
+  if (item.action === 'monotonicity-builder') {
+    return {
+      cmd: '\\begin{array}{c|ccccc}',
+      ins: "\\begin{array}{c|ccccc}\n  x & -\\infty & & x_1 & & +\\infty \\\\\n  \\hline\n  f'(x) & & + & 0 & - & \\\\\n  \\hline\n  f(x) & & \\nearrow & \\text{Τ.Μ.} & \\searrow & \n\\end{array}",
+      back: 0,
+      tex: item.render || '\\begin{array}{c|cc}+&-\\\\\\nearrow&\\searrow\\end{array}',
+      desc: item.title || 'Πίνακας Μονοτονίας',
+    };
+  }
   const before = typeof item.before === 'string' ? item.before : '';
   const after = typeof item.after === 'string' ? item.after : '';
   if (!before.startsWith('\\')) return null;

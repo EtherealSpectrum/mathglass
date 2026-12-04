@@ -109,6 +109,8 @@ const COMMAND_ALIASES = {
   '\\mapsto': ['απεικονιζει', 'αντιστοιχιζει', 'maps to'],
   '\\uparrow': ['πανω βελος', 'up arrow'],
   '\\downarrow': ['κατω βελος', 'down arrow'],
+  '\\nearrow': ['αυξουσα', 'μονοτονια', 'πινακας μονοτονιας', 'increasing', 'nearrow'],
+  '\\searrow': ['φθινουσα', 'μονοτονια', 'πινακας μονοτονιας', 'decreasing', 'searrow'],
   '\\xrightarrow': ['εκτεταμενο βελος', 'βελος με κειμενο', 'labeled arrow'],
   '\\rightleftharpoons': ['ισορροπια', 'χημικη αντιδραση', 'equilibrium', 'reversible'],
   '\\vec': ['διανυσμα', 'dianysma', 'vector', 'arrow'],
@@ -285,6 +287,22 @@ export function buildAliasList(item, groupId, groupTitle) {
   }
   if (item?.matrixType && MATRIX_NAMES[item.matrixType]) {
     aliases.add(MATRIX_NAMES[item.matrixType]);
+  }
+  if (item?.action === 'monotonicity-builder') {
+    [
+      'μονοτονια',
+      'πινακας μονοτονιας',
+      'ακροτατα',
+      'κυρτοτητα',
+      'σημειο καμπης',
+      'ασυνεχεια',
+      'παραγωγος',
+      'monotonia',
+      'pinakas monotonias',
+      'monotonicity',
+      'variation table',
+      'array',
+    ].forEach(a => aliases.add(a));
   }
   if (groupId && GROUP_ALIASES[groupId]) {
     GROUP_ALIASES[groupId].forEach(a => aliases.add(a));

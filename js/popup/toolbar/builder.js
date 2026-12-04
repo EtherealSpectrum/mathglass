@@ -87,6 +87,11 @@ export function handleToolbarItem(item) {
     hooks.onCloseAll?.();
     return;
   }
+  if (resolved.action === 'monotonicity-builder') {
+    window.__openMonotonicityBuilder?.();
+    hooks.onCloseAll?.();
+    return;
+  }
   window.__insertSnippet(resolved.before || '', resolved.after || '');
   addToRecent(resolved);
   closePopup();

@@ -55,15 +55,22 @@
         <div class="resizer" id="resizer-middle" title="Σύρετε για αλλαγή ύψους προεπισκόπησης"></div>
         <div class="preview-outer">
             <div class="preview-controls">
+                <button id="preview-inline-btn" type="button" title="Αριστερή στοίχιση (Alt+A)" aria-pressed="false">
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 2v10M5 7h7M9 4l3 3-3 3" />
+                    </svg>
+                </button>
                 <button class="mg-follow-led active" id="follow-led-btn" type="button" aria-pressed="true"
                     aria-label="Παρακολούθηση Προεπισκόπησης"
                     title="Παρακολούθηση Προεπισκόπησης: ΑΚΟΛΟΥΘΗΣΗ (Alt+5)">
                     <span class="mg-follow-led-dot" aria-hidden="true"></span>
                 </button>
-                <button id="preview-inline-btn" type="button" title="Αριστερή στοίχιση (Alt+A)" aria-pressed="false">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M2 2v10M5 7h7M9 4l3 3-3 3" />
+                <button type="button" class="notepad-reader-btn editor-reader-btn" id="editor-reader-btn" aria-pressed="false"
+                    aria-label="Λειτουργία Ανάγνωσης" title="Ανάγνωση (Alt+F)">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
                     </svg>
                 </button>
             </div>
@@ -481,6 +488,11 @@
                     <div class="matrix-preview" data-latex="\begin{aligned} x &= a \\ y &= b \end{aligned}"></div><span
                         class="matrix-name">Στοιχισμένες</span>
                 </label>
+                <button class="matrix-type-label matrix-action-tile" id="open-monotonicity-from-matrix" type="button"
+                    title="Άνοιγμα εργαλείου Πίνακα Μονοτονίας">
+                    <div class="matrix-preview" data-latex="\begin{array}{c|cc}f'&+&-\\f&\nearrow&\searrow\end{array}"></div>
+                    <span class="matrix-name">Μονοτονίας</span>
+                </button>
             </div>
             <div class="matrix-inputs">
                 <div><label for="matrix-rows">Γραμμές:</label><input type="number" id="matrix-rows" value="3" min="1"
@@ -491,6 +503,79 @@
             <div class="modal-footer">
                 <button class="btn-cancel" id="cancel-matrix" type="button" title="Κλείσιμο (Esc)">Κλείσιμο</button>
                 <button class="btn-apply" id="apply-matrix" type="button">Εφαρμογή</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Πίνακα Μονοτονίας -->
+    <div class="modal-overlay" id="monotonicity-modal" role="dialog" aria-modal="true" aria-labelledby="monotonicity-modal-title">
+        <div class="modal-content mono-dialog">
+            <div class="modal-header">
+                <h2 id="monotonicity-modal-title">Πίνακας Μονοτονίας</h2>
+                <button class="modal-close" id="close-monotonicity" type="button" title="Κλείσιμο (Esc)">&times;</button>
+            </div>
+
+            <div class="mono-presets" role="group" aria-label="Έτοιμα πρότυπα">
+                <button type="button" class="mono-preset-btn is-active" data-preset="single-extremum">1 σημείο</button>
+                <button type="button" class="mono-preset-btn" data-preset="two-extrema">2 σημεία</button>
+                <button type="button" class="mono-preset-btn" data-preset="discontinuity">Ασυνέχεια (&#8214;)</button>
+                <button type="button" class="mono-preset-btn" data-preset="concavity">Κυρτότητα (f'')</button>
+                <button type="button" class="mono-preset-btn" data-preset="full">Πλήρης (f', f'')</button>
+            </div>
+
+            <div class="mono-controls">
+                <div class="mono-names-group">
+                    <label class="mono-field">
+                        <span>Συνάρτηση</span>
+                        <input type="text" id="mono-fn-name" value="f" maxlength="10" autocomplete="off" spellcheck="false">
+                    </label>
+                    <label class="mono-field">
+                        <span>Μεταβλητή</span>
+                        <input type="text" id="mono-var-name" value="x" maxlength="8" autocomplete="off" spellcheck="false">
+                    </label>
+                </div>
+
+                <div class="mono-points-stepper" role="group" aria-label="Πλήθος κρίσιμων σημείων">
+                    <span class="mono-stepper-label">Σημεία:</span>
+                    <button type="button" class="mono-step-btn" id="mono-remove-point" title="Αφαίρεση κρίσιμου σημείου">&minus;</button>
+                    <span class="mono-points-count" id="mono-points-count">1</span>
+                    <button type="button" class="mono-step-btn" id="mono-add-point" title="Προσθήκη κρίσιμου σημείου">+</button>
+                </div>
+            </div>
+
+            <div class="mono-toggles" role="group" aria-label="Γραμμές και μορφοποίηση πίνακα">
+                <label class="mono-check-pill"><input type="checkbox" id="mono-show-fprime" checked><span>f'</span></label>
+                <label class="mono-check-pill"><input type="checkbox" id="mono-show-fdouble"><span>f''</span></label>
+                <label class="mono-check-pill"><input type="checkbox" id="mono-show-mono" checked><span>Μονοτονία</span></label>
+                <label class="mono-check-pill"><input type="checkbox" id="mono-show-conc"><span>Κυρτότητα</span></label>
+                <label class="mono-check-pill"><input type="checkbox" id="mono-vertical-lines"><span>Κάθετες |</span></label>
+            </div>
+
+            <div class="mono-grid-wrap">
+                <table class="mono-grid" id="mono-grid-table" aria-label="Δομή πίνακα μονοτονίας"></table>
+            </div>
+
+            <div class="mono-chips-bar" role="group" aria-label="Γρήγορα σύμβολα για το επιλεγμένο κελί">
+                <span class="mono-chips-label">Κελί:</span>
+                <button type="button" class="mono-chip-btn" data-chip="\text{Τ.Μ.}" title="Τοπικό Μέγιστο">Τ.Μ.</button>
+                <button type="button" class="mono-chip-btn" data-chip="\text{Τ.Ε.}" title="Τοπικό Ελάχιστο">Τ.Ε.</button>
+                <button type="button" class="mono-chip-btn" data-chip="\text{Σ.Κ.}" title="Σημείο Καμπής">Σ.Κ.</button>
+                <button type="button" class="mono-chip-btn" data-chip="\Big\|" title="Μη ορισμένο / Ασυνέχεια">&#8214;</button>
+                <button type="button" class="mono-chip-btn" data-chip="\nexists" title="Δεν υπάρχει">&#8708;</button>
+                <button type="button" class="mono-chip-btn" data-chip="fx" title="Τιμή f στο αντίστοιχο x">f(xᵢ)</button>
+                <button type="button" class="mono-chip-btn" data-chip="-\infty" title="Μείον άπειρο">&minus;&infin;</button>
+                <button type="button" class="mono-chip-btn" data-chip="+\infty" title="Συν άπειρο">+&infin;</button>
+                <button type="button" class="mono-chip-btn mono-chip-clear" data-chip="" title="Καθαρισμός επιλεγμένου κελιού">&times;</button>
+            </div>
+
+            <div class="mono-preview-box" aria-live="polite">
+                <div class="mono-preview-render" id="mono-preview-render"></div>
+            </div>
+
+            <div class="modal-footer mono-footer">
+                <button class="btn-cancel" id="cancel-monotonicity" type="button" title="Ακύρωση (Esc)">Ακύρωση</button>
+                <button class="btn-cancel" id="copy-monotonicity" type="button" title="Αντιγραφή κώδικα LaTeX">Αντιγραφή</button>
+                <button class="btn-apply" id="apply-monotonicity" type="button">Εισαγωγή</button>
             </div>
         </div>
     </div>

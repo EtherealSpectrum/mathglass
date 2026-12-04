@@ -41,6 +41,10 @@ export function init(ac) {
   const close = () => modal().classList.remove('active');
   on($('#close-matrix'), 'click', close, false, sig);
   on($('#cancel-matrix'), 'click', close, false, sig);
+  on($('#open-monotonicity-from-matrix'), 'click', () => {
+    close();
+    window.__openMonotonicityBuilder?.();
+  }, false, sig);
   document.querySelectorAll('input[name="matrix-type"]').forEach(r =>
     on(r, 'change', () => colsVisibility(r.value), false, sig));
   on($('#apply-matrix'), 'click', () => {

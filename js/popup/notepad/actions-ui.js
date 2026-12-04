@@ -47,10 +47,11 @@ export function setNotepadOpen(open) {
   const btn = $('#notepad-toggle');
   if (btn) btn.classList.toggle('active', npState.notepadOpen);
   if (npState.notepadOpen) {
+    const restoreMode = window.__getLastNotepadViewMode?.() === 'reader' ? 'reader' : 'split';
+    window.__suspendEditorViewModeForNotepad?.({ keepPanelFs: restoreMode === 'reader' });
     document.body.classList.add('notepad-open');
     $('#settings-popup')?.classList.remove('active');
     $('#recent-popup')?.classList.remove('active');
-    const restoreMode = window.__getLastNotepadViewMode?.() === 'reader' ? 'reader' : 'split';
     window.__setNotepadViewMode?.(restoreMode, { silentFocus: false });
     window.__renderHybridPreview?.(true, false);
     requestAnimationFrame(() => {

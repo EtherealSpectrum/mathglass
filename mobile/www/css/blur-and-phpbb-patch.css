@@ -86,7 +86,8 @@
   background-color: var(--bg) !important;
 }
 
-:root[data-web-standalone="true"][data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+:root[data-web-standalone="true"][data-transparent="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer,
+:root[data-web-standalone="true"][data-transparent="true"] body:not(.notepad-open).editor-reader-mode .preview-outer {
   background: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
   background-color: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
 }

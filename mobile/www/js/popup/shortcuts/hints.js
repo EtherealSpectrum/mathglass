@@ -14,6 +14,7 @@ export const SHORTCUT_HINTS = [
   ['#notepad-toggle', 'Alt+N', 'Σημειωματάριο phpBB ↔ Editor'],
   ['#notepad-toolbar-toggle-btn', 'Alt+G', 'Εμφάνιση/Απόκρυψη εργαλειοθήκης σημειωματάριου phpBB'],
   ['#notepad-reader-btn', 'Alt+F', 'Ανάγνωση'],
+  ['#editor-reader-btn', 'Alt+F', 'Ανάγνωση'],
   ['#theme-toggle', 'Alt+T', 'Εναλλαγή θέματος'],
   ['#forum-open-btn', 'Alt+W', 'Λειτουργία Web — mathematica.gr (Desktop & Android)'],
   ['#tutorial-toggle', 'F1', 'Οδηγός χρήσης'],
@@ -63,6 +64,8 @@ export const SHORTCUT_HINTS = [
   ['[data-bb-wrap="[hide]|[/hide]|Κρυφή λύση..."]', 'Alt+Y', 'Απόκρυψη / Spoiler ([hide])'],
   ['#close-matrix', 'Esc', 'Κλείσιμο παραθύρου'],
   ['#cancel-matrix', 'Esc', 'Κλείσιμο παραθύρου'],
+  ['#close-monotonicity', 'Esc', 'Κλείσιμο παραθύρου'],
+  ['#cancel-monotonicity', 'Esc', 'Ακύρωση'],
   ['#close-phpbb-media', 'Esc', 'Κλείσιμο παραθύρου'],
   ['#cancel-phpbb-media', 'Esc', 'Ακύρωση'],
 ];

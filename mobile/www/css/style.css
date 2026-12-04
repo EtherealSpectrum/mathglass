@@ -1454,6 +1454,364 @@ button.ghost:active {
   color: #fff;
 }
 
+.matrix-action-tile {
+  font-family: inherit;
+  color: var(--ink);
+}
+
+/* Modal Πίνακα Μονοτονίας */
+.mono-dialog {
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mono-dialog .modal-header {
+  margin-bottom: 2px;
+}
+
+.mono-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mono-preset-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.mono-preset-btn:hover {
+  background: var(--btn-hover);
+  border-color: var(--accent);
+}
+
+.mono-preset-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.mono-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.mono-names-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mono-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.mono-field input {
+  width: 44px;
+  height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.mono-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.mono-points-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mono-stepper-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.mono-step-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mono-step-btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--accent);
+}
+
+.mono-step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.mono-points-count {
+  min-width: 20px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mono-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.mono-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mono-check-pill:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.mono-check-pill input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.mono-grid-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mono-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+
+.mono-row-label {
+  padding: 4px 8px;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+
+.mono-cell {
+  text-align: center;
+  vertical-align: middle;
+  padding: 1px;
+}
+
+.mono-x-spacer {
+  font-size: 13px;
+  color: var(--ink-soft);
+  opacity: 0.45;
+  user-select: none;
+  min-width: 34px;
+}
+
+.mono-cell-input {
+  width: 68px;
+  min-width: 54px;
+  height: 32px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: center;
+  transition: border-color 0.14s;
+}
+
+.mono-cell-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.mono-cycle-btn {
+  min-width: 38px;
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.14s, background 0.14s, transform 0.08s;
+  touch-action: manipulation;
+}
+
+.mono-cycle-btn.is-point {
+  background: rgba(var(--mg-accent-rgb), 0.08);
+  border-style: dashed;
+}
+
+.mono-cycle-btn.is-empty {
+  color: var(--ink-soft);
+  opacity: 0.55;
+}
+
+.mono-cycle-btn:hover {
+  background: var(--btn-hover);
+  border-color: var(--accent);
+}
+
+.mono-cycle-btn:active {
+  transform: scale(0.95);
+}
+
+.mono-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.mono-chips-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-right: 2px;
+}
+
+.mono-chip-btn {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.mono-chip-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mono-chip-clear {
+  color: var(--ink-soft);
+}
+
+.mono-preview-box {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--renderer-bg);
+  padding: 10px 12px;
+  min-height: 82px;
+  max-height: 170px;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mono-preview-render {
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.mono-preview-render .katex-display,
+.mono-preview-render mjx-container[display="true"] {
+  margin: 0;
+}
+
+.mono-footer button {
+  padding: 10px 14px;
+}
+
+@media (max-width: 520px) {
+  .mono-dialog {
+    padding: 14px;
+    gap: 8px;
+  }
+
+  .mono-cell-input {
+    width: 60px;
+    min-width: 48px;
+  }
+
+  .mono-footer {
+    gap: 6px;
+  }
+
+  .mono-footer button {
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+}
+
 /* Αριστερή στοίχιση του renderer — μικρή εσοχή */
 .preview-wrap.align-left {
   padding-left: 8px;

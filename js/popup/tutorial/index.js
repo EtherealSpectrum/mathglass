@@ -36,6 +36,7 @@ let currentStepIdx = 0;
 let activeSteps = [];
 let initialNotepadOpen = false;
 let initialNotepadViewMode = 'split';
+let initialEditorViewMode = 'split';
 let stepPrepToken = 0;
 let tempRevealedEls = [];
 let tutorialOnboardingStep = false;
@@ -96,10 +97,12 @@ function ensureOverlayMounted() {
 function applyStepMode(mode) {
   toolbar.closeAllPopups?.();
   if (mode === 'notepad') {
+    if (window.__getEditorViewMode?.() === 'reader') window.__setEditorViewMode?.('split', { silentFocus: true });
     if (!document.body.classList.contains('notepad-open')) window.__setNotepadOpen?.(true);
     if (window.__getNotepadViewMode?.() === 'reader') window.__setNotepadViewMode?.('split', { silentFocus: true });
-  } else if (document.body.classList.contains('notepad-open')) {
-    window.__setNotepadOpen?.(false);
+  } else {
+    if (document.body.classList.contains('notepad-open')) window.__setNotepadOpen?.(false);
+    if (window.__getEditorViewMode?.() === 'reader') window.__setEditorViewMode?.('split', { silentFocus: true });
   }
 }
 
@@ -160,6 +163,7 @@ export function openTutorial(force = true, options = {}) {
 
   initialNotepadOpen = document.body.classList.contains('notepad-open');
   initialNotepadViewMode = window.__getNotepadViewMode?.() || 'split';
+  initialEditorViewMode = window.__getEditorViewMode?.() || 'split';
   tutorialOnboardingStep = Boolean(options?.isOnboardingStep);
   tutorialOnClose = typeof options?.onClose === 'function' ? options.onClose : null;
   tutorialOnBack = typeof options?.onBack === 'function' ? options.onBack : null;
@@ -210,6 +214,8 @@ export function closeTutorial(markSeen = true) {
   if (document.body.classList.contains('notepad-open') !== wantNotepad) window.__setNotepadOpen?.(wantNotepad);
   if (wantNotepad && initialNotepadViewMode && initialNotepadViewMode !== window.__getNotepadViewMode?.()) {
     window.__setNotepadViewMode?.(initialNotepadViewMode, { silentFocus: true });
+  } else if (!wantNotepad && initialEditorViewMode && initialEditorViewMode !== window.__getEditorViewMode?.()) {
+    window.__setEditorViewMode?.(initialEditorViewMode, { silentFocus: true });
   }
   const onCloseCb = tutorialOnClose;
   tutorialOnboardingStep = false;

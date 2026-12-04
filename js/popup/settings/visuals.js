@@ -195,6 +195,7 @@ export function applyMathEngine(engine, shouldPersist = true) {
     window.__renderPreview?.(false, true);
     window.__renderHybridPreview?.(true, false, true);
     window.__refreshSyntaxHighlight?.();
+    window.__refreshMonotonicityPreview?.();
   }
 
   if (shouldPersist) persist(KEYS.mathEngine, eng);

@@ -10,6 +10,7 @@ import { render } from './render.js';
 import { syncCursor } from './sync.js';
 import { ensureTextareaOffsetVisible, getMinH, measureMinHeight } from './scroll.js';
 import { previewState } from './state.js';
+import { initEditorViewMode } from './view-mode.js';
 
 export {
   CARET_COLOR_HEX,
@@ -25,6 +26,7 @@ export { renderLatexWithCaret, render } from './render.js';
 export { syncCursor } from './sync.js';
 export { scrollToCursor, measureMinHeight, ensureTextareaOffsetVisible } from './scroll.js';
 export { previewState } from './state.js';
+export { getEditorViewMode, setEditorViewMode } from './view-mode.js';
 
 /**
  * Always returns `false` in v3.5.0 since WYSIWYG preview editing has been permanently removed.
@@ -240,6 +242,7 @@ export function init(ac) {
   }
 
   bindPreviewResizer(sig);
+  initEditorViewMode(ac);
 
   on(window, 'resize', rafThrottle(() => {
     if (state.toolbarScaleAuto) setSize('toolbar', computeAutoScale('toolbar'), true);

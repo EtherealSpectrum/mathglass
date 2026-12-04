@@ -40,7 +40,7 @@ export function closeActiveOverlays() {
     toolbar.closeAllPopups();
     return true;
   }
-  for (const sel of ['#matrix-modal', '#phpbb-media-modal']) {
+  for (const sel of ['#matrix-modal', '#monotonicity-modal', '#phpbb-media-modal']) {
     const m = $(sel);
     if (m?.classList.contains('active')) {
       m.classList.remove('active');
@@ -69,6 +69,10 @@ export function closeActiveOverlays() {
   }
   if (window.__getNotepadViewMode?.() === 'reader') {
     window.__toggleNotepadReaderMode?.(false);
+    return true;
+  }
+  if (window.__getEditorViewMode?.() === 'reader') {
+    window.__toggleEditorReaderMode?.(false);
     return true;
   }
   if (window.__isMobileKeyboardOpen?.()) {
@@ -100,8 +104,10 @@ function isTextOverlayOpen() {
     window.__isTutorialOpen?.() ||
     window.__isWebBrowserOpen?.() ||
     document.body.classList.contains('notepad-reader-mode') ||
+    document.body.classList.contains('editor-reader-mode') ||
     $('#toolbar-search-bar')?.classList.contains('active') ||
     $('#matrix-modal')?.classList.contains('active') ||
+    $('#monotonicity-modal')?.classList.contains('active') ||
     $('#phpbb-media-modal')?.classList.contains('active') ||
     $('#settings-popup')?.classList.contains('active') ||
     $('#recent-popup')?.classList.contains('active')

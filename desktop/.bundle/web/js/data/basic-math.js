@@ -177,10 +177,11 @@ const TOOLBARS_BASIC_MATH = [
         ]
       },
       {
-        id: 'matrix', title: 'Συστήματα', previewCols: 2, previewRows: 1,
+        id: 'matrix', title: 'Συστήματα & Πίνακες', previewCols: 3, previewRows: 1,
         items: [
           { render: '\\begin{cases}\\cdots\\\\ \\cdots\\end{cases}', title: 'Σύστημα / Περιπτώσεις', action: 'matrix-builder', matrixType: 'cases' },
-          { render: '\\begin{aligned}y&=a\\\\ &=b\\end{aligned}', title: 'Στοίχιση εξισώσεων', action: 'matrix-builder', matrixType: 'aligned' }
+          { render: '\\begin{aligned}y&=a\\\\ &=b\\end{aligned}', title: 'Στοίχιση εξισώσεων', action: 'matrix-builder', matrixType: 'aligned' },
+          { id: 'monotonicity-table', render: '\\begin{array}{c|cc}+&-\\\\\\nearrow&\\searrow\\end{array}', title: 'Πίνακας Μονοτονίας', action: 'monotonicity-builder' }
         ]
       },
       {

@@ -102,6 +102,7 @@
 /* =========================================================
    Λειτουργία Ανάγνωσης — Πλήρης Οθόνη Ζωντανής Προεπισκόπησης
    ========================================================= */
+.preview-controls button.notepad-reader-btn,
 .notepad-preview-header button.notepad-reader-btn,
 .notepad-scale-control button.notepad-reader-btn,
 .notepad-scale-control button.notepad-reader-edit-btn {
@@ -126,6 +127,7 @@
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
+.preview-controls button.notepad-reader-btn svg,
 .notepad-preview-header button.notepad-reader-btn svg,
 .notepad-scale-control button.notepad-reader-btn svg,
 .notepad-scale-control button.notepad-reader-edit-btn svg {
@@ -139,6 +141,8 @@
   background: rgba(139, 123, 255, 0.1);
 }
 
+.preview-controls button.notepad-reader-btn:hover,
+.preview-controls button.notepad-reader-btn.active,
 .notepad-preview-header button.notepad-reader-btn:hover,
 .notepad-preview-header button.notepad-reader-btn.active,
 .notepad-scale-control button.notepad-reader-btn:hover,
@@ -388,5 +392,151 @@ body.notepad-open.notepad-reader-mode #notepad-preview {
   margin: 0 !important;
   text-align: left !important;
   line-height: 1.75 !important;
+  color: var(--ink) !important;
+}
+
+/* Λειτουργία Ανάγνωσης Editor — Πλήρης Οθόνη Ζωντανής Προεπισκόπησης */
+body:not(.notepad-open).editor-reader-mode #notepad-view,
+body:not(.notepad-open).editor-reader-mode footer,
+body:not(.notepad-open).editor-reader-mode .standalone-header,
+body:not(.notepad-open).editor-reader-mode #toolbar-toggle,
+body:not(.notepad-open).editor-reader-mode #recent-toggle,
+body:not(.notepad-open).editor-reader-mode #layout-picker,
+body:not(.notepad-open).editor-reader-mode #follow-led-btn,
+body:not(.notepad-open).editor-reader-mode #preview-inline-btn,
+body:not(.notepad-open).editor-reader-mode #toolbars-container,
+body:not(.notepad-open).editor-reader-mode #toolbar-search-wrap,
+body:not(.notepad-open).editor-reader-mode #latex-highlight-wrap,
+body:not(.notepad-open).editor-reader-mode #resizer-middle,
+body:not(.notepad-open).editor-reader-mode #mg-mobile-keyboard,
+body:not(.notepad-open).editor-reader-mode .mg-kbd-reopen-bar {
+  display: none !important;
+}
+
+body:not(.notepad-open).editor-reader-mode main {
+  display: flex !important;
+  flex-direction: row !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  z-index: 9998 !important;
+}
+
+body:not(.notepad-open).editor-reader-mode .preview-outer,
+body:not(.notepad-open).editor-reader-mode .preview-outer.hidden {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  z-index: 9999 !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+:root[data-transparent="true"]:has(body:not(.notepad-open).editor-reader-mode),
+:root[data-transparent="true"] body:not(.notepad-open).editor-reader-mode,
+:root[data-transparent="true"] body:not(.notepad-open).editor-reader-mode main,
+:root[data-transparent="true"] body:not(.notepad-open).editor-reader-mode #preview-wrap,
+:root[data-transparent="true"] body:not(.notepad-open).editor-reader-mode #preview {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+:root[data-transparent="true"] body:not(.notepad-open).editor-reader-mode .preview-outer {
+  background: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
+  background-color: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
+  color: var(--ink) !important;
+}
+
+:root[data-desktop="true"] body:not(.notepad-open).editor-reader-mode main,
+:root[data-desktop="true"] body:not(.notepad-open).editor-reader-mode .preview-outer,
+:root[data-desktop="true"] body:not(.notepad-open).editor-reader-mode .preview-outer.hidden {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: var(--mg-desktop-radius, 12px) !important;
+  clip-path: inset(0 round var(--mg-desktop-radius, 12px)) !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+
+:root[data-desktop="true"][data-maximized="true"] body:not(.notepad-open).editor-reader-mode main,
+:root[data-desktop="true"][data-maximized="true"] body:not(.notepad-open).editor-reader-mode .preview-outer,
+:root[data-desktop="true"][data-maximized="true"] body:not(.notepad-open).editor-reader-mode .preview-outer.hidden,
+:root[data-desktop="true"][data-fullscreen="true"] body:not(.notepad-open).editor-reader-mode main,
+:root[data-desktop="true"][data-fullscreen="true"] body:not(.notepad-open).editor-reader-mode .preview-outer,
+:root[data-desktop="true"][data-fullscreen="true"] body:not(.notepad-open).editor-reader-mode .preview-outer.hidden,
+:root[data-desktop="true"][data-snapped="true"] body:not(.notepad-open).editor-reader-mode main,
+:root[data-desktop="true"][data-snapped="true"] body:not(.notepad-open).editor-reader-mode .preview-outer,
+:root[data-desktop="true"][data-snapped="true"] body:not(.notepad-open).editor-reader-mode .preview-outer.hidden {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+body:not(.notepad-open).editor-reader-mode .mg-katex-caret,
+body:not(.notepad-open).editor-reader-mode .mg-slot-overlay,
+body:not(.notepad-open).editor-reader-mode .mg-slot-box,
+body:not(.notepad-open).editor-reader-mode #preview .rule[style*="#8b7bfe"],
+body:not(.notepad-open).editor-reader-mode #preview .katex-rule[style*="#8b7bfe"],
+body:not(.notepad-open).editor-reader-mode #preview rect[fill="#8b7bfe"],
+body:not(.notepad-open).editor-reader-mode #preview g[fill="#8b7bfe"],
+body:not(.notepad-open).editor-reader-mode #preview .rule[style*="139, 123, 254"],
+body:not(.notepad-open).editor-reader-mode #preview .katex-rule[style*="139, 123, 254"] {
+  display: none !important;
+  visibility: hidden !important;
+  animation: none !important;
+}
+
+:root:not([data-desktop="true"])[data-transparent="true"][data-blur="true"] body:not(.notepad-open).editor-reader-mode .preview-outer {
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+
+:root[data-desktop="true"] body:not(.notepad-open).editor-reader-mode .preview-outer,
+:root[data-transparent="true"][data-blur="false"] body:not(.notepad-open).editor-reader-mode .preview-outer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-transparent="false"][data-theme="dark"] body:not(.notepad-open).editor-reader-mode .preview-outer {
+  background: #0f1219 !important;
+  color: #e8ecf4 !important;
+}
+
+:root[data-transparent="false"][data-theme="light"] body:not(.notepad-open).editor-reader-mode .preview-outer {
+  background: #faf8f4 !important;
+  color: #181a1f !important;
+}
+
+:root[data-transparent="true"] body:not(.notepad-open).editor-reader-mode .preview-controls {
+  background: transparent !important;
+}
+
+body:not(.notepad-open).editor-reader-mode .preview-controls {
+  padding: 10px 20px !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+body:not(.notepad-open).editor-reader-mode #preview-wrap {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  overflow: auto !important;
+  padding: 28px 24px 56px !important;
+}
+
+body:not(.notepad-open).editor-reader-mode #preview {
   color: var(--ink) !important;
 }

@@ -6,7 +6,8 @@
 /* 1. Desktop Shadow Kill Switch */
 html[data-desktop="true"] body,
 html[data-desktop="true"] .panel-root,
-html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+html[data-desktop="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer,
+html[data-desktop="true"] body:not(.notepad-open).editor-reader-mode .preview-outer {
   box-shadow: none !important;
   filter: none !important;
 }

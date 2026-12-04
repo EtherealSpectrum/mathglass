@@ -1274,7 +1274,10 @@
       return;
     }
     if (d?.type === M_POPUP_STATE) {
-      const inReaderMode = Boolean(d.notepadOpen && d.notepadViewMode === 'reader');
+      const inReaderMode = Boolean(
+        (d.notepadOpen && d.notepadViewMode === 'reader') ||
+        (!d.notepadOpen && d.editorViewMode === 'reader')
+      );
       btnSettings.classList.toggle('lfp-active', Boolean(d.settingsOpen));
       btnRecent.classList.toggle('lfp-active', Boolean(d.recentOpen));
       btnNotepad.classList.toggle('lfp-active', Boolean(d.notepadOpen));

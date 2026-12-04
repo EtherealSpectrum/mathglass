@@ -31,7 +31,12 @@ export function syncDesktopVisualState() {
   const headerHeight = headerEl && typeof headerEl.getBoundingClientRect === 'function'
     ? Math.round(headerEl.getBoundingClientRect().height || 0)
     : 0;
-  const readerMode = Boolean(typeof document !== 'undefined' && document.body?.classList?.contains('notepad-reader-mode'));
+  const readerMode = Boolean(
+    typeof document !== 'undefined' && (
+      document.body?.classList?.contains('notepad-reader-mode') ||
+      document.body?.classList?.contains('editor-reader-mode')
+    )
+  );
   const samplerEnabled = transparent && panelAlpha <= SAMPLER_MAX_PANEL_ALPHA;
   try {
     window.mathglassDesktop?.setBlur?.({

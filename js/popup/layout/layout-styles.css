@@ -324,13 +324,15 @@ main:has(> .preview-outer.hidden) {
 }
 
 /* ── Reader Mode Always Overrides Layout Grid cleanly ────────────────────────── */
-body.notepad-open.notepad-reader-mode .notepad-body {
+body.notepad-open.notepad-reader-mode .notepad-body,
+body:not(.notepad-open).editor-reader-mode main {
   display: flex !important;
   flex-direction: row !important;
   overflow: hidden !important;
 }
 
-body.notepad-open.notepad-reader-mode #notepad-preview-outer {
+body.notepad-open.notepad-reader-mode #notepad-preview-outer,
+body:not(.notepad-open).editor-reader-mode .preview-outer {
   flex: 1 1 auto !important;
   width: 100% !important;
   height: 100% !important;

@@ -183,7 +183,8 @@ const TOOLBARS_STEM_SCIENCE = [
           { render: '\\begin{Vmatrix}\\cdots\\\\ \\cdots\\end{Vmatrix}', title: 'Νόρμα', action: 'matrix-builder', matrixType: 'Vmatrix' },
           { render: '\\begin{Bmatrix}\\cdots\\\\ \\cdots\\end{Bmatrix}', title: 'Άγκιστρα', action: 'matrix-builder', matrixType: 'Bmatrix' },
           { render: '\\begin{cases}\\cdots\\\\ \\cdots\\end{cases}', title: 'Περιπτώσεις', action: 'matrix-builder', matrixType: 'cases' },
-          { render: '\\begin{aligned}y&=a\\\\ &=b\\end{aligned}', title: 'Στοιχισμένες', action: 'matrix-builder', matrixType: 'aligned' }
+          { render: '\\begin{aligned}y&=a\\\\ &=b\\end{aligned}', title: 'Στοιχισμένες', action: 'matrix-builder', matrixType: 'aligned' },
+          { id: 'monotonicity-table', render: '\\begin{array}{c|cc}+&-\\\\\\nearrow&\\searrow\\end{array}', title: 'Πίνακας Μονοτονίας', action: 'monotonicity-builder' }
         ]
       },
       {

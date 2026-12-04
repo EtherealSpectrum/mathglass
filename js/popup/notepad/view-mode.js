@@ -21,6 +21,7 @@ export function notifyState() {
       recentOpen: Boolean($('#recent-popup')?.classList.contains('active')),
       notepadOpen: npState.notepadOpen,
       notepadViewMode: getNotepadViewMode(),
+      editorViewMode: window.__getEditorViewMode?.() || (document.body.classList.contains('editor-reader-mode') ? 'reader' : 'split'),
     }, '*');
   } catch { }
 }
@@ -131,9 +132,18 @@ export function initViewMode(ac) {
   const npFooter = $('.notepad-footer');
   if (npFooter) on(npFooter, 'mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }, false, sig);
 
+  window.__notifyPanelPopupState = notifyState;
   window.__getLastNotepadViewMode = () => lastSavedViewMode;
   window.__suspendNotepadViewModeForEditor = () => {
     lastSavedViewMode = 'split';
+    const rb = $('#notepad-reader-btn');
+    if (rb) {
+      rb.classList.remove('active');
+      rb.setAttribute('aria-pressed', 'false');
+      rb.setAttribute('aria-label', 'Λειτουργία Ανάγνωσης');
+      rb.innerHTML = READER_ENTER_ICON;
+      rb.title = 'Ανάγνωση (Alt+F)';
+    }
     if (panelReaderFsActive && window.parent !== window) {
       panelReaderFsActive = false;
       try { window.parent.postMessage({ type: 'latex-panel-reader-mode', active: false }, '*'); } catch { }

@@ -1,0 +1,255 @@
+/* ============================================================
+   MathGlass Remix — Inline Panel Styles for mathematica.gr
+   Scoped exclusively to #mathglass-inline-panel
+   ============================================================ */
+
+#mathglass-inline-panel {
+  --mgi-sans: "Segoe UI", "Noto Sans", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  --mgi-mono: Consolas, "Cascadia Code", "DejaVu Sans Mono", Menlo, monospace;
+  --mgi-bg: #f5f7fa;
+  --mgi-header-bg: #e9eff5;
+  --mgi-header-border: #c6d1dc;
+  --mgi-border: #b8c4d0;
+  --mgi-ink: #1e293b;
+  --mgi-ink-soft: #4e5d6c;
+  --mgi-accent: #2f639a;
+  --mgi-accent-soft: rgba(47, 99, 154, 0.14);
+  --mgi-line: rgba(30, 41, 59, 0.18);
+  --mgi-shadow: 0 2px 8px rgba(18, 42, 70, 0.08);
+  --mgi-resizer-bg: #edf1f6;
+  --mgi-resizer-pill: #9aa8b8;
+  --mgi-btn-scale: 1;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  max-width: 100%;
+  margin: 6px 0 8px 0;
+  padding: 0;
+  border: 1px solid var(--mgi-border);
+  border-radius: 6px;
+  background: var(--mgi-bg);
+  box-shadow: var(--mgi-shadow);
+  font-family: var(--mgi-sans);
+  font-size: 13px;
+  line-height: normal;
+  letter-spacing: normal;
+  color: var(--mgi-ink);
+  user-select: none;
+  z-index: 2;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+#mathglass-inline-panel[data-theme="dark"] {
+  --mgi-bg: #14161b;
+  --mgi-header-bg: #191c24;
+  --mgi-header-border: #2a2e38;
+  --mgi-border: #2f3441;
+  --mgi-ink: #eceef2;
+  --mgi-ink-soft: #9aa2b1;
+  --mgi-accent: #8b7bff;
+  --mgi-accent-soft: rgba(139, 123, 255, 0.2);
+  --mgi-line: rgba(255, 255, 255, 0.14);
+  --mgi-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  --mgi-resizer-bg: #181b22;
+  --mgi-resizer-pill: #4d5364;
+}
+
+#mathglass-inline-panel .mgi-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px 4px 10px;
+  background: var(--mgi-header-bg);
+  border-bottom: 1px solid var(--mgi-header-border);
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+#mathglass-inline-panel.mgi-collapsed .mgi-header {
+  border-bottom: none;
+}
+
+#mathglass-inline-panel .mgi-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#mathglass-inline-panel .mgi-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--mgi-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mathglass-inline-panel .mgi-subtitle {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mgi-ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mathglass-inline-panel .mgi-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+#mathglass-inline-panel .mgi-btn {
+  width: calc(25px * var(--mgi-btn-scale, 1));
+  height: calc(25px * var(--mgi-btn-scale, 1));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mgi-ink);
+  cursor: pointer;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.08s ease;
+}
+
+#mathglass-inline-panel .mgi-btn svg {
+  width: calc(15px * var(--mgi-btn-scale, 1));
+  height: calc(15px * var(--mgi-btn-scale, 1));
+  display: block;
+  pointer-events: none;
+}
+
+#mathglass-inline-panel .mgi-btn:hover {
+  background: var(--mgi-accent-soft);
+  border-color: var(--mgi-accent);
+  color: var(--mgi-accent);
+}
+
+#mathglass-inline-panel .mgi-btn:active {
+  transform: scale(0.93);
+}
+
+#mathglass-inline-panel .mgi-btn.mgi-active {
+  background: var(--mgi-accent);
+  border-color: var(--mgi-accent);
+  color: #ffffff;
+}
+
+#mathglass-inline-panel .mgi-btn.mgi-active:hover {
+  filter: brightness(1.08);
+  color: #ffffff;
+}
+
+#mathglass-inline-panel .mgi-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--mgi-line);
+  flex: 0 0 auto;
+}
+
+#mathglass-inline-panel .mgi-iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: none;
+  display: block;
+  background: transparent;
+}
+
+#mathglass-inline-panel.mgi-collapsed .mgi-iframe,
+#mathglass-inline-panel.mgi-collapsed .mgi-resizer {
+  display: none;
+}
+
+#mathglass-inline-panel .mgi-resizer {
+  height: 8px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mgi-resizer-bg);
+  border-top: 1px solid var(--mgi-header-border);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+#mathglass-inline-panel .mgi-resizer-pill {
+  width: 38px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--mgi-resizer-pill);
+  opacity: 0.75;
+  transition: width 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+  pointer-events: none;
+}
+
+#mathglass-inline-panel .mgi-resizer:hover .mgi-resizer-pill,
+#mathglass-inline-panel .mgi-resizer.mgi-resizing .mgi-resizer-pill {
+  width: 56px;
+  background: var(--mgi-accent);
+  opacity: 1;
+}
+
+#mathglass-inline-panel .mgi-tut-bar-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+#mathglass-inline-panel .mgi-tut-bar-overlay.active {
+  display: block;
+}
+
+#mathglass-inline-panel .mgi-tut-bar-overlay.is-full {
+  background: rgba(8, 10, 18, 0.52);
+}
+
+#mathglass-inline-panel .mgi-tut-spotlight {
+  position: absolute;
+  border-radius: 7px;
+  border: 2px solid var(--mgi-accent);
+  box-shadow:
+    0 0 0 9999px rgba(8, 10, 18, 0.52),
+    0 0 0 3px var(--mgi-accent-soft);
+  pointer-events: none;
+  display: none;
+  box-sizing: border-box;
+  transition: left 0.2s ease, top 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+
+@media (max-width: 700px) {
+  #mathglass-inline-panel {
+    width: 100% !important;
+    margin-right: 0 !important;
+  }
+
+  #mathglass-inline-panel .mgi-subtitle {
+    display: none;
+  }
+}
