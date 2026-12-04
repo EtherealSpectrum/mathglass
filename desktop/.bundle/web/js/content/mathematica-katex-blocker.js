@@ -10,11 +10,7 @@
         return u.searchParams.has('p') && String(u.searchParams.get('p') || '').trim().length > 0;
       }
       if (u.pathname === '/forum/posting.php') {
-        return (
-          u.searchParams.get('mode') === 'reply' &&
-          u.searchParams.has('t') &&
-          String(u.searchParams.get('t') || '').trim().length > 0
-        );
+        return u.searchParams.has('mode') && String(u.searchParams.get('mode') || '').trim().length > 0;
       }
       return false;
     } catch {

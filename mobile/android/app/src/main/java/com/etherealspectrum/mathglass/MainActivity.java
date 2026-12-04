@@ -232,8 +232,7 @@ public class MainActivity extends BridgeActivity {
             }
             if ("/forum/posting.php".equals(path)) {
                 String mode = u.getQueryParameter("mode");
-                String t = u.getQueryParameter("t");
-                return "reply".equals(mode) && t != null && !t.trim().isEmpty();
+                return mode != null && !mode.trim().isEmpty();
             }
             return false;
         } catch (Exception e) {
@@ -249,8 +248,7 @@ public class MainActivity extends BridgeActivity {
             if (!"www.mathematica.gr".equalsIgnoreCase(u.getHost())) return false;
             if (!"/forum/posting.php".equals(u.getPath())) return false;
             String mode = u.getQueryParameter("mode");
-            String t = u.getQueryParameter("t");
-            return "reply".equals(mode) && t != null && !t.trim().isEmpty();
+            return mode != null && !mode.trim().isEmpty();
         } catch (Exception e) {
             return false;
         }

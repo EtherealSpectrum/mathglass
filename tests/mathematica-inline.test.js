@@ -275,7 +275,7 @@ test('manifest.json registers content_scripts for mathematica.gr reply URLs and 
   );
   assert.ok(inlineRule, 'inline script entry must exist in manifest content_scripts');
   assert.ok(inlineRule.matches.includes('https://www.mathematica.gr/forum/posting.php*'));
-  assert.ok(inlineRule.include_globs.some(g => g.includes('mode=reply') && g.includes('t=')));
+  assert.ok(inlineRule.include_globs.some(g => g.includes('posting.php?mode=*')));
   assert.ok(inlineRule.css.includes('css/inline-mathematica.css'));
   assert.ok(fs.existsSync(CSS_PATH), 'css/inline-mathematica.css must exist');
   assert.ok(fs.existsSync(SCRIPT_PATH), 'js/content/mathematica-inline.js must exist');
@@ -287,12 +287,12 @@ test('manifest.json registers content_scripts for mathematica.gr reply URLs and 
   );
 });
 
-test('isTargetReplyUrl strictly matches mathematica.gr reply threads', () => {
+test('isTargetReplyUrl matches mathematica.gr posting.php?mode= URLs', () => {
   const code = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const { sandbox, win, doc } = createFakeDom('https://www.mathematica.gr/forum/posting.php?mode=edit&p=999');
+  const { sandbox, win, doc } = createFakeDom('https://www.mathematica.gr/forum/posting.php?t=77599');
   vm.runInNewContext(code, sandbox);
 
-  assert.equal(doc.getElementById('mathglass-inline-panel'), null, 'must not inject on mode=edit');
+  assert.equal(doc.getElementById('mathglass-inline-panel'), null, 'must not inject without mode param');
   const h = win.__mathglassInlineHelpers;
   assert.ok(h, 'helpers should be exposed');
   assert.equal(
@@ -300,8 +300,12 @@ test('isTargetReplyUrl strictly matches mathematica.gr reply threads', () => {
     true
   );
   assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?t=42&mode=reply'), true);
-  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode=post&f=5'), false);
-  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode=reply'), false);
+  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode=post&f=5'), true);
+  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode=edit&p=999'), true);
+  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode=quote&p=999'), true);
+  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode=reply'), true);
+  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php?mode='), false);
+  assert.equal(h.isTargetReplyUrl('https://www.mathematica.gr/forum/posting.php'), false);
   assert.equal(h.isTargetReplyUrl('https://example.com/forum/posting.php?mode=reply&t=77599'), false);
 });
 

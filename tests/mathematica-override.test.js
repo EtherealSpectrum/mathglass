@@ -155,7 +155,7 @@ test('manifest.json strictly targets the 3 mathematica.gr URLs and bundles local
   ]);
   assert.ok(blockerRule.include_globs.includes('https://www.mathematica.gr/forum/'));
   assert.ok(blockerRule.include_globs.some(g => g.includes('viewtopic.php?p=*')));
-  assert.ok(blockerRule.include_globs.some(g => g.includes('posting.php?mode=reply&t=*')));
+  assert.ok(blockerRule.include_globs.some(g => g.includes('posting.php?mode=*')));
 
   assert.ok(overrideRule, 'override rule must exist');
   assert.equal(overrideRule.run_at, 'document_idle');
@@ -186,12 +186,15 @@ test('isTargetOverrideUrl enforces exclusive 3-URL targeting across extension, d
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/viewtopic.php?t=76784&p=386063'), true);
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode=reply&t=77599&sid=abc#preview'), true);
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?t=77599&mode=reply'), true);
+  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode=post&f=5'), true);
+  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode=edit&p=999'), true);
+  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode=quote&p=999'), true);
 
   // Non-target URLs must remain untouched
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/viewforum.php?f=3'), false);
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/viewtopic.php?t=76784'), false);
-  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode=post&f=5'), false);
-  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode=edit&p=999'), false);
+  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?mode='), false);
+  assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/posting.php?t=77599'), false);
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/forum/?sid=123'), false);
   assert.equal(h.isTargetOverrideUrl('https://www.mathematica.gr/'), false);
   assert.equal(h.isTargetOverrideUrl('https://example.com/forum/'), false);

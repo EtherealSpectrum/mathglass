@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MathGlass — Επεξεργαστής LaTeX & phpBB",
-  "version": "3.8.1",
+  "version": "3.8.2",
   "description": "Σύνταξη εξισώσεων LaTeX & σημειωματάριο phpBB με ζωντανή προεπισκόπηση, εφέ θολώματος, αυτόματο $, αυτόματα άγκιστρα & εξαγωγή PNG/PDF.",
   "action": {
     "default_title": "Άνοιγμα/Κλείσιμο MathGlass",
@@ -66,9 +66,8 @@
         "https://www.mathematica.gr/forum/#*",
         "https://www.mathematica.gr/forum/viewtopic.php?p=*",
         "https://www.mathematica.gr/forum/viewtopic.php?*p=*",
-        "https://www.mathematica.gr/forum/posting.php?mode=reply&t=*",
-        "https://www.mathematica.gr/forum/posting.php?*mode=reply*t=*",
-        "https://www.mathematica.gr/forum/posting.php?*t=*mode=reply*"
+        "https://www.mathematica.gr/forum/posting.php?mode=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=*"
       ],
       "js": [
         "js/content/mathematica-katex-blocker.js"
@@ -87,9 +86,8 @@
         "https://www.mathematica.gr/forum/#*",
         "https://www.mathematica.gr/forum/viewtopic.php?p=*",
         "https://www.mathematica.gr/forum/viewtopic.php?*p=*",
-        "https://www.mathematica.gr/forum/posting.php?mode=reply&t=*",
-        "https://www.mathematica.gr/forum/posting.php?*mode=reply*t=*",
-        "https://www.mathematica.gr/forum/posting.php?*t=*mode=reply*"
+        "https://www.mathematica.gr/forum/posting.php?mode=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=*"
       ],
       "css": [
         "css/mathematica-latex-override.css"
@@ -106,9 +104,8 @@
         "https://www.mathematica.gr/forum/posting.php*"
       ],
       "include_globs": [
-        "https://www.mathematica.gr/forum/posting.php?mode=reply&t=*",
-        "https://www.mathematica.gr/forum/posting.php?*mode=reply*t=*",
-        "https://www.mathematica.gr/forum/posting.php?*t=*mode=reply*"
+        "https://www.mathematica.gr/forum/posting.php?mode=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=*"
       ],
       "css": [
         "css/inline-mathematica.css"

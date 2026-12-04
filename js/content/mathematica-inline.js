@@ -68,8 +68,8 @@
         u.protocol === 'https:' &&
         u.hostname === 'www.mathematica.gr' &&
         u.pathname === '/forum/posting.php' &&
-        u.searchParams.get('mode') === 'reply' &&
-        u.searchParams.has('t')
+        u.searchParams.has('mode') &&
+        String(u.searchParams.get('mode') || '').trim().length > 0
       );
     } catch {
       return false;
