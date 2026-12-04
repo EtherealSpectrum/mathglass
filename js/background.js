@@ -15,56 +15,124 @@
   const sidePanelApi = (typeof chrome !== 'undefined' && chrome.sidePanel) || null;
   const sidebarApi = (typeof browser !== 'undefined' && browser.sidebarAction) || null;
   const PROTECTED_PREFIXES = [
-    'chrome://', 'edge://', 'brave://', 'opera://', 'vivaldi://', 'about:',
-    'chrome-extension://', 'moz-extension://',
-    'https://chrome.google.com/webstore', 'https://chromewebstore.google.com',
+    'chrome://',
+    'chrome-untrusted://',
+    'chrome-search://',
+    'devtools://',
+    'edge://',
+    'brave://',
+    'opera://',
+    'vivaldi://',
+    'about:',
+    'view-source:',
+    'chrome-extension://',
+    'moz-extension://',
+    'extension://',
+    'resource://',
+    'https://chrome.google.com/webstore',
+    'https://chromewebstore.google.com',
     'https://addons.mozilla.org',
+    'https://microsoftedge.microsoft.com/addons',
   ];
-  const isProtectedPage = url => !url || PROTECTED_PREFIXES.some(p => url.startsWith(p));
 
-  const openWindows = new Set();
-  const storageSession = (typeof chrome !== 'undefined' && chrome.storage?.session)
-    ? chrome.storage.session
-    : ((typeof browser !== 'undefined' && browser.storage?.session) ? browser.storage.session : null);
-  const SESSION_OPEN_WINDOWS_KEY = 'mathglass_open_sidepanel_windows';
-  async function getOpenWindowsSet() {
-    if (storageSession) {
+  let fileSchemeAllowed = false;
+  try {
+    const extApi = (typeof chrome !== 'undefined' && chrome.extension?.isAllowedFileSchemeAccess)
+      ? chrome.extension
+      : ((typeof browser !== 'undefined' && browser.extension?.isAllowedFileSchemeAccess) ? browser.extension : null);
+    if (extApi) {
+      const res = extApi.isAllowedFileSchemeAccess(allowed => {
+        fileSchemeAllowed = Boolean(allowed);
+      });
+      if (res && typeof res.then === 'function') {
+        res.then(allowed => { fileSchemeAllowed = Boolean(allowed); }, () => { });
+      }
+    }
+  } catch { }
+
+  const isProtectedPage = url => {
+    const normalized = String(url || '').trim().toLowerCase();
+    if (!normalized) return true;
+    if (normalized.startsWith('file://') && !fileSchemeAllowed) return true;
+    return PROTECTED_PREFIXES.some(p => normalized.startsWith(p));
+  };
+
+  /** @type {Map<number, Set<chrome.runtime.Port>>} */
+  const sidePanelPorts = new Map();
+  /** @type {Set<number>} */
+  const openingWindows = new Set();
+
+  function ensureSidePanelEnabled() {
+    if (!sidePanelApi?.setOptions) return;
+    try {
+      const res = sidePanelApi.setOptions({ enabled: true, path: 'popup.html' });
+      if (res && typeof res.catch === 'function') res.catch(() => { });
+    } catch { }
+  }
+
+  function closeSidePanelPorts(wid) {
+    const hasWid = Number.isInteger(wid);
+    const ports = hasWid ? sidePanelPorts.get(wid) : null;
+    if (!ports || ports.size === 0) return false;
+    let sent = 0;
+    for (const port of Array.from(ports)) {
       try {
-        const res = await storageSession.get([SESSION_OPEN_WINDOWS_KEY]);
-        if (Array.isArray(res?.[SESSION_OPEN_WINDOWS_KEY])) {
-          openWindows.clear();
-          res[SESSION_OPEN_WINDOWS_KEY].forEach(id => openWindows.add(id));
-        }
+        port.postMessage({ type: 'close-sidepanel' });
+        sent++;
       } catch { }
     }
-    return openWindows;
-  }
-  async function saveOpenWindowsSet() {
-    if (!storageSession) return;
-    try { await storageSession.set({ [SESSION_OPEN_WINDOWS_KEY]: Array.from(openWindows) }); } catch { }
+    sidePanelPorts.delete(wid);
+    if (hasWid) openingWindows.delete(wid);
+    return sent > 0;
   }
 
-  async function toggleSidePanel(tab) {
-    if (!sidePanelApi?.open) return;
+  function toggleSidePanel(tab) {
+    if (!sidePanelApi?.open) return Promise.resolve(false);
     const wid = tab.windowId;
-    const tracked = await getOpenWindowsSet();
-    if (tracked.has(wid)) {
-      try {
-        await sidePanelApi.setOptions({ enabled: false });
-        openWindows.delete(wid);
-        await saveOpenWindowsSet();
-        await new Promise(r => setTimeout(r, 120));
-        await sidePanelApi.setOptions({ enabled: true, path: 'popup.html' });
-      } catch (e) {
-        try { await sidePanelApi.setOptions({ enabled: true, path: 'popup.html' }); } catch { }
+    const hasWid = Number.isInteger(wid);
+
+    if (hasWid && closeSidePanelPorts(wid)) {
+      return Promise.resolve(true);
+    }
+    if (hasWid && openingWindows.has(wid)) {
+      return Promise.resolve(true);
+    }
+
+    if (hasWid) {
+      openingWindows.add(wid);
+      setTimeout(() => openingWindows.delete(wid), 1500);
+    }
+
+    const openTarget = hasWid ? { windowId: wid } : { tabId: tab.id };
+    try {
+      const p = sidePanelApi.open(openTarget);
+      return Promise.resolve(p)
+        .then(() => true)
+        .catch(e => {
+          if (hasWid) openingWindows.delete(wid);
+          console.warn('[LaTeX] side panel open failed:', e);
+          return false;
+        });
+    } catch (e) {
+      if (hasWid && tab.id) {
+        try {
+          const p2 = sidePanelApi.open({ tabId: tab.id });
+          return Promise.resolve(p2)
+            .then(() => true)
+            .catch(e2 => {
+              openingWindows.delete(wid);
+              console.warn('[LaTeX] side panel fallback open failed:', e2);
+              return false;
+            });
+        } catch (e2) {
+          openingWindows.delete(wid);
+          console.warn('[LaTeX] side panel fallback open failed:', e2);
+          return Promise.resolve(false);
+        }
       }
-    } else {
-      try {
-        await sidePanelApi.open({ windowId: wid });
-        openWindows.add(wid);
-        await saveOpenWindowsSet();
-      }
-      catch (e) { console.warn('[LaTeX] side panel open failed:', e); }
+      if (hasWid) openingWindows.delete(wid);
+      console.warn('[LaTeX] side panel open failed:', e);
+      return Promise.resolve(false);
     }
   }
 
@@ -85,7 +153,7 @@
   }
 
   const lastToggleByTab = new Map();
-  async function handleToggle(tab) {
+  function handleToggle(tab) {
     if (!tab?.id) return;
     const now = Date.now();
     const prev = lastToggleByTab.get(tab.id) || 0;
@@ -94,10 +162,13 @@
 
     const targetUrl = tab.url || tab.pendingUrl || '';
     if (!isProtectedPage(targetUrl)) {
-      try { await injectPanel(tab.id); return; }
-      catch (e) { console.warn('[LaTeX] inject failed:', e); }
+      return injectPanel(tab.id).catch(e => {
+        console.warn('[LaTeX] inject failed:', e);
+        if (sidePanelApi?.open) return toggleSidePanel(tab);
+        if (sidebarApi) { toggleSidebar(); }
+      });
     }
-    if (sidePanelApi?.open) { toggleSidePanel(tab); return; }
+    if (sidePanelApi?.open) { return toggleSidePanel(tab); }
     if (sidebarApi) { toggleSidebar(); return; }
   }
 
@@ -254,18 +325,63 @@
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   }
 
+  const runtimeApi = ffRuntime || ((typeof chrome !== 'undefined' && chrome.runtime) ? chrome.runtime : null);
+  if (runtimeApi?.onInstalled) runtimeApi.onInstalled.addListener(ensureSidePanelEnabled);
+  if (runtimeApi?.onStartup) runtimeApi.onStartup.addListener(ensureSidePanelEnabled);
+  if (runtimeApi?.onConnect) {
+    runtimeApi.onConnect.addListener(port => {
+      if (port?.name !== 'mathglass-sidepanel') return;
+      let boundWindowId = null;
+      const attachWindow = wid => {
+        if (!Number.isInteger(wid)) return;
+        if (boundWindowId !== null && boundWindowId !== wid) {
+          const prevSet = sidePanelPorts.get(boundWindowId);
+          prevSet?.delete(port);
+          if (prevSet && prevSet.size === 0) sidePanelPorts.delete(boundWindowId);
+        }
+        boundWindowId = wid;
+        let set = sidePanelPorts.get(wid);
+        if (!set) {
+          set = new Set();
+          sidePanelPorts.set(wid, set);
+        }
+        set.add(port);
+        openingWindows.delete(wid);
+      };
+      port.onMessage.addListener(msg => {
+        if (msg?.type === 'sidepanel-ready' && Number.isInteger(msg.windowId)) {
+          attachWindow(msg.windowId);
+        }
+      });
+      port.onDisconnect.addListener(() => {
+        if (boundWindowId === null) return;
+        const set = sidePanelPorts.get(boundWindowId);
+        if (set) {
+          set.delete(port);
+          if (set.size === 0) sidePanelPorts.delete(boundWindowId);
+        }
+        openingWindows.delete(boundWindowId);
+      });
+    });
+  }
+
   if (actionApi?.onClicked) actionApi.onClicked.addListener(handleToggle);
   if (commandsApi?.onCommand) {
-    commandsApi.onCommand.addListener(async (cmd, cmdTab) => {
+    commandsApi.onCommand.addListener((cmd, cmdTab) => {
       if (cmd !== 'toggle-editor') return;
-      const tab = cmdTab?.id ? cmdTab : await queryActiveTab();
-      if (tab) handleToggle(tab);
+      if (cmdTab?.id) {
+        handleToggle(cmdTab);
+        return;
+      }
+      void queryActiveTab().then(tab => {
+        if (tab) handleToggle(tab);
+      });
     });
   }
   if (windowsApi?.onRemoved) {
     windowsApi.onRemoved.addListener(wid => {
-      openWindows.delete(wid);
-      saveOpenWindowsSet();
+      sidePanelPorts.delete(wid);
+      openingWindows.delete(wid);
     });
   }
   if (!ffRuntime && typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
@@ -291,7 +407,12 @@
       }
       if (msg?.action === MSG.TOGGLE_EDITOR) {
         (sender?.tab?.id ? Promise.resolve(sender.tab) : queryActiveTab())
-          .then(tab => (tab ? handleToggle(tab) : null))
+          .then(tab => {
+            if (!sender?.tab?.id && tab?.windowId && closeSidePanelPorts(tab.windowId)) {
+              return true;
+            }
+            return tab ? handleToggle(tab) : null;
+          })
           .then(() => sendResponse({ ok: true }))
           .catch(err => sendResponse({ ok: false, error: String(err?.message || err) }));
         return true;

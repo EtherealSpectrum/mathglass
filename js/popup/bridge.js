@@ -96,6 +96,106 @@ export function reportNaturalSize(delay) {
   })), delay ?? 60);
 }
 
+function queryExtensionApi(fn, ...args) {
+  return new Promise(resolve => {
+    if (typeof fn !== 'function') { resolve(null); return; }
+    let settled = false;
+    const finish = val => {
+      if (settled) return;
+      settled = true;
+      resolve(val ?? null);
+    };
+    try {
+      const maybePromise = fn(...args, res => finish(res));
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(finish, () => finish(null));
+      }
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function initSidePanelPortBridge(extRoot, sig) {
+  if (!extRoot?.runtime?.connect || sig.aborted) return;
+  const currentTab = extRoot.tabs?.getCurrent ? await queryExtensionApi(extRoot.tabs.getCurrent.bind(extRoot.tabs)) : null;
+  if (currentTab?.id || sig.aborted) return;
+
+  const isFirefoxExt = typeof browser !== 'undefined' && typeof browser.runtime?.getBrowserInfo === 'function';
+  window.__isMathGlassSidePanel = true;
+
+  let activePort = null;
+  let reconnectTimer = null;
+  let lastReconnectAt = 0;
+  let isClosing = false;
+
+  const closeNow = () => {
+    isClosing = true;
+    clearTimeout(reconnectTimer);
+    flushDrafts();
+    try { activePort?.disconnect(); } catch { }
+    activePort = null;
+    try { window.close(); } catch { }
+  };
+
+  if (!isFirefoxExt) {
+    window.__closeSidePanel = closeNow;
+  }
+
+  const resolveWindowId = async () => {
+    const winApi = extRoot.windows;
+    if (!winApi) return null;
+    if (typeof winApi.getCurrent === 'function') {
+      const w = await queryExtensionApi(winApi.getCurrent.bind(winApi));
+      if (Number.isInteger(w?.id)) return w.id;
+    }
+    if (typeof winApi.getLastFocused === 'function') {
+      const w = await queryExtensionApi(winApi.getLastFocused.bind(winApi));
+      if (Number.isInteger(w?.id)) return w.id;
+    }
+    return null;
+  };
+
+  const connectPort = async () => {
+    if (isClosing || sig.aborted) return;
+    const wid = await resolveWindowId();
+    if (!Number.isInteger(wid) || isClosing || sig.aborted) return;
+    let port;
+    try {
+      port = extRoot.runtime.connect({ name: 'mathglass-sidepanel' });
+    } catch {
+      return;
+    }
+    activePort = port;
+    port.onMessage.addListener(msg => {
+      if (msg?.type === 'close-sidepanel') closeNow();
+    });
+    port.onDisconnect.addListener(() => {
+      if (activePort === port) activePort = null;
+      if (isClosing || sig.aborted) return;
+      const now = Date.now();
+      if (now - lastReconnectAt < 1000) return;
+      lastReconnectAt = now;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => { void connectPort(); }, 250);
+    });
+    try {
+      port.postMessage({ type: 'sidepanel-ready', windowId: wid });
+    } catch { }
+  };
+
+  const cleanup = () => {
+    isClosing = true;
+    clearTimeout(reconnectTimer);
+    try { activePort?.disconnect(); } catch { }
+    activePort = null;
+  };
+
+  sig.addEventListener('abort', cleanup, { once: true });
+  on(window, 'pagehide', cleanup, false, sig);
+  void connectPort();
+}
+
 export function init(ac) {
   const sig = ac.signal;
   window.__reportNaturalSize = reportNaturalSize;
@@ -168,8 +268,11 @@ export function init(ac) {
   }, false, sig);
 
   if (window.parent === window) {
-    const api = (typeof browser !== 'undefined' ? browser : (typeof chrome !== 'undefined' ? chrome : null))?.runtime;
-    try { api?.sendMessage?.({ action: MSG.INJECT_TRACKER })?.catch?.(() => { }); } catch { }
+    const extRoot = (typeof browser !== 'undefined' && browser.runtime) ? browser : (typeof chrome !== 'undefined' ? chrome : null);
+    try { extRoot?.runtime?.sendMessage?.({ action: MSG.INJECT_TRACKER })?.catch?.(() => { }); } catch { }
+    if (isExtensionContext && !isInlineMode && !window.mathglassDesktop?.isDesktop && extRoot?.runtime?.connect) {
+      initSidePanelPortBridge(extRoot, sig);
+    }
   }
 
   on(window, 'pagehide', flushDrafts, false, sig);

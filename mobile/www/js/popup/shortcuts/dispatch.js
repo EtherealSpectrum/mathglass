@@ -58,6 +58,8 @@ export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, sched
       if (!isFromHost) e.preventDefault?.();
       if (window.parent !== window) {
         try { window.parent.postMessage({ type: 'latex-panel-toggle-close' }, '*'); } catch { }
+      } else if (typeof window.__closeSidePanel === 'function') {
+        try { window.__closeSidePanel(); } catch { }
       } else {
         const rt = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime : (typeof chrome !== 'undefined' ? chrome.runtime : null);
         try { rt?.sendMessage?.({ action: 'latex-toggle-editor' })?.catch?.(() => { }); } catch { }

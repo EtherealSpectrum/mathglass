@@ -14,7 +14,7 @@ import {
 import { verifySha256, downloadReleaseAsset } from './downloader.js';
 import { showUpdateBanner, hideUpdateBanner, isUpdateBannerOpen } from './notifier.js';
 
-export const CURRENT_VERSION = '3.8.2';
+export const CURRENT_VERSION = '3.8.3';
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export {

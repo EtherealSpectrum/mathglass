@@ -1,4 +1,4 @@
-# MathGlass `v3.8.2`
+# MathGlass `v3.8.3`
 
 **Αιωρούμενος επεξεργαστής εξισώσεων LaTeX & υβριδικό σημειωματάριο phpBB** για **Browser**, **Windows Desktop** και **Android**.
 
@@ -25,10 +25,10 @@
 
 | Πλατφόρμα | Αρχείο Release | Για ποιον προορίζεται |
 | :--- | :--- | :--- |
-| 🌐 **Επέκταση Browser** | `MathGlass-Web-Extension-3.8.2.zip` | Για γραφή απευθείας μέσα σε ιστοσελίδες & φόρουμ (phpBB κ.ά.) με **Εισαγωγή στη σελίδα** (`Ctrl + Enter`), **Side Panel**, **Μεγιστοποίηση εντός παραθύρου** (`F11`) και πλήρη ενσωμάτωση στο **mathematica.gr**. |
-| 🖥️ **Desktop — Εγκατάσταση** | `MathGlass-Desktop-3.8.2-win-x64.exe` | Αυτόνομο πρόγραμμα για Windows με **πραγματική διαφάνεια `0%–100%`**, θόλωμα (`Alt + B`) πάνω από GeoGebra, PDF, browser ή Επιφάνεια Εργασίας, Windows Snap και **Λειτουργία Web** (`Alt + W`). |
-| 🖥️ **Desktop — Portable** | `MathGlass-Desktop-3.8.2-win-x64.zip` | Η ίδια έκδοση Desktop για Windows σε συμπιεσμένο αρχείο `.zip`, για εκτέλεση χωρίς εγκατάσταση. |
-| 📱 **Android** | `MathGlass-Android-3.8.2-universal.apk` | Αυτόνομη εφαρμογή Android με πληκτρολόγιο **Gboard Parity**, **Λειτουργία Web** για το `mathematica.gr`, αυτόματες ενημερώσεις `.apk` και αποθήκευση εξαγωγών στα `Downloads/MathGlass`. |
+| 🌐 **Επέκταση Browser** | `MathGlass-Web-Extension-3.8.3.zip` | Για γραφή απευθείας μέσα σε ιστοσελίδες & φόρουμ (phpBB κ.ά.) με **Εισαγωγή στη σελίδα** (`Ctrl + Enter`), **Side Panel**, **Μεγιστοποίηση εντός παραθύρου** (`F11`) και πλήρη ενσωμάτωση στο **mathematica.gr**. |
+| 🖥️ **Desktop — Εγκατάσταση** | `MathGlass-Desktop-3.8.3-win-x64.exe` | Αυτόνομο πρόγραμμα για Windows με **πραγματική διαφάνεια `0%–100%`**, θόλωμα (`Alt + B`) πάνω από GeoGebra, PDF, browser ή Επιφάνεια Εργασίας, Windows Snap και **Λειτουργία Web** (`Alt + W`). |
+| 🖥️ **Desktop — Portable** | `MathGlass-Desktop-3.8.3-win-x64.zip` | Η ίδια έκδοση Desktop για Windows σε συμπιεσμένο αρχείο `.zip`, για εκτέλεση χωρίς εγκατάσταση. |
+| 📱 **Android** | `MathGlass-Android-3.8.3-universal.apk` | Αυτόνομη εφαρμογή Android με πληκτρολόγιο **Gboard Parity**, **Λειτουργία Web** για το `mathematica.gr`, αυτόματες ενημερώσεις `.apk` και αποθήκευση εξαγωγών στα `Downloads/MathGlass`. |
 
 ---
 
@@ -40,7 +40,7 @@
 
 ### 🌐 Επέκταση Browser (Chrome / Edge / Brave / Opera)
 
-1. Κατέβασε το `MathGlass-Web-Extension-3.8.2.zip`.
+1. Κατέβασε το `MathGlass-Web-Extension-3.8.3.zip`.
 2. **Αποσυμπίεσέ το** σε έναν μόνιμο φάκελο *(μην τον διαγράψεις μετά — βεβαιώσου ότι περιέχει απευθείας το αρχείο `manifest.json`)*.
 3. Άνοιξε τη σελίδα επεκτάσεων του browser:
    `chrome://extensions` · `edge://extensions` · `brave://extensions` · `opera://extensions`
@@ -53,7 +53,7 @@
 <details>
 <summary><strong>Επιλογή Α: Κανονικός Firefox (προσωρινή φόρτωση — χάνεται όταν κλείσει ο browser)</strong></summary>
 
-1. Κατέβασε και αποσυμπίεσε το `MathGlass-Web-Extension-3.8.2.zip`.
+1. Κατέβασε και αποσυμπίεσε το `MathGlass-Web-Extension-3.8.3.zip`.
 2. Άνοιξε το `about:debugging#/runtime/this-firefox`.
 3. Πάτησε **Φόρτωση προσωρινού πρόσθετου… (Load Temporary Add-on…)** και επίλεξε το `manifest.json`.
 
@@ -64,25 +64,25 @@
 
 1. Πήγαινε στο `about:config` (πάτησε **Αποδοχή κινδύνου**), αναζήτησε το `xpinstall.signatures.required` και άλλαξέ το σε `false`.
 2. Πήγαινε στο `about:addons` → ⚙️ → **Εγκατάσταση προσθέτου από αρχείο… (Install Add-on From File…)**.
-3. Επίλεξε **απευθείας το αρχείο `MathGlass-Web-Extension-3.8.2.zip`**.
+3. Επίλεξε **απευθείας το αρχείο `MathGlass-Web-Extension-3.8.3.zip`**.
 
 </details>
 
 ### 🖥️ MathGlass Desktop (Windows)
 
-**Α. Εκτελέσιμο `.exe`** (`MathGlass-Desktop-3.8.2-win-x64.exe`)
+**Α. Εκτελέσιμο `.exe`** (`MathGlass-Desktop-3.8.3-win-x64.exe`)
 
 1. Κατέβασε το `.exe` και κάνε διπλό κλικ για να εκκινηθεί *(αν εμφανιστεί Windows SmartScreen, πάτησε **«Περισσότερες πληροφορίες» → «Εκτέλεση ούτως ή άλλως»**)*.
 2. Χρησιμοποίησε το slider διαφάνειας (`0%–100%`), το **Θόλωμα** (`Alt + B`), το **Pin** (`Alt + Shift + P`) και τη **Λειτουργία Web** (`Alt + W`, ανανέωση με `Ctrl + R`).
 
-**Β. Portable `.zip`** (`MathGlass-Desktop-3.8.2-win-x64.zip`)
+**Β. Portable `.zip`** (`MathGlass-Desktop-3.8.3-win-x64.zip`)
 
 1. Κατέβασε το `.zip` και **αποσυμπίεσέ το** σε έναν φάκελο.
 2. Τρέξε απευθείας το `.exe` που βρίσκεται μέσα στον φάκελο.
 
 ### 📱 MathGlass Android (`.apk`)
 
-1. Από το κινητό σου, άνοιξε τα [**Releases**](https://github.com/EtherealSpectrum/mathglass/releases/latest) και κατέβασε το `MathGlass-Android-3.8.2-universal.apk`.
+1. Από το κινητό σου, άνοιξε τα [**Releases**](https://github.com/EtherealSpectrum/mathglass/releases/latest) και κατέβασε το `MathGlass-Android-3.8.3-universal.apk`.
 2. Πάτησε πάνω στο αρχείο και επίτρεψε την **«Εγκατάσταση άγνωστων εφαρμογών»** *(Install unknown apps)* αν ζητηθεί.
 3. Αν εμφανιστεί μήνυμα από το **Google Play Protect** (επειδή διανέμεται εκτός Play Store), πάτησε **«Περισσότερες λεπτομέρειες» → «Εγκατάσταση ούτως ή άλλως»**.
 

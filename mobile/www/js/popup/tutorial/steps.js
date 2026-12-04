@@ -1,5 +1,5 @@
 /**
- * Builds the step-by-step MathGlass v3.8.2 guided tutorial definitions.
+ * Builds the step-by-step MathGlass v3.8.3 guided tutorial definitions.
  * @param {boolean | { isDesktop?: boolean, isMobile?: boolean, isExtension?: boolean }} [isDesktopOrOpts=false]
  * @param {boolean} [isMobileArg=false]
  * @returns {Array<object>}
