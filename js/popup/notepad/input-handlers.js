@@ -346,6 +346,7 @@ export function initNotepadInputs(ac) {
     signal: sig,
     onRestore: () => {
       applyEditChange(true);
+      window.__ensureNotepadCaretVisible?.();
     },
   });
 

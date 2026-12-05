@@ -18,6 +18,22 @@ import * as toolbar from '../toolbar.js';
 import * as notepad from '../notepad.js';
 
 export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, scheduleEditorFocus) {
+  if (!e.defaultPrevented && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const tag = activeEl?.tagName ? activeEl.tagName.toLowerCase() : '';
+    const inEditable = Boolean(activeEl && (tag === 'input' || tag === 'textarea' || tag === 'select' || activeEl.isContentEditable));
+    if (!inEditable) {
+      const target = $(inNotepad ? '#notepad-input' : '#latex-input');
+      if (target) {
+        const isRedo = e.code === 'KeyY' || Boolean(e.shiftKey);
+        const changed = isRedo ? window.__redoTextarea?.(target) : window.__undoTextarea?.(target);
+        if (changed) {
+          if (!isFromHost) e.preventDefault?.();
+          return true;
+        }
+      }
+    }
+  }
   if (e.code === 'KeyF' && !e.shiftKey) {
     if (!isFromHost) e.preventDefault?.();
     if (inNotepad) {

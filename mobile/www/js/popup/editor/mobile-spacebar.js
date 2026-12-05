@@ -148,7 +148,7 @@ export function insertSpaceIntoTextarea(ta) {
   const val = ta.value || '';
   const s = Math.max(0, Math.min(val.length, ta.selectionStart ?? val.length));
   const en = Math.max(s, Math.min(val.length, ta.selectionEnd ?? s));
-  replaceRangePreservingUndo(ta, s, en, ' ', s + 1, s + 1);
+  replaceRangePreservingUndo(ta, s, en, ' ', s + 1, s + 1, 'typing-insert');
 
   if (ta.id === 'notepad-input') {
     const follow = Boolean(state.previewFollowEnabled);

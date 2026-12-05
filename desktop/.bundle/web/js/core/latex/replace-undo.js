@@ -29,9 +29,10 @@ export function extractPlainClipboardText(dataTransfer) {
  * @param {string} text
  * @param {number} [newSelStart]
  * @param {number} [newSelEnd]
+ * @param {string} [historyKind='programmatic']
  * @returns {boolean}
  */
-export function replaceRangePreservingUndo(ta, start, end, text, newSelStart, newSelEnd) {
+export function replaceRangePreservingUndo(ta, start, end, text, newSelStart, newSelEnd, historyKind = 'programmatic') {
   if (!ta) return false;
   return runWithHistoryCapture(ta, () => {
     const beforeVal = ta.value || '';
@@ -63,7 +64,7 @@ export function replaceRangePreservingUndo(ta, start, end, text, newSelStart, ne
     const e = typeof newSelEnd === 'number' ? newSelEnd : s;
     try { ta.setSelectionRange(s, e); } catch { }
     return true;
-  }, 'programmatic');
+  }, historyKind);
 }
 
 /**
@@ -84,6 +85,6 @@ export function applyPlainTextPasteEvent(e, ta) {
   const val = ta.value || '';
   const s = Math.max(0, Math.min(val.length, ta.selectionStart ?? val.length));
   const en = Math.max(s, Math.min(val.length, ta.selectionEnd ?? s));
-  replaceRangePreservingUndo(ta, s, en, plain, s + plain.length, s + plain.length);
+  replaceRangePreservingUndo(ta, s, en, plain, s + plain.length, s + plain.length, 'paste');
   return true;
 }

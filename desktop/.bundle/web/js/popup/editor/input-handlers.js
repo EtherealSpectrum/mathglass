@@ -231,7 +231,9 @@ export function initEditorHandlers(ac) {
   bindTextareaHistory(state.ta, {
     signal: sig,
     onRestore: () => {
+      state.previewNavActive = false;
       afterEditorMutation();
+      window.__ensureLatexCaretVisible?.();
     },
   });
 

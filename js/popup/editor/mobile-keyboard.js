@@ -1434,7 +1434,7 @@ function pasteClipboardText(clipText) {
   const val = target.value || '';
   const s = Math.max(0, Math.min(val.length, target.selectionStart ?? val.length));
   const en = Math.max(s, Math.min(val.length, target.selectionEnd ?? s));
-  replaceRangePreservingUndo(target, s, en, clean, s + clean.length, s + clean.length);
+  replaceRangePreservingUndo(target, s, en, clean, s + clean.length, s + clean.length, 'paste');
   syncTargetAfterSimpleEdit(target);
   pulseHaptic(4);
   closeClipboardPanel();
