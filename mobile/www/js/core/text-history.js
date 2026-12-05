@@ -1,9 +1,10 @@
 // Διαχείριση ιστορικού Αναίρεσης / Επανάληψης (Undo / Redo) ανά textarea,
 // αξιόπιστη και σε Android WebView / κουμπιά αφής (ανεξάρτητη από browser execCommand undo),
-// με ακριβή επαναφορά κέρσορα ανάλογα με το είδος της αλλαγής (πληκτρολόγηση, διαγραφή, επικόλληση).
+// με συμπεριφορά πανομοιότυπη με το Σημειωματάριο (Notepad) των Windows 11.
 
 const MAX_HISTORY_ENTRIES = 150;
-const TYPING_COALESCE_MS = 650;
+const TYPING_COALESCE_MS = 4000;
+const DELETE_COALESCE_MS = 1500;
 const WORD_BREAK_CHARS = /[\s\\${}^_]/;
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
@@ -136,22 +137,18 @@ export function computeTextDiff(beforeValue, afterValue, maxPrefixHint = null) {
 }
 
 /**
- * Computes the exact caret position to restore when undoing a transition from `beforeValue` -> `afterValue`.
+ * Fallback caret calculation when an edit was recorded without a matching pre-edit snapshot.
  */
 export function computeUndoSelection(beforeValue, afterValue, kind = 'edit', maxPrefixHint = null) {
   const diff = computeTextDiff(beforeValue, afterValue, maxPrefixHint);
   let pos;
-  if (diff.deletedLen > 0 && diff.insertedLen === 0) {
-    // Deletion (Backspace, Delete, Cut, Clear, selection delete):
-    // restore the deleted text and place caret at the end of the restored word/phrase.
+  if (kind === 'typing-delete-fwd') {
+    pos = diff.prefixLen;
+  } else if (diff.deletedLen > 0 && diff.insertedLen === 0) {
     pos = diff.prefixLen + diff.deletedLen;
   } else if (kind === 'paste' || kind === 'typing-insert' || diff.deletedLen === 0) {
-    // Typing insertion or Paste:
-    // remove the inserted text and return caret to where typing/pasting started.
     pos = diff.prefixLen;
   } else {
-    // Programmatic/structured replacement (e.g., autocomplete, wrapping, formatting):
-    // restore replaced text and place caret at the end of the restored span.
     pos = diff.prefixLen + diff.deletedLen;
   }
   pos = clampPos(beforeValue, pos);
@@ -178,24 +175,38 @@ function getCoalesceCharMeta(prevValue, nextSnap, kind) {
   return { ch: '', isBreak: false, isWhitespace: false };
 }
 
-function shouldCoalesceTyping(prev, nextSnap, nextKind, hist) {
+function shouldCoalesceTyping(prev, nextSnap, nextKind, hist, beforeHint) {
   if (!prev || prev.kind !== nextKind) return false;
   if (hist.navSeq !== prev.navSeq) return false;
-  if (nextSnap.at - prev.at > TYPING_COALESCE_MS) return false;
+  const maxGap = nextKind === 'typing-insert' ? TYPING_COALESCE_MS : DELETE_COALESCE_MS;
+  if (nextSnap.at - prev.at > maxGap) return false;
   if (prev.start !== prev.end || nextSnap.start !== nextSnap.end) return false;
+
+  // Never coalesce if the cursor moved away from the previous edit's ending position.
+  if (beforeHint && beforeHint.value === prev.value) {
+    if (beforeHint.start !== prev.start || beforeHint.end !== prev.end) return false;
+  }
 
   const lenDiff = nextSnap.value.length - prev.value.length;
 
   if (nextKind === 'typing-insert') {
+    if (lenDiff === 0 && nextSnap.start === prev.start) {
+      // IME accent / dead-key composition update at the exact same caret position.
+      return !prev.breakOnly;
+    }
     if (lenDiff !== 1) return false;
     if (prev.start + 1 !== nextSnap.start) return false;
     const ch = nextSnap.value[Math.max(0, nextSnap.start - 1)] || '';
     const isBreak = WORD_BREAK_CHARS.test(ch);
     if (isBreak) {
-      // Coalesce consecutive spaces together, but keep newlines and LaTeX syntax breaks separate.
-      return Boolean(prev.breakOnly && ch === prev.breakChar && (ch === ' ' || ch === '\t'));
+      if (ch === '\n' || ch === '\r') return false;
+      // Attach trailing spaces onto the word being typed, or group consecutive spaces together.
+      if (ch === ' ' || ch === '\t') {
+        return !prev.breakOnly || prev.breakChar === ch;
+      }
+      return false;
     }
-    // Keep words after whitespace as their own undo unit, while letting `\cmd` coalesce onto `\`.
+    // Start a new undo step for the next word after whitespace.
     if (prev.breakOnly && /\s/.test(prev.breakChar)) return false;
     return true;
   }
@@ -305,35 +316,40 @@ export function recordTextareaHistory(ta, kind = 'edit', beforeHint = null) {
     hist.entries = hist.entries.slice(0, hist.index + 1);
   }
 
-  const canCoalesce = hist.index > 0 && shouldCoalesceTyping(current, snap, resolvedKind, hist);
+  const effectiveBefore = beforeHint || hist.pendingBefore;
+  const canCoalesce = hist.index > 0 && shouldCoalesceTyping(current, snap, resolvedKind, hist, effectiveBefore);
 
   if (canCoalesce) {
     const baseEntry = hist.entries[hist.index - 1];
-    const maxPrefixHint = resolveMaxPrefixHint(baseEntry, snap, resolvedKind, beforeHint, true, current);
-    const { start: undoStart, end: undoEnd, diff } = computeUndoSelection(baseEntry.value, snap.value, resolvedKind, maxPrefixHint);
+    const maxPrefixHint = resolveMaxPrefixHint(baseEntry, snap, resolvedKind, effectiveBefore, true, current);
+    const fallback = computeUndoSelection(baseEntry.value, snap.value, resolvedKind, maxPrefixHint);
+    const undoStart = typeof current.undoStart === 'number' ? current.undoStart : fallback.start;
+    const undoEnd = typeof current.undoEnd === 'number' ? current.undoEnd : fallback.end;
     const meta = getCoalesceCharMeta(current.value, snap, resolvedKind);
     hist.entries[hist.index] = {
       ...snap,
       kind: resolvedKind,
       undoStart,
       undoEnd,
-      diff,
+      diff: fallback.diff,
       navSeq: hist.navSeq,
-      breakOnly: current.breakOnly && meta.isBreak,
-      breakChar: current.breakOnly && meta.isBreak ? meta.ch : '',
+      breakOnly: meta.isBreak && (current.breakOnly || (resolvedKind === 'typing-insert' && (meta.ch === ' ' || meta.ch === '\t'))),
+      breakChar: meta.isBreak ? meta.ch : '',
     };
   } else {
     const prevEntry = current || { value: '', start: 0, end: 0 };
-    const effectiveBefore = beforeHint || hist.pendingBefore;
     const maxPrefixHint = resolveMaxPrefixHint(prevEntry, snap, resolvedKind, effectiveBefore, false, null);
-    const { start: undoStart, end: undoEnd, diff } = computeUndoSelection(prevEntry.value, snap.value, resolvedKind, maxPrefixHint);
+    const fallback = computeUndoSelection(prevEntry.value, snap.value, resolvedKind, maxPrefixHint);
+    const hasExactBefore = Boolean(effectiveBefore && effectiveBefore.value === prevEntry.value);
+    const undoStart = hasExactBefore ? clampPos(prevEntry.value, effectiveBefore.start) : fallback.start;
+    const undoEnd = hasExactBefore ? Math.max(undoStart, clampPos(prevEntry.value, effectiveBefore.end)) : fallback.end;
     const meta = getCoalesceCharMeta(prevEntry.value, snap, resolvedKind);
     hist.entries.push({
       ...snap,
       kind: resolvedKind,
       undoStart,
       undoEnd,
-      diff,
+      diff: fallback.diff,
       navSeq: hist.navSeq,
       breakOnly: meta.isBreak,
       breakChar: meta.isBreak ? meta.ch : '',
@@ -519,7 +535,7 @@ export function bindTextareaHistory(ta, opts = {}) {
     const code = e.code;
     const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
     const isUndo = (code === 'KeyZ' || key === 'z' || key === 'ζ') && !e.shiftKey;
-    const isRedo = (code === 'KeyY' || key === 'y') || ((code === 'KeyZ' || key === 'z' || key === 'ζ') && e.shiftKey);
+    const isRedo = (code === 'KeyY' || key === 'y' || key === 'υ') || ((code === 'KeyZ' || key === 'z' || key === 'ζ') && e.shiftKey);
     if (isUndo) {
       e.preventDefault?.();
       undoTextarea(ta);

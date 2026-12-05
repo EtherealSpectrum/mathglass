@@ -107,11 +107,20 @@ function pressCtrlZ(ta, shiftKey = false) {
   return prevented;
 }
 
-test('Ctrl+Z after deleting text restores text and places cursor at end of restored word/phrase', () => {
+test('Ctrl+Z after deleting text matches Windows 11 Notepad for Backspace, Delete, and selection delete', () => {
   const ta = createMockTextarea('hello world', 11, 11);
   bindTextareaHistory(ta);
 
-  // Move cursor to 0 earlier, then move to 11 and backspace "world"
+  // Single-char Backspace at end places cursor right after the restored char
+  simulateBackspace(ta, 1);
+  assert.equal(ta.value, 'hello worl');
+  assert.equal(ta.selectionStart, 10);
+  assert.equal(pressCtrlZ(ta), true);
+  assert.equal(ta.value, 'hello world');
+  assert.equal(ta.selectionStart, 11);
+  assert.equal(ta.selectionEnd, 11);
+
+  // Multi-char Backspace ("world") restores "world" and puts cursor at end (11)
   ta.emit('pointerdown');
   ta.setSelectionRange(11, 11);
   simulateBackspace(ta, 5);
@@ -127,7 +136,7 @@ test('Ctrl+Z after deleting text restores text and places cursor at end of resto
   assert.equal(ta.selectionStart, 11);
   assert.equal(ta.selectionEnd, 11);
 
-  // Forward delete from before "world" (index 6)
+  // Forward Delete from before "world" (index 6) restores text and keeps cursor at 6
   ta.emit('pointerdown');
   ta.setSelectionRange(6, 6);
   simulateForwardDelete(ta, 5);
@@ -136,20 +145,21 @@ test('Ctrl+Z after deleting text restores text and places cursor at end of resto
 
   assert.equal(undoTextarea(ta), true);
   assert.equal(ta.value, 'hello world');
-  assert.equal(ta.selectionStart, 11);
-  assert.equal(ta.selectionEnd, 11);
+  assert.equal(ta.selectionStart, 6);
+  assert.equal(ta.selectionEnd, 6);
 
-  // Selection delete ("hello" 0..5)
+  // Selection delete ("hello" 0..5) restores text and selection 0..5
   ta.emit('pointerdown');
   ta.setSelectionRange(0, 5);
   simulateForwardDelete(ta, 1);
   assert.equal(ta.value, ' world');
   assert.equal(undoTextarea(ta), true);
   assert.equal(ta.value, 'hello world');
-  assert.equal(ta.selectionStart, 5);
+  assert.equal(ta.selectionStart, 0);
+  assert.equal(ta.selectionEnd, 5);
 });
 
-test('Ctrl+Z after typing erases typed text and returns cursor to where typing began', () => {
+test('Ctrl+Z after typing erases typed word/run and returns cursor to where typing began', () => {
   const ta = createMockTextarea('alpha beta', 10, 10);
   bindTextareaHistory(ta);
 
@@ -174,9 +184,21 @@ test('Ctrl+Z after typing erases typed text and returns cursor to where typing b
   assert.equal(redoTextarea(ta), true);
   assert.equal(ta.value, 'alpha gammabeta');
   assert.equal(ta.selectionStart, 11);
+
+  // Typing "hello world" undoes word-by-word: "world", then "hello "
+  const ta2 = createMockTextarea('', 0, 0);
+  bindTextareaHistory(ta2);
+  simulateUserType(ta2, 'hello world');
+  assert.equal(ta2.value, 'hello world');
+  assert.equal(undoTextarea(ta2), true);
+  assert.equal(ta2.value, 'hello ');
+  assert.equal(ta2.selectionStart, 6);
+  assert.equal(undoTextarea(ta2), true);
+  assert.equal(ta2.value, '');
+  assert.equal(ta2.selectionStart, 0);
 });
 
-test('Ctrl+Z after paste removes pasted text and keeps cursor at paste location', () => {
+test('Ctrl+Z after paste removes pasted text and restores caret or selection', () => {
   const ta = createMockTextarea('hello world', 11, 11);
   bindTextareaHistory(ta);
 
@@ -200,7 +222,7 @@ test('Ctrl+Z after paste removes pasted text and keeps cursor at paste location'
   assert.equal(ta.selectionStart, 0);
   assert.equal(ta.selectionEnd, 0);
 
-  // Paste over selection ("world" 6..11 -> "mars")
+  // Paste over selection ("world" 6..11 -> "mars") restores "world" selected (6..11)
   ta.emit('pointerdown');
   ta.setSelectionRange(6, 11);
   replaceRangePreservingUndo(ta, 6, 11, 'mars', 10, 10, 'paste');
@@ -209,7 +231,7 @@ test('Ctrl+Z after paste removes pasted text and keeps cursor at paste location'
   assert.equal(undoTextarea(ta), true);
   assert.equal(ta.value, 'hello world');
   assert.equal(ta.selectionStart, 6);
-  assert.equal(ta.selectionEnd, 6);
+  assert.equal(ta.selectionEnd, 11);
 });
 
 test('Cursor-only movement is ignored by Ctrl+Z and prevents unintended coalescing across moves', () => {
@@ -252,7 +274,7 @@ test('Typing followed by immediate backspace does not coalesce insertion and del
   simulateBackspace(ta, 1);
   assert.equal(ta.value, 'ab');
 
-  // First Ctrl+Z restores 'c' with cursor at 3
+  // First Ctrl+Z restores 'c' with cursor at 3 (after 'c')
   assert.equal(undoTextarea(ta), true);
   assert.equal(ta.value, 'abc');
   assert.equal(ta.selectionStart, 3);
@@ -284,8 +306,17 @@ test('Repeated character edits disambiguate cursor position accurately', () => {
 
   assert.equal(undoTextarea(ta), true);
   assert.equal(ta.value, 'aaaa');
-  assert.equal(ta.selectionStart, 3);
+  assert.equal(ta.selectionStart, 1);
 
+  ta.emit('pointerdown');
+  ta.setSelectionRange(2, 2);
+  simulateBackspace(ta, 1);
+  assert.equal(ta.value, 'aaa');
+  assert.equal(undoTextarea(ta), true);
+  assert.equal(ta.value, 'aaaa');
+  assert.equal(ta.selectionStart, 2);
+
+  ta.setSelectionRange(4, 4);
   resetTextareaHistory(ta);
   runWithHistoryCapture(ta, () => {
     ta.value = '';
