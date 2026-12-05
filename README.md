@@ -2,7 +2,9 @@
 
 **Αιωρούμενος επεξεργαστής εξισώσεων LaTeX & υβριδικό σημειωματάριο phpBB** για **Browser**, **Windows Desktop** και **Android**.
 
-![MathGlass — Προεπισκόπηση](screenshots/preview.webp)
+<p align="center">
+  <img src=https://github.com/EtherealSpectrum/mathglass/blob/main/screenshots/mathglass-preview-1080p.webp alt="MathGlass preview" width="900">
+</p>
 
 * 🧮 **Διπλή μηχανή απόδοσης:** **MathJax v3** (προεπιλογή) ή **KaTeX**, με ζωντανή προεπισκόπηση και πλοήγηση από σφάλματα
 * 🪟 **Εφέ τζαμαρίας:** Ρυθμιζόμενη διαφάνεια `0%–100%`, θόλωμα φόντου και Auto-Theme
