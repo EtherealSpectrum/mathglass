@@ -304,4 +304,3 @@
 
 Διανέμεται υπό την άδεια MIT (βλ. `THIRD-PARTY-LICENSES.txt`).  
 Χρησιμοποιεί τα ανοιχτού κώδικα έργα [MathJax](https://www.mathjax.org/), [KaTeX](https://katex.org/), [html2canvas](https://html2canvas.hertzen.com/) και [jsPDF](https://github.com/parallax/jsPDF).
-```
