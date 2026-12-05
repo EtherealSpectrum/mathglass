@@ -292,13 +292,13 @@ test('P3-UX-02: Inline panel defaults to 560px, adapts to small viewports, reset
   assert.ok(layoutCss.includes('min(var(--preview-height, 170px), calc(100% - 84px))'));
 });
 
-test('P4-DOC-01: README.md documents v3.8.3 artifacts, platform availability columns, and v3.8.3 shortcuts', () => {
+test('P4-DOC-01: README.md documents v3.8.4 artifacts, platform availability columns, and v3.8.4 shortcuts', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v3.8.3'));
-  assert.ok(readme.includes('MathGlass-Web-Extension-3.8.3.zip'));
-  assert.ok(readme.includes('MathGlass-Desktop-3.8.3-win-x64.exe'));
-  assert.ok(readme.includes('MathGlass-Desktop-3.8.3-win-x64.zip'));
-  assert.ok(readme.includes('MathGlass-Android-3.8.3-universal.apk'));
+  assert.ok(readme.includes('v3.8.4'));
+  assert.ok(readme.includes('MathGlass-Web-Extension-3.8.4.zip'));
+  assert.ok(readme.includes('MathGlass-Desktop-3.8.4-win-x64.exe'));
+  assert.ok(readme.includes('MathGlass-Desktop-3.8.4-win-x64.zip'));
+  assert.ok(readme.includes('MathGlass-Android-3.8.4-universal.apk'));
   assert.ok(readme.includes('| Συντόμευση | Ενέργεια | Πλατφόρμα |'));
   assert.ok(readme.includes('Ctrl + R'));
   assert.ok(/Desktop\s*\*?\(Λειτουργία Web\)\*?/.test(readme));

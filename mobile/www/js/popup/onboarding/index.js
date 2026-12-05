@@ -26,7 +26,7 @@ export {
 } from './engine-picker.js';
 
 /**
- * Orchestrates the MathGlass v3.8.3 first-run onboarding sequence:
+ * Orchestrates the MathGlass v3.8.4 first-run onboarding sequence:
  * 1. Toolbar Dataset Chooser -> 2. Math Engine Picker -> 3. Font Picker -> 4. Interactive Tutorial -> Editor.
  *
  * @param {AbortController} ac
