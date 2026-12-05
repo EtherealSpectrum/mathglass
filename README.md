@@ -305,5 +305,3 @@
 Διανέμεται υπό την άδεια MIT (βλ. `THIRD-PARTY-LICENSES.txt`).  
 Χρησιμοποιεί τα ανοιχτού κώδικα έργα [MathJax](https://www.mathjax.org/), [KaTeX](https://katex.org/), [html2canvas](https://html2canvas.hertzen.com/) και [jsPDF](https://github.com/parallax/jsPDF).
 ```[cite: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
-
-Θέλεις να κάνουμε κάποια αλλαγή σε συγκεκριμένη ενότητα του κειμένου ή στη διάταξη κάποιας εικόνας;
