@@ -1,0 +1,152 @@
+{
+  "manifest_version": 3,
+  "name": "MathGlass — Επεξεργαστής LaTeX & phpBB",
+  "version": "4.0.0",
+  "version_name": "4.0.0",
+  "description": "Σύνταξη εξισώσεων LaTeX & σημειωματάριο phpBB με ζωντανή προεπισκόπηση, εφέ θολώματος, αυτόματο $, αυτόματα άγκιστρα & εξαγωγή PNG/PDF.",
+  "action": {
+    "default_title": "Άνοιγμα/Κλείσιμο MathGlass",
+    "default_area": "navbar",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "js/background.js",
+    "scripts": [
+      "js/background.js"
+    ]
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "tabs",
+    "sidePanel",
+    "storage",
+    "clipboardWrite",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "sidebar_action": {
+    "default_title": "MathGlass — LaTeX & phpBB",
+    "default_panel": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "toggle-editor": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Άνοιγμα/Κλείσιμο MathGlass"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/viewtopic.php*",
+        "https://www.mathematica.gr/forum/posting.php*"
+      ],
+      "include_globs": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/#*",
+        "https://www.mathematica.gr/forum/viewtopic.php?*",
+        "https://www.mathematica.gr/forum/posting.php?mode=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=*"
+      ],
+      "js": [
+        "js/content/mathematica-katex-blocker.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/viewtopic.php*",
+        "https://www.mathematica.gr/forum/posting.php*"
+      ],
+      "include_globs": [
+        "https://www.mathematica.gr/forum/",
+        "https://www.mathematica.gr/forum/#*",
+        "https://www.mathematica.gr/forum/viewtopic.php?*",
+        "https://www.mathematica.gr/forum/posting.php?mode=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=*"
+      ],
+      "css": [
+        "css/mathematica-latex-override.css",
+        "lib/katex/katex.min.css"
+      ],
+      "js": [
+        "js/content/mathematica-mathjax-config.js",
+        "lib/mathjax/tex-svg-full.js",
+        "lib/mathjax-cm/tex-svg-cm.js",
+        "lib/katex/katex.min.js",
+        "js/content/mathematica-latex-override.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.mathematica.gr/forum/posting.php*"
+      ],
+      "include_globs": [
+        "https://www.mathematica.gr/forum/posting.php?mode=*",
+        "https://www.mathematica.gr/forum/posting.php?*mode=*"
+      ],
+      "css": [
+        "css/inline-mathematica.css"
+      ],
+      "js": [
+        "js/content/mathematica-inline.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "popup.html",
+        "lib/katex/katex.min.css",
+        "lib/katex/fonts/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    },
+    {
+      "resources": [
+        "busytex-runner.html"
+      ],
+      "matches": [
+        "https://www.mathematica.gr/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "mathglass@addons.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

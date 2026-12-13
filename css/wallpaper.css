@@ -1,0 +1,478 @@
+/* ============================================================
+   MathGlass — Ταπετσαρία Παρασκηνίου (Custom Wallpaper Layer & Popover)
+   ============================================================ */
+
+.mg-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  background: var(--bg);
+}
+
+:root[data-transparent="true"] .mg-wallpaper-layer {
+  background: transparent !important;
+}
+
+.mg-wallpaper-layer[hidden] {
+  display: none !important;
+}
+
+.mg-wallpaper-img,
+.mg-wallpaper-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--mg-wp-fit, cover);
+  object-position: center;
+  -webkit-transform: translate3d(0, 0, 0) scale(1.04);
+  transform: translate3d(0, 0, 0) scale(1.04);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  contain: strict;
+  transition: opacity 0.12s ease;
+  user-select: none;
+  pointer-events: none;
+}
+
+.mg-wallpaper-img {
+  opacity: var(--mg-wp-opacity, 1);
+  filter: none;
+  will-change: auto;
+}
+
+:root[data-custom-wallpaper="true"][data-blur="true"] .mg-wallpaper-layer:not([data-wp-canvas-ready="true"]) .mg-wallpaper-img,
+:root[data-inline="true"][data-custom-wallpaper="true"] .mg-wallpaper-layer:not([data-wp-canvas-ready="true"]) .mg-wallpaper-img,
+:root[data-web-app="true"][data-custom-wallpaper="true"] .mg-wallpaper-layer:not([data-wp-canvas-ready="true"]) .mg-wallpaper-img,
+:root[data-mobile="true"][data-custom-wallpaper="true"] .mg-wallpaper-layer:not([data-wp-canvas-ready="true"]) .mg-wallpaper-img {
+  filter: blur(min(var(--mg-wp-active-blur, 0px), 10px));
+}
+
+.mg-wallpaper-canvas {
+  opacity: 0;
+  visibility: hidden;
+  filter: none !important;
+  will-change: auto;
+}
+
+.mg-wallpaper-layer[data-wp-canvas-ready="true"] .mg-wallpaper-img {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  filter: none !important;
+  will-change: auto !important;
+}
+
+.mg-wallpaper-layer[data-wp-canvas-ready="true"] .mg-wallpaper-canvas {
+  opacity: var(--mg-wp-opacity, 1);
+  visibility: visible;
+}
+
+:root[data-custom-wallpaper="true"][data-blur="true"][data-blur-dragging="true"] .mg-wallpaper-layer[data-wp-canvas-ready="true"] .mg-wallpaper-canvas,
+:root[data-inline="true"][data-custom-wallpaper="true"][data-blur-dragging="true"] .mg-wallpaper-layer[data-wp-canvas-ready="true"] .mg-wallpaper-canvas,
+:root[data-web-app="true"][data-custom-wallpaper="true"][data-blur-dragging="true"] .mg-wallpaper-layer[data-wp-canvas-ready="true"] .mg-wallpaper-canvas,
+:root[data-mobile="true"][data-custom-wallpaper="true"][data-blur-dragging="true"] .mg-wallpaper-layer[data-wp-canvas-ready="true"] .mg-wallpaper-canvas {
+  will-change: opacity;
+}
+
+:root:not([data-inline="true"]):not([data-web-app="true"]):not([data-mobile="true"])[data-blur="false"] .mg-wallpaper-img,
+:root:not([data-inline="true"]):not([data-web-app="true"]):not([data-mobile="true"])[data-blur="false"] .mg-wallpaper-canvas {
+  filter: none;
+  will-change: auto;
+}
+
+:root[data-blur-dragging="true"] .mg-wallpaper-img,
+:root[data-blur-dragging="true"] .mg-wallpaper-canvas,
+:root[data-blur-dragging="true"] .mg-wallpaper-scrim {
+  transition: none !important;
+}
+
+.mg-wallpaper-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, calc(var(--mg-wp-dim, 0.15) * var(--mg-wp-opacity, 1)));
+  transition: background 0.15s ease;
+  pointer-events: none;
+}
+
+/* Με ενεργή ταπετσαρία: καθαρά διάφανα πάνελ (χωρίς λευκό ή μαύρο σεντόνι από πάνω) σε κάθε θέμα και διαφάνεια */
+:root[data-custom-wallpaper="true"],
+:root:root[data-custom-wallpaper="true"],
+:root:root[data-custom-wallpaper="true"] body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+:root[data-custom-wallpaper="true"] main,
+:root:root[data-custom-wallpaper="true"] main,
+html[data-desktop="true"][data-custom-wallpaper="true"] main,
+:root[data-custom-wallpaper="true"] .notepad-view,
+:root:root[data-custom-wallpaper="true"] .notepad-view,
+:root[data-custom-wallpaper="true"] .notepad-body,
+:root:root[data-custom-wallpaper="true"] .notepad-body,
+:root[data-custom-wallpaper="true"] footer,
+:root:root[data-custom-wallpaper="true"] footer,
+:root[data-custom-wallpaper="true"] .notepad-footer,
+:root:root[data-custom-wallpaper="true"] .notepad-footer,
+:root[data-custom-wallpaper="true"] #latex-highlight-wrap,
+:root:root[data-custom-wallpaper="true"] #latex-highlight-wrap,
+:root[data-custom-wallpaper="true"] #notepad-highlight-wrap,
+:root:root[data-custom-wallpaper="true"] #notepad-highlight-wrap,
+:root[data-custom-wallpaper="true"] .resizer,
+:root:root[data-custom-wallpaper="true"] .resizer,
+:root[data-custom-wallpaper="true"] .toolbar-search-bar,
+:root:root[data-custom-wallpaper="true"] .toolbar-search-bar,
+:root[data-custom-wallpaper="true"] .notepad-counter,
+:root:root[data-custom-wallpaper="true"] .notepad-counter {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-custom-wallpaper="true"] .standalone-header,
+:root:root[data-custom-wallpaper="true"] .standalone-header,
+:root[data-custom-wallpaper="true"] .toolbars-container,
+:root:root[data-custom-wallpaper="true"] .toolbars-container,
+:root[data-custom-wallpaper="true"] .phpbb-toolbar,
+:root:root[data-custom-wallpaper="true"] .phpbb-toolbar {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-bottom-color: rgba(128, 128, 128, 0.2) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+:root[data-custom-wallpaper="true"] .preview-outer,
+:root:root[data-custom-wallpaper="true"] .preview-outer,
+:root[data-custom-wallpaper="true"] .notepad-preview-outer,
+:root:root[data-custom-wallpaper="true"] .notepad-preview-outer,
+:root:root[data-transparent][data-custom-wallpaper="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer,
+:root:root[data-transparent][data-custom-wallpaper="true"] body:not(.notepad-open).editor-reader-mode .preview-outer,
+:root[data-custom-wallpaper="true"] body.notepad-open.notepad-reader-mode #notepad-preview-outer,
+:root[data-custom-wallpaper="true"] body:not(.notepad-open).editor-reader-mode .preview-outer {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--ink) !important;
+  box-shadow: none !important;
+}
+
+:root[data-custom-wallpaper="true"] .preview-controls,
+:root:root[data-custom-wallpaper="true"] .preview-controls,
+:root:root[data-transparent][data-custom-wallpaper="true"] body.notepad-open.notepad-reader-mode .notepad-preview-header,
+:root:root[data-transparent][data-custom-wallpaper="true"] body:not(.notepad-open).editor-reader-mode .preview-controls,
+:root[data-custom-wallpaper="true"] body.notepad-open.notepad-reader-mode .notepad-preview-header,
+:root[data-custom-wallpaper="true"] body:not(.notepad-open).editor-reader-mode .preview-controls {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-bottom-color: rgba(128, 128, 128, 0.2) !important;
+  box-shadow: none !important;
+}
+
+:root[data-custom-wallpaper="true"]:not([data-syntax="true"]) textarea#latex-input,
+:root[data-custom-wallpaper="true"]:not([data-syntax="true"]) textarea#latex-input:focus,
+:root[data-custom-wallpaper="true"]:not([data-syntax="true"]) textarea#notepad-input,
+:root[data-custom-wallpaper="true"]:not([data-syntax="true"]) textarea#notepad-input:focus,
+:root[data-custom-wallpaper="true"] .preview-wrap,
+:root[data-custom-wallpaper="true"] .notepad-preview-wrap,
+:root[data-custom-wallpaper="true"] .toolbar-row {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.mg-wp-header-btn {
+  position: relative;
+}
+
+.mg-wp-header-btn.active::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(var(--mg-accent-rgb), 0.75);
+}
+
+.mg-wp-popup {
+  width: min(92vw, 336px);
+  padding: 12px 13px;
+  gap: 9px;
+}
+
+.mg-wp-popup.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.mg-wp-popup.mg-wp-drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+
+.mg-wp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mg-wp-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mg-wp-head-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mg-wp-status-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink-soft);
+}
+
+.mg-wp-status-badge.is-active {
+  border-color: rgba(var(--mg-accent-rgb), 0.45);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mg-wp-status-msg {
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.35;
+  padding: 2px 4px;
+}
+
+.mg-wp-status-msg.is-error {
+  color: var(--err);
+}
+
+.mg-wp-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mg-wp-upload-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.14s ease, background 0.14s ease;
+}
+
+.mg-wp-upload-btn:hover {
+  filter: brightness(1.08);
+}
+
+.mg-wp-clear-btn {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mg-wp-clear-btn:hover:not(:disabled) {
+  background: rgba(242, 139, 130, 0.14);
+  border-color: rgba(242, 139, 130, 0.45);
+  color: var(--err);
+}
+
+.mg-wp-clear-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.mg-wp-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 156px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.mg-wp-empty {
+  grid-column: 1 / -1;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--line);
+  background: var(--renderer-bg);
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.mg-wp-thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  background: var(--renderer-bg);
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.1s ease;
+}
+
+.mg-wp-thumb:hover {
+  border-color: var(--ink-soft);
+}
+
+.mg-wp-thumb.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.mg-wp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mg-wp-thumb-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 17, 23, 0.78);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.86;
+}
+
+.mg-wp-thumb-del:hover {
+  background: #dc2626;
+  opacity: 1;
+}
+
+.mg-wp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mg-wp-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  min-width: 78px;
+}
+
+.mg-wp-fit-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mg-wp-fit-btn {
+  padding: 5px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.mg-wp-fit-btn:hover {
+  background: var(--btn-hover);
+  color: var(--ink);
+}
+
+.mg-wp-fit-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mg-wp-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mg-wp-inline-blur-row {
+  display: none;
+}
+
+html[data-inline="true"] .mg-wp-inline-blur-row {
+  display: flex;
+}
+
+html[data-web-app="true"] .mg-wp-inline-blur-row {
+  display: flex;
+}
+
+html[data-mobile="true"] .mg-wp-inline-blur-row {
+  display: flex;
+}
+
+.mg-wp-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 4px;
+}
+
+.mg-wp-val {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-wp-adaptive-btn {
+  margin-bottom: 0;
+}
+
+.mg-wp-ink-hint {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+  text-align: center;
+}

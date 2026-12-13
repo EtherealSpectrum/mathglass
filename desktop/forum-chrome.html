@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="el" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <title>MathGlass Web Chrome</title>
+  <style>
+    :root {
+      --bg: #171923;
+      --tab-strip: rgba(15, 17, 25, 0.96);
+      --tab-active: #252838;
+      --tab-hover: rgba(255, 255, 255, 0.08);
+      --nav-bg: #252838;
+      --omnibox-bg: rgba(13, 15, 22, 0.85);
+      --ink: #eceef2;
+      --ink-soft: #9aa2b4;
+      --line: rgba(255, 255, 255, 0.12);
+      --accent: #8b7bff;
+      --accent-soft: rgba(139, 123, 255, 0.2);
+      --https: #34d399;
+    }
+    html[data-theme="light"] {
+      --bg: #dee1e6;
+      --tab-strip: #dfe2e8;
+      --tab-active: #ffffff;
+      --tab-hover: rgba(0, 0, 0, 0.06);
+      --nav-bg: #ffffff;
+      --omnibox-bg: #f1f3f6;
+      --ink: #111318;
+      --ink-soft: #4b5563;
+      --line: rgba(17, 18, 20, 0.14);
+      --accent: #5b4cf0;
+      --accent-soft: rgba(91, 76, 240, 0.14);
+      --https: #059669;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 84px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    .chrome-bar {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: 84px;
+      border-bottom: 1px solid var(--line);
+    }
+    .chrome-load-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    .chrome-bar.is-loading .chrome-load-bar,
+    .chrome-bar.is-reload-pulse .chrome-load-bar {
+      opacity: 1;
+    }
+    .chrome-load-bar-fill {
+      width: 38%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: mg-chrome-slide 1.05s ease-in-out infinite;
+    }
+    @keyframes mg-chrome-slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(360%); }
+    }
+    @keyframes mg-reload-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .nav-btn.is-loading svg {
+      color: var(--accent);
+      animation: mg-reload-spin 0.85s linear infinite;
+    }
+    .nav-btn.is-pulse svg {
+      color: var(--accent);
+      animation: mg-reload-spin 0.42s ease-out 1;
+    }
+    .tabstrip {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 38px;
+      padding: 6px 8px 0;
+      background: var(--tab-strip);
+    }
+    .back-app {
+      height: 28px;
+      padding: 0 11px;
+      margin-bottom: 4px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font: 600 12px/1 inherit;
+      cursor: pointer;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .back-app:hover {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+    }
+    .tabs {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      min-width: 110px;
+      max-width: 220px;
+      padding: 0 8px 0 12px;
+      border-radius: 10px 10px 0 0;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      flex: 0 1 180px;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .tab:hover { background: var(--tab-hover); color: var(--ink); }
+    .tab.active {
+      background: var(--tab-active);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .tab-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tab-close {
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      opacity: 0.72;
+    }
+    .tab-close:hover { background: var(--tab-hover); opacity: 1; }
+    .newtab-btn {
+      width: 28px;
+      height: 28px;
+      margin-bottom: 3px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 19px;
+      line-height: 1;
+      cursor: pointer;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .newtab-btn:hover { background: var(--tab-hover); color: var(--ink); }
+
+    .navrow {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 45px;
+      padding: 0 8px;
+      background: var(--nav-bg);
+    }
+    .nav-btn {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      padding: 0;
+    }
+    .nav-btn:hover:not(:disabled) { background: var(--tab-hover); }
+    .nav-btn:disabled { opacity: 0.35; cursor: default; }
+    .omnibox {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--omnibox-bg);
+      border: 1px solid var(--line);
+    }
+    .omnibox:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .sec-icon {
+      display: inline-flex;
+      color: var(--ink-soft);
+      flex: 0 0 auto;
+    }
+    .sec-icon.is-https { color: var(--https); }
+    .url-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--ink);
+      font: 400 13px/1.2 inherit;
+    }
+  </style>
+</head>
+<body>
+  <div class="chrome-bar">
+    <div class="tabstrip">
+      <button type="button" class="back-app" id="btn-back-app" title="Επιστροφή στο MathGlass (Alt+W)">← MathGlass</button>
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <button type="button" class="newtab-btn" id="btn-newtab" title="Νέα καρτέλα" aria-label="Νέα καρτέλα">+</button>
+    </div>
+    <div class="navrow">
+      <button type="button" class="nav-btn" id="btn-back" title="Πίσω (Alt+Left)" aria-label="Πίσω">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button type="button" class="nav-btn" id="btn-fwd" title="Μπροστά (Alt+Right)" aria-label="Μπροστά">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button type="button" class="nav-btn" id="btn-reload" title="Ανανέωση (Ctrl+R)" aria-label="Ανανέωση">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <button type="button" class="nav-btn" id="btn-home" title="Αρχική mathematica.gr" aria-label="Αρχική">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      </button>
+      <form class="omnibox" id="omnibox-form" autocomplete="off">
+        <span class="sec-icon" id="sec-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </span>
+        <input type="text" class="url-input" id="url-input" placeholder="Πληκτρολογήστε διεύθυνση URL..." aria-label="Γραμμή διεύθυνσης">
+      </form>
+      <button type="button" class="nav-btn" id="btn-more" title="Περισσότερες επιλογές" aria-label="Μενού">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+      </button>
+    </div>
+    <div class="chrome-load-bar" aria-hidden="true"><div class="chrome-load-bar-fill"></div></div>
+  </div>
+  <script>
+    const api = window.mathglassForumChrome;
+    const chromeBar = document.querySelector('.chrome-bar');
+    const tabsEl = document.getElementById('tabs');
+    const backBtn = document.getElementById('btn-back');
+    const fwdBtn = document.getElementById('btn-fwd');
+    const reloadBtn = document.getElementById('btn-reload');
+    const urlInput = document.getElementById('url-input');
+    const secIcon = document.getElementById('sec-icon');
+    let lastReloadSeq = 0;
+    let pulseTimer = null;
+
+    document.getElementById('btn-back-app').addEventListener('click', () => api?.closeBrowser());
+    document.getElementById('btn-newtab').addEventListener('click', () => api?.newTab());
+    backBtn.addEventListener('click', () => api?.back());
+    fwdBtn.addEventListener('click', () => api?.forward());
+    reloadBtn.addEventListener('click', () => api?.reload());
+    document.getElementById('btn-home').addEventListener('click', () => api?.home());
+    document.getElementById('btn-more').addEventListener('click', () => api?.popupMenu());
+    document.getElementById('omnibox-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const raw = (urlInput.value || '').trim();
+      if (!raw) return;
+      api?.navigate(raw);
+      urlInput.blur();
+    });
+    urlInput.addEventListener('focus', () => {
+      try { urlInput.select(); } catch { }
+    });
+
+    api?.onState(state => {
+      if (!state) return;
+      document.documentElement.setAttribute('data-theme', state.theme === 'light' ? 'light' : 'dark');
+      backBtn.disabled = !state.canGoBack;
+      fwdBtn.disabled = !state.canGoForward;
+      const isLoading = Boolean(state.isLoading);
+      chromeBar?.classList.toggle('is-loading', isLoading);
+      reloadBtn.classList.toggle('is-loading', isLoading);
+      if (typeof state.reloadSeq === 'number' && state.reloadSeq > lastReloadSeq) {
+        lastReloadSeq = state.reloadSeq;
+        chromeBar?.classList.add('is-reload-pulse');
+        reloadBtn.classList.remove('is-pulse');
+        void reloadBtn.offsetWidth;
+        reloadBtn.classList.add('is-pulse');
+        clearTimeout(pulseTimer);
+        pulseTimer = setTimeout(() => {
+          chromeBar?.classList.remove('is-reload-pulse');
+          reloadBtn.classList.remove('is-pulse');
+        }, 440);
+      }
+      const curUrl = state.isBlank ? '' : (state.url || '');
+      if (document.activeElement !== urlInput) {
+        urlInput.value = curUrl;
+      }
+      const isHttps = /^https:\/\//i.test(curUrl);
+      secIcon.classList.toggle('is-https', isHttps);
+      secIcon.title = isHttps ? 'Ασφαλής σύνδεση HTTPS' : (state.isBlank ? 'Νέα καρτέλα' : 'Σύνδεση Web');
+
+      const frag = document.createDocumentFragment();
+      for (const t of (state.tabs || [])) {
+        const el = document.createElement('div');
+        el.className = 'tab' + (t.id === state.activeTabId ? ' active' : '');
+        el.setAttribute('role', 'tab');
+        el.setAttribute('aria-selected', String(t.id === state.activeTabId));
+        el.title = t.title || 'Νέα καρτέλα';
+
+        const title = document.createElement('span');
+        title.className = 'tab-title';
+        title.textContent = t.title || 'Νέα καρτέλα';
+
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'tab-close';
+        close.textContent = '×';
+        close.title = 'Κλείσιμο καρτέλας';
+        close.addEventListener('click', e => {
+          e.stopPropagation();
+          api?.closeTab(t.id);
+        });
+        el.addEventListener('click', () => api?.activateTab(t.id));
+        el.append(title, close);
+        frag.appendChild(el);
+      }
+      tabsEl.replaceChildren(frag);
+    });
+    api?.ready();
+  </script>
+</body>
+</html>

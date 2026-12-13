@@ -1,0 +1,8 @@
+{
+  "name": "MathGlass",
+  "description": "Σύνταξη εξισώσεων LaTeX & σημειωματάριο phpBB με ζωντανή προεπισκόπηση LaTeX (MathJax), αυτόματα άγκιστρα και εξαγωγή PNG/PDF/SVG.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

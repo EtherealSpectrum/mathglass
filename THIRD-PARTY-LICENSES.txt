@@ -1,0 +1,97 @@
+THIRD-PARTY LICENSES
+====================
+
+This application / browser extension includes the following open-source libraries and third-party media assets:
+
+1. MathJax (v3.2.2) & MathJax Computer Modern Font (v4.1.3)
+   https://www.mathjax.org/
+   Copyright (c) 2009-2025 The MathJax Consortium
+   Licensed under the Apache License, Version 2.0:
+   https://www.apache.org/licenses/LICENSE-2.0
+   (See lib/mathjax/LICENSE for the full Apache License 2.0 text.)
+
+2. KaTeX (v0.19.1)
+   https://katex.org/
+   Copyright (c) 2013-2020 Khan Academy and other contributors
+   Licensed under the MIT License.
+
+3. BusyTeX / TeX Live 2026 WASM (lib/busytex/)
+   https://github.com/TeXlyre/texlyre-busytex-build
+   Includes TeX Live, Expat (MIT), and Fontconfig components.
+   See lib/busytex/versions.txt and upstream component licenses.
+
+4. PDF.js (Mozilla)
+   https://mozilla.github.io/pdf.js/
+   Licensed under the Apache License, Version 2.0.
+
+5. html2canvas
+   https://html2canvas.hertzen.com/
+   Copyright (c) 2012 Niklas von Hertzen
+   Licensed under the MIT License.
+
+6. jsPDF
+   https://github.com/parallax/jsPDF
+   Copyright (c) 2010-2021 James Hall, https://github.com/MrRio/jsPDF
+   (c) 2015-2021 yWorks GmbH, https://www.yworks.com/
+   Licensed under the MIT License.
+
+7. Ambient Background Music (Pixabay Content License)
+   - assets/music/leberch-ambient-music.mp3
+     "Ambient - Ambient Music" by leberch
+     https://pixabay.com/music/ambient-ambient-ambient-music-595680/
+   - assets/music/universfield-ambient-space-background.mp3
+     "Ambient Space Background" by Universfield
+     https://pixabay.com/music/ambient-ambient-space-background-350710/
+   - assets/music/leberch-space-ambient.mp3
+     "Space Ambient" by leberch
+     https://pixabay.com/music/ambient-space-ambient-509783/
+
+8. Built-in Background Wallpapers (Pixabay Content License)
+   - assets/wallpapers/field-sunset-kite.jpg
+     Photo by xuanduongvan87
+     https://pixabay.com/photos/field-child-bike-kite-sunset-fun-6558125/
+   - assets/wallpapers/waterdrop-blue.jpg
+     Photo by sulox32
+     https://pixabay.com/photos/waterdrop-moment-water-pool-waves-2256201/
+   - assets/wallpapers/drop-green.jpg
+     Photo by Quadronet_Webdesign
+     https://pixabay.com/photos/drop-splash-impact-ripples-water-1004250/
+   - assets/wallpapers/motocross-sunset.jpg
+     Photo by ShiftGraphiX
+     https://pixabay.com/photos/sunset-silhouette-bike-sky-3102709/
+   - assets/wallpapers/rose-drops.jpg
+     Photo by AliceKeyStudio
+     https://pixabay.com/photos/rose-flower-dew-dewdrops-droplets-1642970/
+
+Pixabay Content License Notice (Items 7 & 8):
+   The audio tracks in assets/music/ and background photos in assets/wallpapers/
+   are used under the Pixabay Content License:
+   https://pixabay.com/service/license-summary/
+
+   IMPORTANT: These Pixabay media files are bundled strictly as integrated
+   background/ambience UI assets of the MathGlass application and are EXCLUDED
+   from the MIT License granted for the MathGlass source code. In accordance
+   with the Pixabay Content License, you may NOT extract, redistribute,
+   resell, or offer these audio or image files on a standalone basis.
+
+----------------------------------------------------------------------
+The MIT License (MIT) — Applies to MathGlass original source code & original assets
+(excluding third-party libraries in lib/ and Pixabay media in assets/music/ and assets/wallpapers/):
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above content notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

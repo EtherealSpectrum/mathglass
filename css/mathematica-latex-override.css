@@ -1,0 +1,416 @@
+/* MathGlass — Full LaTeX (MathJax SVG) Override Styles for mathematica.gr */
+
+.texintegr-katex.mg-math-override {
+  color: inherit !important;
+  display: inline-block;
+  vertical-align: middle;
+  line-height: normal;
+  padding: 3px 5px;
+  box-sizing: border-box;
+}
+
+.texintegr-katex.mg-math-override[data-display="true"],
+.mg-math-override.mg-tex-display {
+  display: block;
+  margin: 0.55em 0;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 6px 10px;
+  box-sizing: border-box;
+}
+
+.mg-math-override.mg-tex-inline {
+  display: inline-block;
+  vertical-align: middle;
+  line-height: normal;
+  padding: 3px 5px;
+  box-sizing: border-box;
+}
+
+.texintegr-katex.mg-math-override.mg-math-scroll-x,
+.mg-math-override.mg-math-scroll-x {
+  display: inline-block !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  vertical-align: middle;
+  padding: 4px 6px;
+  box-sizing: border-box;
+}
+
+.mg-math-override mjx-container[jax="SVG"] {
+  direction: ltr;
+  display: inline-block;
+  line-height: normal;
+  vertical-align: middle;
+  max-width: none;
+}
+
+.mg-math-override mjx-container[jax="SVG"][display="true"] {
+  display: block;
+  text-align: center;
+  margin: 0.45em auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 2px 0 4px;
+}
+
+.mg-math-override mjx-container[jax="SVG"] > svg {
+  overflow: visible;
+  min-height: 1px;
+  min-width: 1px;
+  max-width: none !important;
+  max-height: none !important;
+  vertical-align: middle;
+}
+
+/* Classic TeX (Computer Modern / latexrender-dvips look) */
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] {
+  font-size: 1em;
+  letter-spacing: 0;
+}
+
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] svg {
+  shape-rendering: geometricPrecision;
+}
+
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] svg g > path,
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] svg g > use {
+  stroke-width: 22;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] svg g[data-mml-node="merror"] path {
+  stroke-width: 0;
+}
+
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] svg rect {
+  stroke: none;
+}
+
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="classic"] svg text {
+  font-family: "Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, serif;
+}
+
+/* True Computer Modern (MathJax v4 + MathJaxModern / Latin Modern) */
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="cm"] svg {
+  shape-rendering: geometricPrecision;
+}
+
+.mg-math-override mjx-container[jax="SVG"][data-mg-engine="cm"] svg text {
+  font-family: "Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, serif;
+}
+
+/* KaTeX layout inside forum override */
+.mg-math-override[data-mg-engine="katex"] .mg-katex-host {
+  display: inline-block;
+  vertical-align: middle;
+  direction: ltr;
+}
+
+.mg-math-override[data-mg-engine="katex"] .mg-katex-host > .katex {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 1.21em;
+  line-height: normal;
+  max-width: none;
+  vertical-align: baseline;
+}
+
+.mg-math-override[data-mg-engine="katex"] .mg-katex-host svg {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.mg-math-override[data-mg-engine="katex"] .mg-katex-host > .katex-display {
+  display: block;
+  margin: 0.45em auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.25em 0;
+}
+
+.mg-math-override[data-mg-engine="katex"] .mg-katex-host > .katex-display > .katex {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 1.21em;
+  line-height: normal;
+}
+
+.mg-math-override[data-mg-engine="katex"]:not([data-display="true"]):not(.mg-tex-display) .katex-html > .katex-newline {
+  display: inline;
+  margin-left: 0.35em;
+}
+
+/* BusyTeX (pdfLaTeX WASM) layout inside forum override */
+.mg-math-override[data-mg-engine="busytex"] .mg-busytex-forum-host {
+  display: inline-block;
+  vertical-align: middle;
+  direction: ltr;
+  font-size: 1.21em;
+  line-height: normal;
+}
+
+.mg-math-override[data-mg-engine="busytex"] .mg-busytex-forum-host[data-busytex-display="1"] {
+  display: block;
+  font-size: 1.21em;
+  margin: 0.45em auto;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 2px 0 4px;
+}
+
+.mg-math-override[data-mg-engine="busytex"] .mg-busytex-forum-img {
+  display: inline-block !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.mg-math-override[data-mg-engine="busytex"][data-mg-busytex-pending="1"] {
+  opacity: 0.88;
+}
+
+.mg-busytex-pending-pill,
+.mg-busytex-fallback-note {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  background: rgba(148, 163, 184, 0.14);
+  color: inherit;
+  font-family: Consolas, "Cascadia Code", "DejaVu Sans Mono", monospace;
+  font-size: 0.88em;
+  line-height: 1.35;
+  vertical-align: middle;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mg-math-override .mg-tikz-host {
+  display: inline-block;
+  direction: ltr;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.mg-math-override[data-display="true"] .mg-tikz-host,
+.mg-math-override.mg-tex-display .mg-tikz-host {
+  display: block;
+  margin: 0.45em auto;
+  text-align: center;
+}
+
+.mg-math-override .mg-tikz-diagram {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.mg-math-override .mg-tikz-svg {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+  overflow: visible;
+}
+
+#mg-busytex-forum-progress {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 2147483645;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(19, 22, 31, 0.94);
+  color: #e2e8f0;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  will-change: auto;
+  font-family: "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  direction: ltr;
+  pointer-events: none;
+}
+
+#mg-busytex-forum-progress.is-visible {
+  display: inline-flex;
+}
+
+#mg-busytex-forum-progress .mg-btp-label {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#mg-busytex-forum-progress .mg-btp-track {
+  width: 68px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#mg-busytex-forum-progress .mg-btp-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: #8b7bff;
+  transition: width 0.14s ease;
+}
+
+#mg-busytex-forum-progress.is-ready {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+
+#mg-busytex-forum-progress.is-ready .mg-btp-fill {
+  background: #22c55e;
+}
+
+#mg-busytex-forum-progress.is-error {
+  border-color: rgba(248, 113, 113, 0.48);
+  color: #fca5a5;
+}
+
+#mg-busytex-forum-progress.is-error .mg-btp-fill {
+  background: #f87171;
+}
+
+/* Hide any residual KaTeX DOM fragments if a race occurred before override */
+.mg-math-override:not([data-mg-engine="katex"]) .katex,
+.mg-math-override:not([data-mg-engine="katex"]) .katex-error {
+  display: none !important;
+}
+
+.mg-math-override {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mg-math-override:hover,
+.mg-math-override.mg-source-active {
+  background-color: rgba(139, 123, 255, 0.14);
+  box-shadow: 0 0 0 2px rgba(139, 123, 255, 0.28);
+}
+
+.mg-math-override.mg-source-copied {
+  background-color: rgba(34, 197, 94, 0.16);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.48);
+}
+
+#mg-source-popup {
+  position: fixed;
+  z-index: 2147483646;
+  width: max-content;
+  min-width: 0;
+  max-width: min(440px, calc(100vw - 16px));
+  max-height: min(320px, calc(100vh - 16px));
+  overflow: visible;
+  overscroll-behavior: contain;
+  padding: 0;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  color: #eceef2;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  display: none;
+  box-sizing: border-box;
+  text-align: left;
+  direction: ltr;
+}
+
+#mg-source-popup.active {
+  display: block;
+}
+
+#mg-source-popup.is-copied .mg-src-code {
+  border-color: rgba(34, 197, 94, 0.62);
+}
+
+#mg-source-popup .mg-src-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 0;
+  max-width: 100%;
+}
+
+#mg-source-popup .mg-src-code {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(14, 17, 25, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  color: #f8fafc;
+  font-family: Consolas, "Cascadia Code", "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.14s ease;
+}
+
+#mg-source-popup .mg-src-copied-toast {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(15, 42, 28, 0.86);
+  border: 1px solid rgba(34, 197, 94, 0.52);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+  color: #86efac;
+  font-size: 11px;
+  font-weight: 600;
+  width: fit-content;
+}
+
+#mg-source-popup.is-copied .mg-src-copied-toast {
+  display: inline-flex;
+}
+
+html[data-mg-forum-override="off"] #mg-source-popup,
+html[data-mg-forum-override="off"] #mg-busytex-forum-progress {
+  display: none !important;
+}
+

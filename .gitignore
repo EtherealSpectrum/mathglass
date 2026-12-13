@@ -1,0 +1,77 @@
+# Dependencies
+node_modules/
+desktop/node_modules/
+mobile/node_modules/
+bun.lock
+bun.lockb
+.npm/
+.eslintcache
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Signing keys & certificates
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.pem
+*.key
+
+# Build, bundle & release artifacts
+dist/
+build/
+desktop/dist/
+desktop/.bundle/
+mobile/www/
+mobile/dist/
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/capacitor-cordova-android-plugins/
+mobile/android/capacitor.settings.gradle
+mobile/android/app/capacitor.build.gradle
+mobile/android/app/src/main/assets/
+mobile/android/local.properties
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.apk
+*.aab
+*.zip
+*.blockmap
+
+# Third-party bundled Pixabay media & runtime user uploads
+# (Excluded from public Git repos to comply with Pixabay Content License)
+assets/*
+!assets/music/
+assets/music/*
+!assets/music/custom/
+assets/music/custom/*
+!assets/music/custom/.gitkeep
+!assets/wallpapers/
+assets/wallpapers/*
+!assets/wallpapers/custom/
+assets/wallpapers/custom/*
+!assets/wallpapers/custom/.gitkeep
+
+# Temporary uploaded attachments & generated preview assets
+public/assets/
+
+# Logs, IDE & OS metadata
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.iml
+.aistudio/

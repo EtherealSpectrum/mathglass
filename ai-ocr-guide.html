@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Αναλυτικός Οδηγός AI &amp; OCR — MathGlass v4.0.0</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111319;
+      --card: #191d27;
+      --card-2: #202634;
+      --line: rgba(255, 255, 255, 0.11);
+      --ink: #eef2ff;
+      --ink-soft: #b2bbd1;
+      --accent: #8b7bff;
+      --accent-soft: rgba(139, 123, 255, 0.14);
+      --ok: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, rgba(139, 123, 255, 0.12), transparent 45%), var(--bg);
+      color: var(--ink);
+      line-height: 1.68;
+      padding: 28px 16px 64px;
+    }
+    .wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    header.hero {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px 26px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(139, 123, 255, 0.35);
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 25px;
+      line-height: 1.25;
+    }
+    header p {
+      margin: 0;
+      color: var(--ink-soft);
+      font-size: 14.5px;
+    }
+    section.card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 22px 26px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18.5px;
+      color: var(--ink);
+    }
+    h3 {
+      margin: 16px 0 8px;
+      font-size: 15px;
+      color: var(--ink);
+    }
+    p, li {
+      color: var(--ink-soft);
+      font-size: 14px;
+    }
+    p { margin: 8px 0; }
+    strong, b { color: var(--ink); }
+    ul, ol {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--card-2);
+      color: #d6dcff;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--line);
+    }
+    pre {
+      margin: 8px 0 6px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: #0b0d12;
+      border: 1px solid var(--line);
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .subbox {
+      background: var(--card-2);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 15px 17px;
+    }
+    .subbox h3 { margin-top: 0; color: var(--ink); }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .btn-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(139, 123, 255, 0.4);
+      background: var(--accent-soft);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .btn-link:hover {
+      border-color: var(--accent);
+      background: rgba(139, 123, 255, 0.24);
+    }
+    .note-ok, .note-warn {
+      padding: 11px 14px;
+      border-radius: 8px;
+      color: var(--ink);
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
+    .note-ok {
+      border-left: 3px solid var(--ok);
+      background: rgba(52, 211, 153, 0.08);
+    }
+    .note-warn {
+      border-left: 3px solid var(--warn);
+      background: rgba(251, 191, 36, 0.08);
+    }
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .toc a {
+      font-size: 12.5px;
+      color: #c8cef0;
+      text-decoration: none;
+      background: var(--card-2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 4px 10px;
+    }
+    .toc a:hover {
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+    table.faq {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13.5px;
+    }
+    table.faq th, table.faq td {
+      border: 1px solid var(--line);
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+      color: var(--ink-soft);
+    }
+    table.faq th {
+      background: var(--card-2);
+      color: var(--ink);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="badge">MathGlass v4.0.0 · Εφαρμογή Web · Αναλυτικός Οδηγός</div>
+      <h1>Βοηθός AI &amp; Σάρωση OCR στο MathGlass</h1>
+      <p>
+        Πλήρης, πρακτικός οδηγός βήμα-βήμα για να στήσετε και να χρησιμοποιήσετε τον <strong>Βοηθό AI</strong>
+        και το <strong>OCR Μαθηματικών</strong> στο MathGlass Web — χωρίς τεχνικές γνώσεις.
+      </p>
+      <div class="toc" aria-label="Περιεχόμενα οδηγού">
+        <a href="#where">1. Πού διατίθενται</a>
+        <a href="#setup">2. Τοπική εγκατάσταση (Βήμα-βήμα)</a>
+        <a href="#enable">3. Ενεργοποίηση &amp; Κουμπιά</a>
+        <a href="#ai-usage">4. Χρήση Βοηθού AI</a>
+        <a href="#ocr-usage">5. Χρήση OCR</a>
+        <a href="#faq">6. Επίλυση προβλημάτων</a>
+      </div>
+    </header>
+
+    <section class="card" id="where">
+      <h2>1. Πού διατίθενται το AI και το OCR;</h2>
+      <p>
+        Οι λειτουργίες <strong>AI</strong> και <strong>OCR</strong> επικοινωνούν με το <strong>Google Gemini API</strong>
+        μέσω του τοπικού διακομιστή Node.js (<code>server.js</code>), ώστε το προσωπικό σας κλειδί API να
+        παραμένει ασφαλές στον υπολογιστή σας και να μην εκτίθεται ποτέ στον browser.
+      </p>
+      <div class="note-warn">
+        <strong>Διαθεσιμότητα ανά πλατφόρμα:</strong> Ο Βοηθός AI και το OCR διατίθενται
+        <strong>αποκλειστικά στην Εφαρμογή Web</strong> (όταν ανοίγετε το MathGlass από τον διακομιστή,
+        π.χ. <code>http://localhost:3000</code>). Από τις εκδόσεις <strong>Web Extension</strong>,
+        <strong>Desktop (.exe)</strong> και <strong>Android (.apk)</strong> έχουν αφαιρεθεί πλήρως.
+      </div>
+    </section>
+
+    <section class="card" id="setup">
+      <h2>2. Πώς να τα βάλετε σε λειτουργία τοπικά (Βήμα-βήμα)</h2>
+      <p>Θα χρειαστείτε μόνο δύο πράγματα: το <strong>Node.js</strong> (τρέχει τον διακομιστή του MathGlass) και ένα προσωπικό <strong>κλειδί Gemini API</strong> από τη Google.</p>
+
+      <h3>Βήμα Α: Εγκατάσταση Node.js (μόνο την πρώτη φορά)</h3>
+      <ol>
+        <li>Κατεβάστε και εγκαταστήστε την έκδοση <strong>LTS</strong> από τη σελίδα <a class="btn-link" href="https://nodejs.org/" target="_blank" rel="noopener noreferrer" style="padding:2px 8px;font-size:12.5px;">nodejs.org ↗</a> (σε Windows 11, macOS ή Linux).</li>
+        <li>Κατεβάστε ή αποσυμπιέστε τον φάκελο του πηγαίου κώδικα του MathGlass σε ένα μόνιμο σημείο (π.χ. στα <em>Έγγραφα</em>).</li>
+      </ol>
+
+      <h3>Βήμα Β: Απόκτηση προσωπικού Gemini API Key</h3>
+      <ol>
+        <li>Ανοίξτε το <a class="btn-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="padding:2px 8px;font-size:12.5px;">Google AI Studio ↗</a> και συνδεθείτε με τον λογαριασμό σας Google.</li>
+        <li>Πατήστε <strong>Create API key</strong> (Δημιουργία κλειδιού API) και αντιγράψτε τη συμβολοσειρά που θα εμφανιστεί. <em>Φυλάξτε την ιδιωτική και μην τη μοιράζεστε δημόσια.</em></li>
+      </ol>
+
+      <h3>Βήμα Γ: Ρύθμιση αρχείου <code>.env</code> &amp; εκκίνηση (Windows 11 / macOS / Linux)</h3>
+      <ol>
+        <li>Ανοίξτε ένα παράθυρο τερματικού (<strong>PowerShell</strong> στα Windows 11, ή Terminal σε macOS/Linux) μέσα στον κύριο φάκελο του MathGlass (εκεί που βρίσκεται το αρχείο <code>server.js</code>).</li>
+        <li>Την πρώτη φορά, εγκαταστήστε τις βιβλιοθήκες του διακομιστή:
+          <pre>npm install</pre>
+        </li>
+        <li>Δημιουργήστε το αρχείο <strong><code>.env</code></strong> στον ίδιο φάκελο με το κλειδί σας:
+          <br><strong>Στα Windows 11 (PowerShell)</strong> — προτείνεται αυτή η εντολή ώστε τα Windows να μην το αποθηκεύσουν κατά λάθος ως <code>.env.txt</code>:
+          <pre>Set-Content -Path .env -Value "GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ_ΕΔΩ"</pre>
+          <strong>Σε macOS / Linux</strong> (ή αν προτιμάτε να αντιγράψετε το <code>.env.example</code> σε <code>.env</code>):
+          <pre>PORT=3000
+GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ_ΕΔΩ</pre>
+          <em>Σημείωση: Από την έκδοση v4.0.0 το <code>npm start</code> διαβάζει αυτόματα το <code>.env</code> στην εκκίνηση.</em>
+        </li>
+        <li>Εκκινήστε την εφαρμογή Web:
+          <pre>npm start</pre>
+          Αφήστε αυτό το παράθυρο τερματικού <strong>ανοιχτό</strong> όσο εργάζεστε στο MathGlass.</li>
+        <li>Ανοίξτε τον browser σας στη διεύθυνση:
+          <pre>http://localhost:3000</pre>
+        </li>
+      </ol>
+
+      <div class="note-ok">
+        <strong>Χρήση από κινητό ή tablet στο ίδιο Wi-Fi (προαιρετικό):</strong>
+        Εφόσον τρέχει το <code>npm start</code> στον υπολογιστή σας, μπορείτε να ανοίξετε το MathGlass Web
+        και από τον browser του κινητού στο ίδιο οικιακό δίκτυο πληκτρολογώντας <code>http://&lt;ΤΟΠΙΚΗ_IP_ΥΠΟΛΟΓΙΣΤΗ&gt;:3000</code>
+        (στα Windows βρίσκετε την τοπική IPv4 διεύθυνση με την εντολή <code>ipconfig</code> στο τερματικό).
+        Επιτρέψτε την πρόσβαση στο Windows Defender Firewall για ιδιωτικά δίκτυα αν ζητηθεί.
+      </div>
+    </section>
+
+    <section class="card" id="enable">
+      <h2>3. Ενεργοποίηση &amp; Θέση Κουμπιών στο MathGlass Web</h2>
+      <p>
+        Για να παραμένει καθαρή η διεπαφή για όσους δεν χρησιμοποιούν AI, τα κουμπιά ξεκινούν <strong>κρυμμένα</strong>:
+      </p>
+      <ol>
+        <li>Πατήστε το γρανάζι <strong>Ρυθμίσεις</strong> στην επάνω μπάρα (ή <code>Alt + S</code>).</li>
+        <li>Κατεβείτε στην ενότητα <strong>«Λειτουργίες AI &amp; OCR»</strong>.</li>
+        <li>Ενεργοποιήστε ξεχωριστά τον διακόπτη που θέλετε:
+          <ul>
+            <li><strong>Βοηθός AI (LaTeX &amp; Επίλυση):</strong> Εμφανίζει το κουμπί <strong><code>AI</code></strong> στην κάτω μπάρα του <em>Editor LaTeX</em> (δίπλα στο «Εκκαθάριση») και το <strong><code>✦ AI</code></strong> στην κάτω αριστερή μπάρα του <em>Σημειωματάριου phpBB</em> (δίπλα στο «+ Έκφραση»).</li>
+            <li><strong>Σάρωση OCR (Εικόνα → LaTeX):</strong> Εμφανίζει το κουμπί <strong><code>OCR</code></strong> στην κάτω μπάρα του <em>Editor LaTeX</em> και στο <em>Σημειωματάριο phpBB</em>.</li>
+          </ul>
+        </li>
+        <li>Η επιλογή σας αποθηκεύεται αυτόματα, συμπεριλαμβάνεται στην <em>Εξαγωγή / Εισαγωγή JSON</em> και επανέρχεται με την <em>Επαναφορά Προεπιλογών</em>.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>4 &amp; 5. Αναλυτική χρήση των δύο εργαλείων</h2>
+      <div class="grid-2">
+        <div class="subbox" id="ai-usage">
+          <h3>✦ Βοηθός AI (Editor &amp; Σημειωματάριο)</h3>
+          <ul>
+            <li><strong>4 επιλογές λειτουργίας:</strong>
+              <ul>
+                <li><em>Μετατροπή σε LaTeX:</em> Π.χ. «Γράψε τον τύπο της ολοκλήρωσης κατά μέρη» ή περιγραφή ελληνικής εκφώνησης.</li>
+                <li><em>Επίλυση:</em> Βήμα-βήμα λύση της εξίσωσης/άσκησης με καθαρά βήματα.</li>
+                <li><em>Διόρθωση:</em> Εντοπίζει λάθος αγκύλες, εντολές ή συντακτικά σφάλματα LaTeX.</li>
+                <li><em>Επεξήγηση:</em> Αναλύει στα ελληνικά τι εκφράζει ένας μαθηματικός τύπος.</li>
+              </ul>
+            </li>
+            <li><strong>Συμπερίληψη τρέχοντος κειμένου:</strong> Όταν είναι τσεκαρισμένο, στέλνει αυτόματα την τρέχουσα εξίσωση του Editor ή το κείμενο του Σημειωματάριου μαζί με την εντολή σας.</li>
+            <li><strong>Γρήγορη εκτέλεση:</strong> Πατήστε <code>Ctrl + Enter</code> μέσα στο πλαίσιο κειμένου ή το κουμπί <em>Εκτέλεση AI</em>.</li>
+            <li><strong>Επεξεργασία &amp; προεπισκόπηση:</strong> Το αποτέλεσμα εμφανίζεται σε επεξεργάσιμο πλαίσιο μαζί με ζωντανή απόδοση KaTeX/MathJax.</li>
+            <li><strong>Εισαγωγή:</strong> Επιλέξτε <em>Αντιγραφή</em>, <em>Εισαγωγή στον κέρσορα</em> ή <em>Αντικατάσταση</em> (διατηρείται κανονικά το <code>Ctrl + Z</code>).</li>
+          </ul>
+        </div>
+        <div class="subbox" id="ocr-usage">
+          <h3>OCR Μαθηματικών (Εικόνα → LaTeX)</h3>
+          <ul>
+            <li><strong>4 τρόποι εισαγωγής εικόνας (PNG, JPEG, WebP, GIF έως 10 MB):</strong>
+              <ul>
+                <li><strong>Σύρσιμο &amp; απόθεση</strong> (Drag &amp; Drop) πάνω στο πλαίσιο.</li>
+                <li><strong>Επικόλληση με <code>Ctrl + V</code>:</strong> Πάρτε στιγμιότυπο οθόνης (π.χ. στα Windows με <code>Win + Shift + S</code>) και πατήστε <code>Ctrl + V</code> μέσα στο παράθυρο OCR.</li>
+                <li><strong>Επιλογή αρχείου…</strong> από τον υπολογιστή.</li>
+                <li><strong>Κάμερα / Σάρωση</strong> (ιδανικό από κινητό/tablet για χειρόγραφες σημειώσεις ή βιβλία).</li>
+              </ul>
+            </li>
+            <li><strong>Προαιρετική υπόδειξη:</strong> Π.χ. <em>«Κράτησε τα ελληνικά κείμενα»</em> ή <em>«Μόνο το τελικό σύστημα»</em>.</li>
+            <li><strong>Αυτόματη προσαρμογή εξόδου:</strong> Στον <em>Editor LaTeX</em> παράγει καθαρό κώδικα LaTeX· στο <em>Σημειωματάριο phpBB</em> αποδίδει πεζό + <code>[tex]...[/tex]</code> έτοιμο για το <code>mathematica.gr</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="faq">
+      <h2>6. Συχνές ερωτήσεις &amp; Επίλυση προβλημάτων</h2>
+      <table class="faq">
+        <thead>
+          <tr>
+            <th>Πρόβλημα / Ερώτηση</th>
+            <th>Αιτία &amp; Τι να κάνετε</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Μήνυμα ότι λείπει το <code>GEMINI_API_KEY</code></strong></td>
+            <td>Ελέγξτε ότι το αρχείο ονομάζεται ακριβώς <code>.env</code> (όχι <code>.env.txt</code>) στον φάκελο του <code>server.js</code> και περιέχει <code>GEMINI_API_KEY=το_κλειδί_σας</code> χωρίς επιπλέον κενά. Κλείστε το τερματικό με <code>Ctrl + C</code> και τρέξτε ξανά <code>npm start</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Η σελίδα <code>http://localhost:3000</code> δεν ανοίγει</strong></td>
+            <td>Ο τοπικός διακομιστής πρέπει να τρέχει σε ανοιχτό παράθυρο τερματικού με την εντολή <code>npm start</code>. Αν κλείσατε το παράθυρο, ανοίξτε το ξανά και εκτελέστε <code>npm start</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Σφάλμα ορίου αιτημάτων (429 / Quota exceeded)</strong></td>
+            <td>Το δωρεάν επίπεδο του Google AI Studio έχει όριο αιτημάτων ανά λεπτό. Περιμένετε 20–30 δευτερόλεπτα και δοκιμάστε ξανά.</td>
+          </tr>
+          <tr>
+            <td><strong>Γιατί δεν εμφανίζονται στην Επέκταση, στο Desktop (.exe) ή στο Android (.apk);</strong></td>
+            <td>Για μέγιστη ασφάλεια κλειδιού API και απλότητα, οι λειτουργίες AI &amp; OCR έχουν αφαιρεθεί από αυτές τις εκδόσεις και προσφέρονται αποκλειστικά μέσω της Εφαρμογής Web (<code>server.js</code>).</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="links">
+        <a class="btn-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Λήψη Κλειδιού στο Google AI Studio ↗</a>
+        <a class="btn-link" href="https://ai.google.dev/gemini-api/docs" target="_blank" rel="noopener noreferrer">Τεκμηρίωση Gemini API ↗</a>
+        <a class="btn-link" href="https://github.com/EtherealSpectrum/mathglass#ai-ocr" target="_blank" rel="noopener noreferrer">Σελίδα Έργου MathGlass (GitHub) ↗</a>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

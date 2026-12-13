@@ -1,0 +1,23 @@
+{
+  "busytex.wasm": {
+    "size": 32507525,
+    "sha256": "8d1988fc58cd1611c3cbd6bd986c3e607e5ff44f1d94252207ff7aae4cee72e0",
+    "parts": [
+      "busytex.wasm.part00",
+      "busytex.wasm.part01"
+    ],
+    "remoteUrl": "https://texlyre.github.io/texlyre-busytex/core/busytex/busytex.wasm"
+  },
+  "texlive-basic.data": {
+    "size": 92785062,
+    "sha256": "ccb35d98d77cbaf988e1481f8538709f72166196785cf6b8785eabe6c8fb2993",
+    "parts": [
+      "texlive-basic.data.part00",
+      "texlive-basic.data.part01",
+      "texlive-basic.data.part02",
+      "texlive-basic.data.part03",
+      "texlive-basic.data.part04"
+    ],
+    "remoteUrl": "https://texlyre.github.io/texlyre-busytex/core/busytex/texlive-basic.data"
+  }
+}

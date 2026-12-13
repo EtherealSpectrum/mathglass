@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Nikitas
+Copyright (c) 2026 EtherealSpectrum
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Third-Party & Media Assets Scope:
+The MIT License above applies to the original MathGlass source code and original
+application assets. Bundled third-party libraries (in lib/) and built-in media
+assets (Pixabay audio in assets/music/ and Pixabay photos in assets/wallpapers/)
+are excluded from this MIT grant and remain governed by their respective
+licenses as detailed in THIRD-PARTY-LICENSES.txt (including the Pixabay Content
+License prohibition on standalone redistribution or resale).

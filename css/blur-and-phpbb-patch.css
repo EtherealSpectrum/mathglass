@@ -1,0 +1,119 @@
+/* ============================================================
+   Εφέ Θολώματος ("Τζαμαρία") — Ενιαίο GPU Pass χωρίς διπλό θόλωμα
+   (Το floating-panel.js θολώνει το εξωτερικό container μία φορά·
+    η ταπετσαρία θολώνει εκτός οθόνης στο #mg-wallpaper-canvas·
+    μόνο ενεργά αναδυόμενα μενού κλικ εκτός floating-panel φέρουν ελαφρύ backdrop-filter)
+   ============================================================ */
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] #settings-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] #recent-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] #wallpaper-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] #music-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] .export-menu.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] .phpbb-dropdown-menu.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] .layout-picker.open .layout-menu,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] .modal-overlay.active .modal-content,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"] .mg-update-banner.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] #settings-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] #recent-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] #wallpaper-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] #music-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] .export-menu.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] .phpbb-dropdown-menu.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] .layout-picker.open .layout-menu,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] .modal-overlay.active .modal-content,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"] .mg-update-banner.active {
+  -webkit-backdrop-filter: blur(min(var(--mg-overlay-blur-px, 10px), 10px)) !important;
+  backdrop-filter: blur(min(var(--mg-overlay-blur-px, 10px), 10px)) !important;
+  will-change: auto;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  isolation: isolate;
+  contain: layout style;
+}
+
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-transparent="true"][data-blur="true"][data-blur-dragging="true"] #settings-popup.active,
+:root:not([data-desktop="true"]):not([data-floating-panel="true"])[data-custom-wallpaper="true"][data-blur="true"][data-blur-dragging="true"] #settings-popup.active {
+  will-change: backdrop-filter;
+}
+
+:root[data-transparent="true"][data-theme-locked="true"] .standalone-header {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* Τα κύρια πάνελ, scroll panes, hover popups, autocomplete, onboarding/modals και το floating panel δεν κάνουν ποτέ backdrop-filter */
+.standalone-header,
+.toolbars-container,
+.toolbar-search-bar,
+.phpbb-toolbar,
+#latex-highlight-wrap,
+#notepad-highlight-wrap,
+.resizer,
+.preview-outer,
+.notepad-preview-outer,
+#notepad-preview-outer,
+footer,
+.notepad-footer,
+#panel-popup,
+.latex-ac-popup,
+.mg-tut-backdrop--full,
+.mg-tut-card,
+.mg-font-backdrop,
+.mg-font-card,
+.mg-oobe-backdrop,
+.mg-oobe-card,
+.mg-kbd-cb-menu-overlay,
+.mg-kbd-cb-modal-overlay,
+.mg-chrome-browser,
+:root[data-desktop="true"] .panel-popup,
+:root[data-desktop="true"] .export-menu,
+:root[data-desktop="true"] .phpbb-dropdown-menu,
+:root[data-desktop="true"] .layout-menu,
+:root[data-desktop="true"] .modal-content,
+:root[data-desktop="true"] .mg-update-banner,
+:root[data-floating-panel="true"] .panel-popup,
+:root[data-floating-panel="true"] .export-menu,
+:root[data-floating-panel="true"] .phpbb-dropdown-menu,
+:root[data-floating-panel="true"] .layout-menu,
+:root[data-floating-panel="true"] .modal-content,
+:root[data-floating-panel="true"] .mg-update-banner,
+:root[data-blur="false"] .panel-popup,
+:root[data-blur="false"] .export-menu,
+:root[data-blur="false"] .phpbb-dropdown-menu,
+:root[data-blur="false"] .layout-menu,
+:root[data-blur="false"] .modal-content,
+:root[data-blur="false"] .mg-update-banner {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  will-change: auto;
+}
+
+:root[data-floating-panel="true"][data-transparent="true"] .panel-popup,
+:root[data-floating-panel="true"][data-transparent="true"] .export-menu,
+:root[data-floating-panel="true"][data-transparent="true"] .phpbb-dropdown-menu,
+:root[data-floating-panel="true"][data-transparent="true"] .layout-menu,
+:root[data-floating-panel="true"][data-transparent="true"] .latex-ac-popup,
+:root[data-floating-panel="true"][data-transparent="true"] .modal-content {
+  background: rgba(var(--panel-rgb), max(0.88, var(--panel-alpha, 1))) !important;
+}
+
+/* Standalone Web Mode: διατηρεί το θέμα φόντου ώστε το κείμενο να παραμένει ευανάγνωστο */
+:root[data-web-standalone="true"] {
+  background: var(--bg) !important;
+  background-color: var(--bg) !important;
+}
+
+:root[data-web-standalone="true"][data-custom-wallpaper="true"],
+:root[data-web-standalone="true"][data-custom-wallpaper="true"] body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+:root[data-web-standalone="true"][data-transparent="true"]:not([data-custom-wallpaper="true"]) body.notepad-open.notepad-reader-mode #notepad-preview-outer,
+:root[data-web-standalone="true"][data-transparent="true"]:not([data-custom-wallpaper="true"]) body:not(.notepad-open).editor-reader-mode .preview-outer {
+  background: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
+  background-color: rgba(var(--renderer-rgb), var(--panel-alpha, 1)) !important;
+}
+
