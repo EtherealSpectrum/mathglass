@@ -1,4 +1,4 @@
-import { translateLatexErrorToGreek, extractLatexErrorPosition, locateLatexErrorOffset } from '../errors.js';
+import { translateLatexErrorToGreek, locateLatexErrorOffset } from '../errors.js';
 import { EXTENSIBLE_ARROW_DEFS, GREEK_UNICODE_MAP } from './greek-map.js';
 
 export const BASE_FONT_PT = 10;
@@ -210,7 +210,7 @@ export function buildBusyTexDocument(rawTex, options = {}) {
       '\\end{document}',
       '',
     ].join('\n');
-    return { texDocument: doc, userStartLine: userLineOffset + 5, processed };
+    return { texDocument: doc, userStartLine: userLineOffset + 6 + (useColor ? 1 : 0), processed };
   }
 
   const trailingLineComment = /(?:^|\n)(?:[^%\n\\]|\\.)*%[^\n]*$/.test(processed);
@@ -237,31 +237,343 @@ export function buildBusyTexDocument(rawTex, options = {}) {
   return { texDocument: doc, userStartLine: userLineOffset + 2, processed };
 }
 
-export function parseBusyTexLogError(logText, rawTex) {
-  const log = String(logText || '');
+function extractPrimaryBusyTexLogSection(logText) {
+  const raw = String(logText || '');
+  const sections = [];
+  const logRe = /(?:^|\r?\n)LOG:\r?\n([\s\S]*?)(?=\r?\n==\r?\nSTDOUT:|$)/g;
+  let m;
+  while ((m = logRe.exec(raw)) !== null) {
+    sections.push(m[1]);
+  }
+  for (let i = sections.length - 1; i >= 0; i--) {
+    if (/^!\s+/m.test(sections[i])) return sections[i];
+  }
+  return sections.length > 0 ? sections[sections.length - 1] : raw;
+}
+
+function getLineOffsets(text) {
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i === text.length || text[i] === '\n') {
+      const rawEnd = (i > start && text[i - 1] === '\r') ? i - 1 : i;
+      lines.push({ start, end: rawEnd, text: text.slice(start, rawEnd) });
+      start = i + 1;
+    }
+  }
+  return lines;
+}
+
+function resolveBusyTexLineRange(src, logLineNum, docMeta) {
+  if (!Number.isFinite(logLineNum) || logLineNum < 1 || !src) return null;
+  const srcLines = getLineOffsets(src);
+  if (docMeta && typeof docMeta.userStartLine === 'number' && typeof docMeta.processed === 'string') {
+    const relIdx = logLineNum - docMeta.userStartLine;
+    if (relIdx < 0) return null;
+    const procLines = docMeta.processed.split('\n');
+    if (relIdx >= procLines.length) return null;
+    if (srcLines.length === procLines.length) {
+      return srcLines[relIdx];
+    }
+    let srcStartIdx = 0;
+    if (
+      srcLines.length > 0 &&
+      /^(?:\\\[|\\\()\s*$/.test(srcLines[0].text.trim()) &&
+      !/^(?:\\\[|\\\()/.test(procLines[0] || '')
+    ) {
+      srcStartIdx = 1;
+    }
+    if (procLines[relIdx].trim() !== '') {
+      let targetOrdinal = 0;
+      for (let i = 0; i <= relIdx; i++) {
+        if (procLines[i].trim() !== '') targetOrdinal++;
+      }
+      let seen = 0;
+      for (let j = srcStartIdx; j < srcLines.length; j++) {
+        if (srcLines[j].text.trim() !== '') {
+          seen++;
+          if (seen === targetOrdinal) return srcLines[j];
+        }
+      }
+    }
+    return srcLines[Math.min(srcLines.length - 1, srcStartIdx + relIdx)] || null;
+  }
+  if (/\\begin\{document\}/.test(src) && logLineNum <= srcLines.length) {
+    return srcLines[logLineNum - 1];
+  }
+  return null;
+}
+
+function extractTagContext(block, tagName) {
+  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const startRe = new RegExp(`^<${escaped}>[ \\t]*([^\\r\\n]*)`, 'm');
+  const m = startRe.exec(block);
+  if (!m) return null;
+
+  const afterHeader = block.slice(m.index + m[0].length);
+  const lines = [m[1] || ''];
+  const lineRe = /\r?\n([^\r\n]*)/g;
+  let lm;
+  while ((lm = lineRe.exec(afterHeader)) !== null) {
+    const line = lm[1];
+    if (/^(?:<[a-z *]+>|l\.\d+|!\s|Here is how much)/.test(line)) break;
+    if (lines.length === 1 && !lines[0].trim() && !/^[ \t]+/.test(line)) break;
+    lines.push(line);
+    if (lines.length >= 6) break;
+  }
+
+  let splitIdx = -1;
+  for (let i = 1; i < lines.length; i++) {
+    if (/^[ \t]{10,}\S/.test(lines[i])) {
+      splitIdx = i;
+      break;
+    }
+  }
+
+  if (splitIdx !== -1) {
+    const beforeLines = lines.slice(0, splitIdx).map(l => l.trimEnd()).filter(Boolean);
+    const afterText = lines.slice(splitIdx).map(l => l.trim()).filter(Boolean).join(' ');
+    const before = beforeLines.length > 0 ? beforeLines[beforeLines.length - 1] : '';
+    const fullBefore = beforeLines.join('\n');
+    return {
+      before,
+      fullBefore,
+      after: afterText,
+      hasSplitAfter: Boolean(before.trim() && afterText && !isWrapperOnlyText(afterText)),
+    };
+  }
+
+  const line1 = (lines[0] || '').trimEnd();
+  const rest = lines.slice(1).map(l => l.trim()).filter(Boolean);
+  const before = line1.trim() ? line1 : (rest[0] || '');
+  const fullBefore = lines.map(l => l.trimEnd()).filter(Boolean).join('\n');
+  const hasSplitAfter = tagName !== 'argument' && Boolean(line1.trim() && rest.length > 0 && !isWrapperOnlyText(rest.join(' ')));
+  return { before, fullBefore, after: rest.join(' '), hasSplitAfter };
+}
+
+function cleanBusyTexContextPrefix(rawCtx) {
+  let s = String(rawCtx || '').trimStart();
+  s = s.replace(/^\.\.\./, '');
+  s = s.replace(/^\\scalebox\{[^}]*\}\s*\{/, '');
+  s = s.replace(/^\\begin\{minipage\}\{[^}]*\}\s*/, '');
+  s = s.replace(/^\{?\\color\[rgb\]\{[^}]+\}\s*/, '');
+  if (/^\$\\displaystyle\b/.test(s)) {
+    s = s.replace(/^\$\\displaystyle[ \t]*/, '');
+  } else if (/^\$/.test(s)) {
+    s = s.slice(1);
+  }
+  return s.replace(/^\.\.\./, '').trimStart();
+}
+
+function stripBusyTexWrapperSuffix(str) {
+  let s = String(str || '').trimEnd();
+  let prev;
+  do {
+    prev = s;
+    s = s
+      .replace(/\s*\\end\{(?:document|minipage)\}$/, '')
+      .replace(/\}%$/, '')
+      .replace(/\$\}?$/, '')
+      .trimEnd();
+  } while (s !== prev);
+  return s;
+}
+
+function isWrapperOnlyText(str) {
+  const s = stripBusyTexWrapperSuffix(cleanBusyTexContextPrefix(str));
+  return s.length === 0;
+}
+
+function isStructuralCloserText(str) {
+  const s = String(str || '').trim();
+  return !s || /^(?:\\end\{[^}]+\}|[%}\s$])+$/i.test(s);
+}
+
+function buildTexFlexibleRegex(snippet) {
+  const s = String(snippet || '');
+  if (!s) return null;
+  let pattern = '';
+  let i = 0;
+  while (i < s.length) {
+    if (s.startsWith('[rgb]{', i)) {
+      const closeBrace = s.indexOf('}', i + 6);
+      if (closeBrace !== -1 && /^[0-9.,\s]+$/.test(s.slice(i + 6, closeBrace))) {
+        pattern += '(?:\\[rgb\\]\\{[0-9.,\\s]+\\}|\\s*\\{\\s*#[0-9a-fA-F]{3,6}\\s*\\})';
+        i = closeBrace + 1;
+        continue;
+      }
+    }
+    if (s[i] === '\\') {
+      const wordMatch = s.slice(i).match(/^\\([A-Za-z@]+)([ \t]*)/);
+      if (wordMatch) {
+        const cmd = wordMatch[1];
+        const ws = wordMatch[2];
+        const nextIdx = i + 1 + cmd.length + ws.length;
+        const nextCh = s[nextIdx] || '';
+        if (ws.length > 0) {
+          pattern += /[A-Za-z@]/.test(nextCh)
+            ? `\\\\${cmd}\\s+`
+            : `\\\\${cmd}\\s*`;
+        } else {
+          pattern += `\\\\${cmd}(?![A-Za-z@])`;
+        }
+        i = nextIdx;
+        continue;
+      }
+      if (i + 1 < s.length) {
+        const esc = s[i + 1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        pattern += `\\\\${esc}`;
+        i += 2;
+        continue;
+      }
+    }
+    if (/[ \t\r\n]/.test(s[i])) {
+      while (i < s.length && /[ \t\r\n]/.test(s[i])) i++;
+      pattern += '\\s+';
+      continue;
+    }
+    pattern += s[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    i++;
+  }
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return null;
+  }
+}
+
+function findMatchInSlice(slice, candidates, baseOffset) {
+  for (const cand of candidates) {
+    if (!cand || cand.length < 2) continue;
+    const idx = slice.indexOf(cand);
+    if (idx !== -1) {
+      return { start: baseOffset + idx, end: baseOffset + idx + cand.length, text: cand };
+    }
+    const re = buildTexFlexibleRegex(cand);
+    if (re) {
+      const m = re.exec(slice);
+      if (m) {
+        return { start: baseOffset + m.index, end: baseOffset + m.index + m[0].length, text: m[0] };
+      }
+    }
+  }
+  return null;
+}
+
+function findBusyTexContextPosition(src, rawSnippet, targetLineRange) {
+  if (!src || !rawSnippet) return null;
+  const cleanRaw = cleanBusyTexContextPrefix(rawSnippet);
+  const cleanNoWrap = stripBusyTexWrapperSuffix(cleanRaw);
+  const candidates = [];
+  const pushCand = val => {
+    const v = String(val || '').trimEnd();
+    if (v.length >= 2 && !candidates.includes(v)) candidates.push(v);
+  };
+  pushCand(cleanNoWrap);
+  pushCand(cleanRaw);
+  if (cleanNoWrap.length > 48) pushCand(cleanNoWrap.slice(-48).trimStart());
+  if (!candidates.length) return null;
+
+  if (targetLineRange) {
+    const scopedSlice = src.slice(targetLineRange.start, targetLineRange.end);
+    const scopedMatch = findMatchInSlice(scopedSlice, candidates, targetLineRange.start);
+    if (scopedMatch) return scopedMatch;
+  }
+  return findMatchInSlice(src, candidates, 0);
+}
+
+function resolveMatchEndFaultOffset(src, match, matchedSnippet, tokenHint) {
+  const clean = String(matchedSnippet || '').trimEnd();
+  if (tokenHint && clean.endsWith(tokenHint)) {
+    const slice = src.slice(match.start, match.end);
+    const tokIdx = slice.lastIndexOf(tokenHint);
+    if (tokIdx !== -1) return match.start + tokIdx;
+    return Math.max(match.start, match.end - tokenHint.length);
+  }
+  if (/[\^_&\}']$/.test(clean)) {
+    return Math.max(match.start, match.end - 1);
+  }
+  return null;
+}
+
+function findTokenInRangeOrSrc(src, token, targetLineRange) {
+  if (!src || !token) return null;
+  const isCmd = /^\\[A-Za-z@]+$/.test(token);
+  const searchSlice = (slice, offset) => {
+    if (!isCmd) {
+      const idx = slice.indexOf(token);
+      return idx !== -1 ? offset + idx : null;
+    }
+    let idx = slice.indexOf(token);
+    while (idx !== -1) {
+      const after = slice[idx + token.length] || '';
+      if (!/[A-Za-z@]/.test(after)) return offset + idx;
+      idx = slice.indexOf(token, idx + 1);
+    }
+    return null;
+  };
+  if (targetLineRange) {
+    const scoped = searchSlice(src.slice(targetLineRange.start, targetLineRange.end), targetLineRange.start);
+    if (scoped !== null) return scoped;
+  }
+  return searchSlice(src, 0);
+}
+
+export function parseBusyTexLogError(logText, rawTex, docMeta = null) {
+  const fullLog = String(logText || '');
+  const log = extractPrimaryBusyTexLogSection(fullLog);
   const src = String(rawTex || '');
   const bangMatch = log.match(/^!\s+([^\r\n]+)(?:\r?\n([^\r\n]+))?/m);
 
   let rawMsg = bangMatch ? bangMatch[1].trim() : 'Σφάλμα μεταγλώττισης BusyTeX (pdfLaTeX).';
   const contextLine = bangMatch?.[2]?.trim() || '';
 
-  let tokenHint = '';
-  let lineCtxClean = '';
-  const tailAfterBang = bangMatch && typeof bangMatch.index === 'number'
-    ? log.slice(bangMatch.index)
-    : log;
-  const lineErrMatch = tailAfterBang.match(/\bl\.(\d+)\s+([^\r\n]*)/);
-  if (lineErrMatch) {
-    const rawCtx = lineErrMatch[2].trim();
-    lineCtxClean = rawCtx
-      .replace(/^\.\.\./, '')
-      .replace(/^\{\\color\[rgb\]\{[^}]+\}/, '')
-      .replace(/^\$\\displaystyle\s*/, '')
-      .replace(/^\$/, '')
-      .trimStart();
-    const lastCmd = rawCtx.match(/(\\[A-Za-z@]+|\\.)\s*$/);
-    if (lastCmd) tokenHint = lastCmd[1];
+  let errorBlock = log;
+  let preBangRunaway = '';
+  if (bangMatch && typeof bangMatch.index === 'number') {
+    const preSlice = log.slice(Math.max(0, bangMatch.index - 500), bangMatch.index);
+    const runMatch = preSlice.match(/Runaway argument\?\r?\n([\s\S]+)$/);
+    if (runMatch) preBangRunaway = runMatch[1].trim();
+
+    const afterBang = log.slice(bangMatch.index);
+    const fatalIdx = afterBang.search(/\r?\n!\s+(?:Emergency stop|==>\s*Fatal error)/);
+    if (fatalIdx > 0 && /^l\.\d+/m.test(afterBang.slice(0, fatalIdx))) {
+      errorBlock = afterBang.slice(0, fatalIdx);
+    } else {
+      const memIdx = afterBang.search(/\r?\nHere is how much of TeX's memory/);
+      errorBlock = memIdx > 0 ? afterBang.slice(0, memIdx) : afterBang;
+    }
   }
+
+  const recentlyReadCtx = extractTagContext(errorBlock, 'recently read');
+  const toReadAgainCtx = extractTagContext(errorBlock, 'to be read again');
+  const argumentCtx = extractTagContext(errorBlock, 'argument');
+
+  let logLineNum = null;
+  let rawCtxBefore = '';
+  let rawCtxAfter = '';
+  const lineErrMatch = errorBlock.match(/^l\.(\d+)(?:[ \t]+([^\r\n]*))?(?:\r?\n([ \t]+[^\r\n]*))?/m);
+  if (lineErrMatch) {
+    const parsedLine = parseInt(lineErrMatch[1], 10);
+    if (Number.isFinite(parsedLine) && parsedLine >= 1) logLineNum = parsedLine;
+    rawCtxBefore = (lineErrMatch[2] || '').trimEnd();
+    rawCtxAfter = (lineErrMatch[3] || '').trim();
+  }
+
+  const lineCtxClean = cleanBusyTexContextPrefix(rawCtxBefore);
+  const lineCtxNoWrap = stripBusyTexWrapperSuffix(lineCtxClean);
+  const lineContinuationClean = stripBusyTexWrapperSuffix(rawCtxAfter);
+  const hadTrailingWrapper = rawCtxBefore.trimEnd().length > 0 &&
+    stripBusyTexWrapperSuffix(rawCtxBefore.trimEnd()) !== rawCtxBefore.trimEnd();
+
+  const recentlyReadCmd = recentlyReadCtx?.before?.trim().match(/(\\[A-Za-z@]+|\\.)\s*$/)?.[1] || '';
+  const argLastCmd = argumentCtx?.before ? cleanBusyTexContextPrefix(argumentCtx.before).match(/(\\[A-Za-z@]+|\\.)\s*$/)?.[1] || '' : '';
+  const lineLastCmd = lineCtxNoWrap.match(/(\\[A-Za-z@]+|\\.)\s*$/)?.[1] || '';
+  const ctxLineCmd = (contextLine && !contextLine.startsWith('<') && !contextLine.startsWith('l.'))
+    ? (contextLine.match(/(\\[A-Za-z@]+|\\.)\s*$/)?.[1] || '')
+    : '';
+  const tokenHint = recentlyReadCmd || lineLastCmd || argLastCmd || ctxLineCmd || '';
+  const toReadAgainToken = toReadAgainCtx?.before?.trim() || '';
 
   rawMsg = rawMsg.replace(/^Package\s+[^\s]+\s+Error:\s*/i, '').replace(/\.$/, '').trim();
 
@@ -312,7 +624,7 @@ export function parseBusyTexLogError(logText, rawTex) {
     rawMsg = 'Erroneous nesting of equation structures';
   } else if (/^\{subarray\} can contain only one column/i.test(rawMsg)) {
     rawMsg = '{subarray} can contain only one column';
-  } else if (contextLine && !rawMsg.includes(contextLine) && contextLine.length < 60 && !contextLine.startsWith('l.') && !contextLine.startsWith('(')) {
+  } else if (contextLine && !rawMsg.includes(contextLine) && contextLine.length < 60 && !contextLine.startsWith('l.') && !contextLine.startsWith('(') && !contextLine.startsWith('<')) {
     rawMsg = `${rawMsg} (${contextLine})`;
   }
 
@@ -320,37 +632,87 @@ export function parseBusyTexLogError(logText, rawTex) {
   const err = new Error(greekMsg);
   err.rawMessage = rawMsg;
   err.greekMessage = greekMsg;
+
+  const targetLineRange = resolveBusyTexLineRange(src, logLineNum, docMeta);
+  const scopedSrc = targetLineRange ? src.slice(targetLineRange.start, targetLineRange.end) : null;
+  const scopedOffset = targetLineRange ? targetLineRange.start : 0;
+  const errDesc = { message: rawMsg, rawMessage: rawMsg };
+
   const isEofBraceMsg = /Missing close brace|Extra open brace|Display math should end with \$\$/i.test(rawMsg);
-  if (!isEofBraceMsg && lineCtxClean && src) {
-    const ctxIdx = src.indexOf(lineCtxClean);
-    if (ctxIdx !== -1 && lineCtxClean.length >= 2) {
-      const trimmedEnd = lineCtxClean.trimEnd();
-      if (tokenHint && trimmedEnd.endsWith(tokenHint)) {
-        err.position = ctxIdx + trimmedEnd.length - tokenHint.length;
-      } else if (/[\^_&\}']$/.test(trimmedEnd)) {
-        err.position = ctxIdx + trimmedEnd.length - 1;
-      } else {
-        let p = ctxIdx + lineCtxClean.length;
+  let lineCtxMatch = null;
+
+  if (isEofBraceMsg) {
+    const eofPos = locateLatexErrorOffset(errDesc, src);
+    if (eofPos !== null) err.position = eofPos;
+  }
+
+  if (typeof err.position !== 'number' && lineCtxNoWrap && !isStructuralCloserText(lineCtxNoWrap) && src) {
+    lineCtxMatch = findBusyTexContextPosition(src, rawCtxBefore, targetLineRange);
+    if (lineCtxMatch) {
+      const faultAtEnd = resolveMatchEndFaultOffset(src, lineCtxMatch, lineCtxNoWrap, tokenHint);
+      if (faultAtEnd !== null) {
+        err.position = faultAtEnd;
+      } else if (lineContinuationClean.length > 0) {
+        let p = lineCtxMatch.end;
         while (p < src.length && (src[p] === ' ' || src[p] === '\t')) p++;
         err.position = p;
       }
     }
   }
-  if (typeof err.position !== 'number') {
-    const located = locateLatexErrorOffset({ message: rawMsg, rawMessage: rawMsg }, src);
-    if (located !== null) err.position = located;
-  }
-  if (typeof err.position !== 'number' && tokenHint && src) {
-    const idx = src.indexOf(tokenHint);
-    if (idx !== -1) err.position = idx;
-  }
-  if (typeof err.position !== 'number') {
-    const pos = extractLatexErrorPosition({ message: rawMsg, rawMessage: rawMsg }, src);
-    if (typeof pos === 'number' && !Number.isNaN(pos)) {
-      err.position = pos;
+
+  if (typeof err.position !== 'number' && argumentCtx?.before && !isStructuralCloserText(argumentCtx.before) && src) {
+    const argMatch = findBusyTexContextPosition(src, argumentCtx.before, targetLineRange);
+    if (argMatch) {
+      const argClean = stripBusyTexWrapperSuffix(cleanBusyTexContextPrefix(argumentCtx.before));
+      const faultAtEnd = resolveMatchEndFaultOffset(src, argMatch, argClean, tokenHint);
+      if (faultAtEnd !== null) {
+        err.position = faultAtEnd;
+      } else if (argumentCtx.hasSplitAfter) {
+        let p = argMatch.end;
+        while (p < src.length && (src[p] === ' ' || src[p] === '\t')) p++;
+        err.position = p;
+      }
     }
   }
-  err.busytexLog = log;
+
+  if (typeof err.position !== 'number' && scopedSrc !== null) {
+    const scopedLocated = locateLatexErrorOffset(errDesc, scopedSrc);
+    if (scopedLocated !== null) err.position = scopedOffset + scopedLocated;
+  }
+
+  if (typeof err.position !== 'number') {
+    const located = locateLatexErrorOffset(errDesc, src);
+    if (located !== null) err.position = located;
+  }
+
+  if (typeof err.position !== 'number' && tokenHint && src) {
+    const tokPos = findTokenInRangeOrSrc(src, tokenHint, targetLineRange);
+    if (tokPos !== null) err.position = tokPos;
+  }
+
+  if (typeof err.position !== 'number' && toReadAgainToken && toReadAgainToken !== '\\par' && src) {
+    const readTok = toReadAgainToken.replace(/\s+/g, '');
+    if (readTok.length >= 1) {
+      const tokPos = findTokenInRangeOrSrc(src, readTok, targetLineRange);
+      if (tokPos !== null) err.position = tokPos;
+    }
+  }
+
+  if (typeof err.position !== 'number' && preBangRunaway && src) {
+    const runMatch = findBusyTexContextPosition(src, preBangRunaway, targetLineRange);
+    if (runMatch) err.position = runMatch.start;
+  }
+
+  if (typeof err.position !== 'number' && lineCtxMatch) {
+    err.position = hadTrailingWrapper ? lineCtxMatch.start : lineCtxMatch.end;
+  }
+
+  if (typeof err.position !== 'number' && targetLineRange) {
+    const leadWs = targetLineRange.text.length - targetLineRange.text.trimStart().length;
+    err.position = targetLineRange.start + leadWs;
+  }
+
+  err.busytexLog = fullLog;
   return err;
 }
 

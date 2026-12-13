@@ -285,7 +285,7 @@ export async function compileBusyTex(rawTex, options = {}) {
       if (isJobSuperseded()) throw makeAbortedError();
 
       emitProgress({ status: 'compiling', phase: 'preparing', percent: 8, label: 'Προετοιμασία κώδικα TeX…', error: null });
-      const { texDocument } = buildBusyTexDocument(trimmed, { displayMode, scale, fleqn, textColor });
+      const { texDocument, userStartLine, processed } = buildBusyTexDocument(trimmed, { displayMode, scale, fleqn, textColor });
 
       const result = await enqueueCompile(async () => {
         if (isJobSuperseded()) throw makeAbortedError();
@@ -307,7 +307,7 @@ export async function compileBusyTex(rawTex, options = {}) {
 
       if (!result?.success || !result?.pdf || result.pdf.length === 0) {
         if (isJobSuperseded()) throw makeAbortedError();
-        const err = parseBusyTexLogError(result?.log || '', trimmed);
+        const err = parseBusyTexLogError(result?.log || '', trimmed, { userStartLine, processed });
         emitProgress({
           status: 'error',
           phase: 'error',
@@ -394,7 +394,7 @@ export async function compileBusyTexDocumentToPdf(fullTexSource) {
     });
 
     if (!result?.success || !result?.pdf || result.pdf.length === 0) {
-      const err = parseBusyTexLogError(result?.log || '', fullTexSource);
+      const err = parseBusyTexLogError(result?.log || '', fullTexSource, { userStartLine: 1, processed: fullTexSource });
       emitProgress({ status: 'error', phase: 'error', percent: 100, label: 'Σφάλμα μεταγλώττισης TeX', error: err });
       throw err;
     }

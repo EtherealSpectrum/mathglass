@@ -147,6 +147,7 @@ export function translateLatexErrorToGreek(err) {
 
     // --- Στοιχίσεις & Πίνακες ---
     [/^Extra alignment tab has been changed to \\cr\.?$/i, 'Πάρα πολλοί χαρακτήρες στοίχισης (&) στη σειρά'],
+    [/^Misplaced alignment tab character\s*&\.?$/i, 'Λανθασμένη τοποθέτηση χαρακτήρα στοίχισης (&) εκτός πίνακα/στοίχισης'],
     [/^Extra alignment tab in \\cases text$/i, 'Πάρα πολλοί χαρακτήρες στοίχισης (&) μέσα στο \\cases'],
     [/^Extra alignment tab in text for numcase environment$/i, 'Πάρα πολλοί χαρακτήρες στοίχισης (&) στο περιβάλλον numcases'],
     [/^Too many tab characters:\s*expected (\d+), but got (\d+)$/i, (_m, exp, got) => `Πάρα πολλοί χαρακτήρες στοίχισης (&): έως ${exp}, βρέθηκαν ${got}`],
@@ -273,6 +274,8 @@ export function translateLatexErrorToGreek(err) {
     [/^Proof commands only allowed in prooftree environment\.?$/i, 'Οι εντολές απόδειξης επιτρέπονται μόνο στο περιβάλλον prooftree'],
     [/^Missing (.+?) in (.+?)\.?$/i, (_m, tok, env) => `Λείπει ${tok} στο περιβάλλον ${env}`],
     [/^Paragraph ended before (.+?) was complete\.?$/i, (_m, cmd) => `Ανοιχτό όρισμα χωρίς κλείσιμο για ${cmd}`],
+    [/^File ended while scanning (?:use|definition) of (.+?)\.?$/i, (_m, cmd) => `Το αρχείο τελείωσε με ανοιχτό όρισμα για ${cmd.trim()}`],
+    [/^Forbidden control sequence found while scanning use of (.+?)\.?$/i, (_m, cmd) => `Απαγορευμένη εντολή μέσα σε όρισμα της ${cmd.trim()} (πιθανόν λείπει «}»)`],
     [/^Argument of (.+?) has an extra \}\.?$/i, (_m, cmd) => `Περιττό κλείσιμο αγκίστρου «}» στο όρισμα του ${cmd}`],
     [/^File `?'?([^'`\s]+)'?`? not found\.?$/i, (_m, file) => `Δεν βρέθηκε το αρχείο/πακέτο «${file}»`],
     [/^Emergency stop\.?$/i, 'Αναγκαστική διακοπή μεταγλώττισης TeX λόγω σφάλματος σύνταξης'],
@@ -753,18 +756,33 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
     id === 'MissingCloseBrace' ||
     id === 'ExtraOpenMissingClose' ||
     /\b(?:at end of input|στο τέλος της εισόδου)\b/i.test(msg) ||
-    /Missing close brace|Missing \} inserted|Extra open brace or missing close brace|Λείπει κλείσιμο αγκίστρου|Display math should end with \$\$/i.test(msg)
+    /Missing close brace|Missing \} inserted|Extra open brace or missing close brace|Λείπει κλείσιμο αγκίστρου/i.test(msg)
   ) {
     return src.length;
+  }
+
+  if (/Display math should end with \$\$/i.test(msg)) {
+    const dblIdx = src.indexOf('$$');
+    return dblIdx !== -1 ? dblIdx : src.length;
   }
 
   if (!src) return null;
 
   const mismatch =
-    msg.match(/Mismatched\s+\\begin\{[^}]+\}\s+matched by\s+(\\end\{[^}]+\})/i) ||
-    msg.match(/\\begin\{[^}]+\}\s+(?:ended with|on input line \d+ ended by|έκλεισε με)\s+(\\end\{[^}]+\})/i);
+    msg.match(/Mismatched\s+\\begin\{([^}]+)\}\s+matched by\s+(\\end\{([^}]+)\})/i) ||
+    msg.match(/\\begin\{([^}]+)\}\s+(?:ended with|on input line \d+ ended by|έκλεισε με)\s+(\\end\{([^}]+)\})/i);
   if (mismatch) {
-    const idx = src.indexOf(mismatch[1]);
+    const beginEnv = mismatch[1];
+    const endTag = mismatch[2];
+    const endEnv = mismatch[3];
+    if (endEnv === 'document') {
+      const openPos = findEnvMismatchOffset(src, 'missingEnd', beginEnv);
+      if (openPos !== null) return openPos;
+      return src.length;
+    }
+    const exactPos = findEnvMismatchOffset(src, 'extraEnd', endEnv);
+    if (exactPos !== null) return exactPos;
+    const idx = src.indexOf(endTag);
     if (idx !== -1) return idx;
   }
 
@@ -803,7 +821,7 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
 
   if (
     id === 'ExtraCloseMissingOpen' ||
-    /Extra close brace|Too many \}'s|Extra \}|Extra \}, or forgotten \$|Περιττό κλείσιμο αγκίστρου/i.test(msg)
+    /Extra close brace|Too many \}'s|Extra \}|Extra \}, or forgotten \$|has an extra \}|Περιττό κλείσιμο αγκίστρου/i.test(msg)
   ) {
     const pos = findBraceMismatchOffset(src, 'close');
     if (pos !== null) return pos;
@@ -845,10 +863,20 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
 
   if (
     id === 'MissingScript' ||
-    /Missing superscript or subscript argument|Λείπει όρισμα εκθέτη \(?\^\)? ή δείκτη \(?_\)/i.test(msg)
+    /Missing superscript or subscript argument|Missing \{ inserted|Λείπει όρισμα εκθέτη \(?\^\)? ή δείκτη \(?_\)|Λείπει άνοιγμα αγκίστρου/i.test(msg)
   ) {
     const pos = findMissingSubSupBraceOffset(src, '^') ?? findMissingSubSupBraceOffset(src, '_');
     if (pos !== null) return pos;
+  }
+
+  const paraEnded =
+    msg.match(/Paragraph ended before (\\[A-Za-z@]+|\\.)\s+was complete/i) ||
+    msg.match(/File ended while scanning (?:use|definition) of (\\[A-Za-z@]+|\\.)/i) ||
+    msg.match(/Forbidden control sequence found while scanning use of (\\[A-Za-z@]+|\\.)/i);
+  if (paraEnded) {
+    const pos = findMissingArgumentCommandOffset(src, paraEnded[1]) ?? findBraceMismatchOffset(src, 'open');
+    if (pos !== null) return pos;
+    return src.length;
   }
 
   const missingArg =
@@ -877,7 +905,7 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
 
   if (
     id === 'ExtraAlignmentTab' ||
-    /Extra alignment tab|Too many tab characters|Too many alignment characters|χαρακτήρες στοίχισης/i.test(msg)
+    /Extra alignment tab|Misplaced alignment tab|Too many tab characters|Too many alignment characters|χαρακτήρες στοίχισης/i.test(msg)
   ) {
     const pos = findExtraAlignmentTabOffset(src);
     if (pos !== null) return pos;
@@ -915,9 +943,16 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
     msg.match(/Illegal pream-token \(([^)]+)\)/i) ||
     msg.match(/Μη έγκυρος προσδιοριστής στήλης πίνακα \(«([^»]+)»\)/);
   if ((preamMatch || id === 'BadPreamToken') && src) {
-    const arrMatch = src.match(/\\begin\s*\{\s*array\s*\}\s*\{/);
+    const arrMatch = src.match(/\\begin\s*\{\s*(?:array|tabular\*?|tabularx)\s*\}\s*\{/);
     if (arrMatch && typeof arrMatch.index === 'number') {
-      const braceStart = arrMatch.index + arrMatch[0].length - 1;
+      let braceStart = arrMatch.index + arrMatch[0].length - 1;
+      if (/tabularx/.test(arrMatch[0])) {
+        const widthEnd = findMatchingGroupEnd(src, braceStart);
+        if (widthEnd !== -1) {
+          const nextBrace = skipCommentsAndSpaces(src, widthEnd);
+          if (src[nextBrace] === '{') braceStart = nextBrace;
+        }
+      }
       if (preamMatch?.[1]) {
         const innerClose = src.indexOf('}', braceStart + 1);
         const searchEnd = innerClose !== -1 ? innerClose : src.length;
@@ -925,6 +960,58 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
         if (tokIdx !== -1 && tokIdx < searchEnd) return tokIdx;
       }
       return braceStart;
+    }
+  }
+
+  if (/Missing \$|math mode syntax error|μαθηματική λειτουργία δεν έκλεισε|Λείπει «\$»/i.test(msg)) {
+    for (let i = 0; i < src.length; i++) {
+      if (src[i] === '\\') { i++; continue; }
+      if (src[i] === '$') return i;
+    }
+    const textCmdRe = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt)\s*\{/g;
+    let tm;
+    while ((tm = textCmdRe.exec(src)) !== null) {
+      const openIdx = src.indexOf('{', tm.index);
+      const endIdx = findMatchingGroupEnd(src, openIdx);
+      const bodyEnd = endIdx !== -1 ? endIdx - 1 : src.length;
+      const body = src.slice(openIdx + 1, bodyEnd);
+      for (let k = 0; k < body.length; k++) {
+        if (body[k] === '\\') { k++; continue; }
+        if (body[k] === '$') {
+          const innerClose = body.indexOf('$', k + 1);
+          if (innerClose === -1) return openIdx + 1 + k;
+          k = innerClose;
+          continue;
+        }
+        if (body[k] === '_' || body[k] === '^') return openIdx + 1 + k;
+      }
+    }
+  }
+
+  if (/macro parameter character #|παραμέτρου «#»/i.test(msg)) {
+    for (let i = 0; i < src.length; i++) {
+      if (src[i] === '\\') { i++; continue; }
+      if (src[i] === '#') return i;
+    }
+  }
+
+  if (/Illegal unit of measure|Missing number,\s*treated as zero|Μη έγκυρη μονάδα μέτρησης|Μη έγκυρος αριθμός/i.test(msg)) {
+    const dimCmdRe = /\\(?:hspace|vspace|rule|raisebox|scalebox|resizebox|rotatebox|kern|mkern|mskip)\*?\s*\{/g;
+    let dm;
+    while ((dm = dimCmdRe.exec(src)) !== null) {
+      const openIdx = src.indexOf('{', dm.index);
+      const closeIdx = findMatchingGroupEnd(src, openIdx);
+      const inner = src.slice(openIdx + 1, closeIdx !== -1 ? closeIdx - 1 : src.length).trim();
+      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|pc|in|bp|cm|mm|dd|cc|sp|ex|em|mu|px)?$/.test(inner)) {
+        return openIdx + 1;
+      }
+    }
+    const optDimMatch = src.match(/\\\\\s*\[([^\]\n]*)\]/);
+    if (optDimMatch && typeof optDimMatch.index === 'number') {
+      const inner = optDimMatch[1].trim();
+      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|pc|in|bp|cm|mm|dd|cc|sp|ex|em|mu|px)$/.test(inner)) {
+        return optDimMatch.index + optDimMatch[0].indexOf('[') + 1;
+      }
     }
   }
 
@@ -937,11 +1024,21 @@ export function locateLatexErrorOffset(err, sourceStr = null) {
     msg.match(/Unicode text character "([^"]+)"/i) ||
     msg.match(/Unknown accent\s*'([^']+)'/i) ||
     msg.match(/Invalid (?:size|color|unit):\s*'([^']+)'/i) ||
-    msg.match(/Misplaced (\\[A-Za-z@]+|\\.|[^\s]+)/i) ||
+    msg.match(/Misplaced (?!alignment\b)(\\[A-Za-z@]+|\\.|[^\s]+)/i) ||
     msg.match(/Λανθασμένη τοποθέτηση του «([^»]+)»/);
   if (quotedTok && quotedTok[1]) {
     const idx = findTokenIndexInSrc(src, quotedTok[1]);
     if (idx !== -1) return idx;
+  }
+
+  // General command mention fallback (e.g. "Command \foo invalid in math mode", "\tag not allowed here")
+  const cmdMentions = msg.match(/\\[A-Za-z@]+/g);
+  if (cmdMentions) {
+    for (const cmd of cmdMentions) {
+      if (cmd === '\\begin' || cmd === '\\end' || cmd === '\\document' || cmd === '\\LaTeX') continue;
+      const idx = findTokenIndexInSrc(src, cmd);
+      if (idx !== -1) return idx;
+    }
   }
 
   return null;
@@ -970,6 +1067,12 @@ export function extractLatexErrorPosition(err, sourceStr = null) {
     : (err instanceof Error ? err.message : String(err));
   const msg = raw.trim();
   if (!msg) return null;
+  if (/BusyTeX runner timeout|BusyTeX runner unavailable|BusyTeX compile failed|Χρονικό όριο εκτέλεσης BusyTeX|Ο μεταγλωττιστής BusyTeX δεν είναι διαθέσιμος|Αποτυχία μεταγλώττισης BusyTeX/i.test(msg)) {
+    return null;
+  }
+  if (typeof err === 'object' && ('busytexLog' in err)) {
+    return null;
+  }
 
   return 0;
 }

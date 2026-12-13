@@ -519,3 +519,110 @@ test('BusyTeX log parser resolves mid-expression double scripts, extra tabs, and
   const extraRight = parseBusyTexLogError('! Extra \\right.', 'a + b \\right)');
   assert.equal(extraRight.position, 6);
 });
+
+test('BusyTeX error jump resolves exact fault offsets across logcat wrappers, <argument>, multiline userStartLine, and avoids false 0', () => {
+  // 1. BusyTeX logcat wrapper + <argument> inside align* with \end{align*} on l.N
+  const alignSrc = '\\begin{align*}\na &= 1 \\\\\nb &= \\badcmd + 2\n\\end{align*}';
+  const alignDoc = buildBusyTexDocument(alignSrc, { displayMode: true });
+  const alignEndLine = alignDoc.userStartLine + 3;
+  const alignLogcat = [
+    '$ pdflatex -interaction=batchmode main.tex',
+    'EXITCODE: 1',
+    '',
+    'TEXMFLOG:',
+    '==',
+    'MISSFONTLOG:',
+    '==',
+    'LOG:',
+    '! Undefined control sequence.',
+    '<recently read> \\badcmd ',
+    '                        ',
+    '<argument> a &= 1 \\\\',
+    ' b &= \\badcmd ',
+    '              + 2',
+    `l.${alignEndLine} \\end{align*}`,
+    '==',
+    'STDOUT:',
+    '==',
+    'STDERR:',
+    '======',
+  ].join('\n');
+  const alignErr = parseBusyTexLogError(alignLogcat, alignSrc, alignDoc);
+  assert.equal(alignErr.position, alignSrc.indexOf('\\badcmd'));
+  assert.equal(extractLatexErrorPosition(alignErr, alignSrc), alignSrc.indexOf('\\badcmd'));
+  assert.match(alignErr.message, /\\badcmd/);
+
+  // 2. \scalebox + \color[rgb] + trailing $ wrapper around error
+  const wrappedSrc = 'x = \\frac{1}{2} + \\unknown';
+  const wrappedDoc = buildBusyTexDocument(wrappedSrc, { scale: 1.2, textColor: '#ff0000' });
+  const wrappedLog = [
+    '! Undefined control sequence.',
+    '<recently read> \\unknown ',
+    `l.${wrappedDoc.userStartLine} \\scalebox{1.200}{{\\color[rgb]{1.000,0.000,0.000}$\\displaystyle x = \\frac {1}{2} + \\unknown$}}`,
+  ].join('\n');
+  const wrappedErr = parseBusyTexLogError(wrappedLog, wrappedSrc, wrappedDoc);
+  assert.equal(wrappedErr.position, wrappedSrc.indexOf('\\unknown'));
+
+  // 3. Missing $ inserted inside \text{a_b} with trailing $ on l.N
+  const missingDollarSrc = 'a = 1 + \\text{bad_sub} + 2';
+  const missingDollarLog = [
+    '! Missing $ inserted.',
+    '<inserted text> ',
+    '                $',
+    '<to be read again> ',
+    '                   _',
+    'l.42 $\\displaystyle a = 1 + \\text{bad_sub} + 2$',
+  ].join('\n');
+  const missingDollarErr = parseBusyTexLogError(missingDollarLog, missingDollarSrc);
+  assert.equal(missingDollarErr.position, missingDollarSrc.indexOf('_'));
+
+  // 4. Paragraph ended before \frac was complete with empty l.N before Emergency stop
+  const runawaySrc = 'a + \\frac{1}{2';
+  const runawayLog = [
+    'Runaway argument?',
+    '{1}{2 ',
+    '! Paragraph ended before \\frac  was complete.',
+    '<to be read again> ',
+    '                   \\par ',
+    'l.45 ',
+    '     ',
+    '! Emergency stop.',
+  ].join('\n');
+  const runawayErr = parseBusyTexLogError(runawayLog, runawaySrc);
+  assert.equal(runawayErr.position, runawaySrc.indexOf('\\frac'));
+
+  // 5. \begin{aligned} missing \end{aligned} ending at \end{document}
+  const unclosedEnvSrc = 'x + \\begin{aligned} a + b';
+  const unclosedEnvLog = '! LaTeX Error: \\begin{aligned} on input line 43 ended by \\end{document}.';
+  const unclosedEnvErr = parseBusyTexLogError(unclosedEnvLog, unclosedEnvSrc);
+  assert.equal(unclosedEnvErr.position, unclosedEnvSrc.indexOf('\\begin{aligned}'));
+
+  // 6. Misplaced alignment tab character &
+  const misplacedAmpSrc = 'a + b & c';
+  const misplacedAmpLog = '! Misplaced alignment tab character &.\nl.42 $\\displaystyle a + b &';
+  const misplacedAmpErr = parseBusyTexLogError(misplacedAmpLog, misplacedAmpSrc);
+  assert.equal(misplacedAmpErr.position, misplacedAmpSrc.indexOf('&'));
+
+  // 7. Multiline userStartLine disambiguates duplicate errors on later line
+  const multiSrc = 'a + \\foo\nb + \\foo\nc + \\foo';
+  const multiDoc = buildBusyTexDocument(multiSrc, { displayMode: true, textColor: '#112233' });
+  const multiLog = [
+    '! Undefined control sequence.',
+    '<recently read> \\foo ',
+    `l.${multiDoc.userStartLine + 2} c + \\foo$}`,
+  ].join('\n');
+  const multiErr = parseBusyTexLogError(multiLog, multiSrc, multiDoc);
+  assert.equal(multiErr.position, multiSrc.lastIndexOf('\\foo'));
+
+  // 8. Missing { inserted (e.g. \sqrt without brace or ^ followed by nothing/invalid)
+  const missingOpenBraceSrc = 'a + x^ + b';
+  const missingOpenBraceLog = '! Missing { inserted.\nl.42 $\\displaystyle a + x^ ';
+  const missingOpenBraceErr = parseBusyTexLogError(missingOpenBraceLog, missingOpenBraceSrc);
+  assert.equal(missingOpenBraceErr.position, missingOpenBraceSrc.indexOf('^'));
+
+  // 9. Runtime/unlocatable BusyTeX errors return null rather than falsely jumping to 0
+  assert.equal(extractLatexErrorPosition(new Error('BusyTeX runner timeout'), 'a + b'), null);
+  const unlocatableErr = parseBusyTexLogError('! Emergency stop.\n<*> main.tex', 'a + b');
+  assert.equal(extractLatexErrorPosition(unlocatableErr, 'a + b'), null);
+});
+
