@@ -56,7 +56,7 @@
    > **Συμβουλή Windows PowerShell:** `Set-Content -Path .env -Value "GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ"` ώστε να μη δημιουργηθεί κατά λάθος `.env.txt`.
 4. Εκκινήστε τον διακομιστή:
    ```bash
-   npm start
+   node --env-file=.env server.js
    ```
 5. Ανοίξτε **`http://localhost:3000`** στον browser *(ή `http://<ΤΟΠΙΚΗ_IP>:3000` από κινητό/tablet στο ίδιο δίκτυο)*.
 
