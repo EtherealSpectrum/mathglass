@@ -355,8 +355,16 @@
       if (msg?.action === MSG.TRACKER) return ffInjectTracker();
       if (msg?.action === MSG.CAPTURE_TAB) return handleCaptureTab(sender, msg);
       if (msg?.action === MSG.TOGGLE_EDITOR) {
-        return (sender?.tab?.id ? Promise.resolve(sender.tab) : queryActiveTab())
-          .then(tab => { if (tab) return handleToggle(tab); });
+        const senderTab = sender?.tab?.id
+          ? Promise.resolve((!sender.tab.url && !sender.tab.pendingUrl && sender.url) ? { ...sender.tab, url: sender.url } : sender.tab)
+          : queryActiveTab();
+        return senderTab.then(tab => {
+          if (!sender?.tab?.id && sidebarApi) {
+            toggleSidebar();
+            return true;
+          }
+          if (tab) return handleToggle(tab);
+        });
       }
     });
   }
@@ -1363,7 +1371,7 @@
   if (actionApi?.onClicked) actionApi.onClicked.addListener(handleToggle);
   if (commandsApi?.onCommand) {
     commandsApi.onCommand.addListener((cmd, cmdTab) => {
-      if (cmd !== 'toggle-editor') return;
+      if (cmd !== 'toggle-editor' && cmd !== '_execute_action') return;
       if (cmdTab?.id) {
         handleToggle(cmdTab);
         return;
@@ -1413,7 +1421,10 @@
         return true;
       }
       if (msg?.action === MSG.TOGGLE_EDITOR) {
-        (sender?.tab?.id ? Promise.resolve(sender.tab) : queryActiveTab())
+        const senderTab = sender?.tab?.id
+          ? Promise.resolve((!sender.tab.url && !sender.tab.pendingUrl && sender.url) ? { ...sender.tab, url: sender.url } : sender.tab)
+          : queryActiveTab();
+        senderTab
           .then(tab => {
             if (!sender?.tab?.id && tab?.windowId && closeSidePanelPorts(tab.windowId)) {
               return true;

@@ -696,11 +696,14 @@
     const inPanel = wrapper.contains(ae) || ae === iframe;
     const onBarePage = !minimized && (!ae || ae === document.body || ae === document.documentElement);
     const isMod = e.ctrlKey || e.metaKey;
-    const isToggleShortcut = isMod && e.shiftKey && !e.altKey && e.code === 'KeyY';
-    if (isToggleShortcut && (inPanel || !minimized)) {
+    const isAltGr = Boolean(e.getModifierState?.('AltGraph') || (e.ctrlKey && e.altKey));
+    const keyLower = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    const isToggleShortcut = isMod && e.shiftKey && !e.altKey && !isAltGr && (e.code === 'KeyY' || keyLower === 'y' || keyLower === 'υ');
+    if (isToggleShortcut) {
       e.preventDefault();
       e.stopPropagation();
-      if (Date.now() - mountedAt > 250) closeFloatingPanelForToggle();
+      e.stopImmediatePropagation?.();
+      if (!e.repeat && Date.now() - mountedAt > 250) closeFloatingPanelForToggle();
       return;
     }
     const isPanelAlt = e.altKey && !isMod && !e.shiftKey && /^(Key[NCTOBKPSRMELFXGIHAVQUYZJ]|Digit[0-9]|Slash|Equal|Minus|NumpadAdd|NumpadSubtract|Numpad[0-9])$/.test(e.code);

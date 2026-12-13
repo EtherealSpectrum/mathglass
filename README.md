@@ -184,7 +184,8 @@ npm run dist     # Παραγωγή installer (ή dist:win / dist:mac / dist:lin
 * **Πλήρης υποστήριξη BusyTeX & Touch UX:** Εκτελεί και τις **5 μηχανές απόδοσης** *(μαζί με **BusyTeX `pdfLaTeX` WASM** σε Επεξεργαστή, Σημειωματάριο και Λειτουργία Web `mathematica.gr`)*, διαθέτει ρυθμιζόμενο ύψος (`160–380 px`), μέγεθος πλήκτρων (`75%–145%`), δόνηση αφής (Haptic), tap-to-open υποκατηγορίες (`▼`), μπάρα δράσης σε μία γραμμή και αποθήκευση εξαγωγών στον φάκελο **`Downloads/MathGlass`**.
 
 <p align="center">
-  <img src="screenshots/android_poc.png" alt="MathGlass Android — Επεξεργαστής LaTeX και πληκτρολόγιο αφής & Σημειωματάριο phpBB" width="420">
+  <img src="screenshots/android-editor.jpg" alt="MathGlass Android — Επεξεργαστής LaTeX και πληκτρολόγιο αφής" width="420">
+  <img src="screenshots/android-notepad.jpg" alt="MathGlass Android — Σημειωματάριο phpBB" width="420">
 </p>
 
 ---

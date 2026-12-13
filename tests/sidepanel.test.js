@@ -204,7 +204,12 @@ test('Ctrl+Shift+Y command invokes handleToggle synchronously on chrome://extens
 });
 
 test('Desktop and mobile bundles stay synced with updated bridge.js and shortcuts/dispatch.js', () => {
-  for (const rel of ['js/popup/bridge.js', 'js/popup/shortcuts/dispatch.js']) {
+  for (const rel of [
+    'js/popup/bridge.js',
+    'js/popup/shortcuts/dispatch.js',
+    'js/content/floating-panel.js',
+    'js/content/shortcut-listener.js',
+  ]) {
     const rootSrc = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     const desktopSrc = fs.readFileSync(path.join(ROOT, 'desktop', '.bundle', 'web', rel), 'utf8');
     const mobileSrc = fs.readFileSync(path.join(ROOT, 'mobile', 'www', rel), 'utf8');
@@ -212,3 +217,101 @@ test('Desktop and mobile bundles stay synced with updated bridge.js and shortcut
     assert.equal(mobileSrc, rootSrc, `mobile bundle out of sync for ${rel}`);
   }
 });
+
+test('manifest.json binds Ctrl+Shift+Y to _execute_action and registers fallback shortcut-listener', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.commands?._execute_action?.suggested_key?.default, 'Ctrl+Shift+Y');
+  assert.equal(manifest.commands?._execute_action?.suggested_key?.mac, 'Command+Shift+Y');
+  const listenerEntry = (manifest.content_scripts || []).find(cs =>
+    Array.isArray(cs.js) && cs.js.includes('js/content/shortcut-listener.js')
+  );
+  assert.ok(listenerEntry, 'manifest.json must register js/content/shortcut-listener.js');
+  assert.ok(listenerEntry.matches.includes('<all_urls>'));
+  assert.equal(listenerEntry.all_frames, true);
+});
+
+test('shortcut-listener.js sends latex-toggle-editor on Ctrl+Shift+Y unless panel already mounted or repeat', () => {
+  const code = fs.readFileSync(path.join(ROOT, 'js', 'content', 'shortcut-listener.js'), 'utf8');
+  const sent = [];
+  const listeners = [];
+  const win = {
+    addEventListener(type, fn, capture) {
+      if (type === 'keydown') listeners.push({ fn, capture });
+    },
+    __latexPanelMounted: false,
+  };
+  const doc = {
+    getElementById: () => null,
+  };
+  vm.runInNewContext(code, {
+    window: win,
+    document: doc,
+    chrome: {
+      runtime: {
+        sendMessage(msg) {
+          sent.push(msg);
+          return Promise.resolve({ ok: true });
+        },
+      },
+    },
+  });
+
+  assert.equal(listeners.length, 1);
+  assert.equal(listeners[0].capture, true);
+  const dispatchKey = overrides => {
+    let prevented = false;
+    let stopped = false;
+    listeners[0].fn({
+      defaultPrevented: false,
+      repeat: false,
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: true,
+      altKey: false,
+      code: 'KeyY',
+      key: 'Y',
+      getModifierState: () => false,
+      preventDefault() { prevented = true; },
+      stopPropagation() { stopped = true; },
+      stopImmediatePropagation() {},
+      ...overrides,
+    });
+    return { prevented, stopped };
+  };
+
+  // Opens on normal Ctrl+Shift+Y
+  const res1 = dispatchKey();
+  assert.equal(res1.prevented, true);
+  assert.equal(res1.stopped, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ action: 'latex-toggle-editor' }]);
+
+  // Works with Greek keyboard layout character 'Υ'
+  dispatchKey({ code: 'KeyY', key: 'Υ' });
+  assert.equal(sent.length, 2);
+
+  // Ignores key repeat
+  dispatchKey({ repeat: true });
+  assert.equal(sent.length, 2);
+
+  // Ignores when floating panel is already mounted
+  win.__latexPanelMounted = true;
+  const resMounted = dispatchKey();
+  assert.equal(resMounted.prevented, false);
+  assert.equal(sent.length, 2);
+});
+
+test('MSG.TOGGLE_EDITOR from webpage content script opens floating panel on sender tab', async () => {
+  const h = loadBackgroundHarness();
+  let response = null;
+  const keepOpen = h.listeners.onMessage[0](
+    { action: 'latex-toggle-editor' },
+    { tab: { id: 15, windowId: 3 }, url: 'https://example.com/' },
+    res => { response = res; }
+  );
+  assert.equal(keepOpen, true);
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(JSON.parse(JSON.stringify(response)), { ok: true });
+  assert.equal(h.events[0]?.type, 'scripting.executeScript');
+  assert.equal(h.events[0]?.details?.target?.tabId, 15);
+});
+

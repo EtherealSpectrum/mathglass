@@ -18,7 +18,7 @@ import * as toolbar from '../toolbar/index.js';
 import * as notepad from '../notepad/index.js';
 
 export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, scheduleEditorFocus) {
-  if (!e.defaultPrevented && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+  if (!e.defaultPrevented && (e.code === 'KeyZ' || (e.code === 'KeyY' && !e.shiftKey))) {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
     const tag = activeEl?.tagName ? activeEl.tagName.toLowerCase() : '';
     const inEditable = Boolean(activeEl && (tag === 'input' || tag === 'textarea' || tag === 'select' || activeEl.isContentEditable));
@@ -67,18 +67,22 @@ export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, sched
     toolbar.toggleSymbolSearch();
     return true;
   }
-  if (e.shiftKey && e.code === 'KeyY') {
+  const keyLower = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+  if (e.shiftKey && !e.repeat && (e.code === 'KeyY' || keyLower === 'y' || keyLower === 'υ')) {
     const isInline = document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
     const isExt = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
-    if (isExt && !isInline) {
+    if (isExt) {
       if (!isFromHost) e.preventDefault?.();
-      if (window.parent !== window) {
+      if (!isInline && window.parent !== window) {
         try { window.parent.postMessage({ type: 'latex-panel-toggle-close' }, '*'); } catch { }
-      } else if (typeof window.__closeSidePanel === 'function') {
+      } else if (!isInline && typeof window.__closeSidePanel === 'function') {
         try { window.__closeSidePanel(); } catch { }
       } else {
         const rt = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime : (typeof chrome !== 'undefined' ? chrome.runtime : null);
-        try { rt?.sendMessage?.({ action: 'latex-toggle-editor' })?.catch?.(() => { }); } catch { }
+        try {
+          const res = rt?.sendMessage?.({ action: 'latex-toggle-editor' });
+          if (res && typeof res.catch === 'function') res.catch(() => { });
+        } catch { }
       }
       return true;
     }
