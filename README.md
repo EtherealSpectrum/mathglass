@@ -47,20 +47,6 @@
    ```bash
    npm install
    ```
-<<<<<<< Updated upstream
-3. *(Προαιρετικά — μόνο για AI & OCR)* Αντιγράψτε το `.env.example` σε **`.env`** δίπλα στο `server.js` και προσθέστε το προσωπικό σας **Gemini API Key** ([Google AI Studio](https://aistudio.google.com/apikey)):
-   ```env
-   HOST=
-   PORT=3000
-   GEMINI_API_KEY=ΤΟ_ΠΡΟΣΩΠΙΚΟ_ΣΑΣ_ΚΛΕΙΔΙ
-   ```
-   > **Συμβουλή Windows PowerShell:** `Set-Content -Path .env -Value "GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ"` ώστε να μη δημιουργηθεί κατά λάθος `.env.txt`.
-4. Εκκινήστε τον διακομιστή:
-   ```bash
-   node --env-file=.env server.js
-   ```
-5. Ανοίξτε **`http://localhost:3000`** στον browser *(ή `http://<ΤΟΠΙΚΗ_IP>:3000` από κινητό/tablet στο ίδιο δίκτυο)*.
-=======
 3. Εκκινήστε τον διακομιστή με το προσωπικό σας **Gemini API Key** ([Google AI Studio](https://aistudio.google.com/apikey)) για να λειτουργούν τα **AI & OCR** *(στα Windows 11 το σκέτο `npm start` δεν φορτώνει αυτόματα το `.env`· αν δεν χρησιμοποιείτε AI & OCR, αρκεί σκέτο `npm start`)*:
 
    * **1ος τρόπος** *(άμεση εκκίνηση σε Windows PowerShell)*:
@@ -75,7 +61,6 @@
      > **Συμβουλή Windows PowerShell:** `Set-Content -Path .env -Value "GEMINI_API_KEY=my_api_key"` ώστε να μη δημιουργηθεί κατά λάθος `.env.txt`.
 
 4. Ανοίξτε **`http://localhost:3000`** στον browser *(ή `http://<ΤΟΠΙΚΗ_IP>:3000` από κινητό/tablet στο ίδιο δίκτυο)*.
->>>>>>> Stashed changes
 
 ---
 
