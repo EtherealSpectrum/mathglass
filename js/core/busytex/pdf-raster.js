@@ -118,7 +118,7 @@ function cropCanvasToInkWithMeta(canvas, padPx = 2, bgColor = null, stemDarken =
     outCtx.fillRect(0, 0, cw, ch);
     outCtx.globalCompositeOperation = 'source-over';
   }
-  return { canvas: out, empty: false, rawWidth: w, rawHeight: h, x0, y0, x1, y1 };
+  return { canvas: out, empty: false, rawWidth: w, rawHeight: h, x0, y0, x1, y1, minX, minY, maxX, maxY };
 }
 
 export async function renderPdfBytesToImage(pdfBytes, options = {}) {
@@ -177,6 +177,15 @@ export async function renderPdfBytesToImage(pdfBytes, options = {}) {
       }
     }
 
+    const inkBox = cropMeta.empty
+      ? null
+      : {
+          leftFrac: (cropMeta.minX - cropMeta.x0) / widthPx,
+          topFrac: (cropMeta.minY - cropMeta.y0) / heightPx,
+          widthFrac: Math.max(1, cropMeta.maxX - cropMeta.minX + 1) / widthPx,
+          heightFrac: Math.max(1, cropMeta.maxY - cropMeta.minY + 1) / heightPx,
+        };
+
     const dataUrl = cropMeta.empty ? '' : cropped.toDataURL('image/png');
     return {
       empty: Boolean(cropMeta.empty),
@@ -187,6 +196,7 @@ export async function renderPdfBytesToImage(pdfBytes, options = {}) {
       widthEm,
       heightEm,
       depthEm,
+      inkBox,
       pdfScale,
     };
   } finally {

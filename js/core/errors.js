@@ -98,6 +98,7 @@ export function translateLatexErrorToGreek(err) {
     [/^Missing \\right\.?(?:\s+inserted)?$/i, 'Λείπει το αντίστοιχο \\right (π.χ. \\right) ή \\right.)'],
     [/^Missing \\left\.?$/i, 'Λείπει το αντίστοιχο \\left'],
     [/^Extra \\right\.?$/i, 'Περιττό \\right χωρίς αντίστοιχο \\left'],
+    [/^Extra \\middle\.?$/i, 'Περιττή εντολή \\middle (εκτός ζεύγους \\left ... \\right)'],
     [/^\\middle without preceding \\left$/i, 'Η εντολή \\middle χρησιμοποιήθηκε χωρίς προηγούμενο \\left'],
     [/^Can't find closing delimiter for (.+)$/i, (_m, cmd) => `Δεν βρέθηκε οριοθέτης κλεισίματος για ${cmd}`],
     [/^Illegal delimiter:\s*'([^']+)'$/i, (_m, d) => `Μη έγκυρος οριοθέτης: «${d}»`],
@@ -125,9 +126,10 @@ export function translateLatexErrorToGreek(err) {
     // --- Εκθέτες, δείκτες & προσδοκίες parser ---
     [/^Double exponent: use braces to clarify$/i, 'Διπλός εκθέτης (^). Χρησιμοποιήστε αγκύλες, π.χ. x^{a^b}.'],
     [/^Prime causes double exponent: use braces to clarify$/i, 'Ο τόνος (\') προκαλεί διπλό εκθέτη. Χρησιμοποιήστε αγκύλες, π.χ. {f\'}^2.'],
-    [/^Double subscripts\?:?\s*use braces to clarify$/i, 'Διπλός δείκτης (_). Χρησιμοποιήστε αγκύλες, π.χ. x_{i_1}.'],
+    [/^Double subscripts?:?\s*use braces to clarify$/i, 'Διπλός δείκτης (_). Χρησιμοποιήστε αγκύλες, π.χ. x_{i_1}.'],
     [/^Double superscript\.?$/i, 'Διπλός εκθέτης (^). Χρησιμοποιήστε αγκύλες, π.χ. x^{a^b}.'],
     [/^Double subscript\.?$/i, 'Διπλός δείκτης (_). Χρησιμοποιήστε αγκύλες, π.χ. x_{i_1}.'],
+    [/^Missing superscript or subscript argument\.?$/i, 'Λείπει όρισμα εκθέτη (^) ή δείκτη (_)'],
     [/^Unexpected end of input in a macro argument,\s*expected '([^']+)'$/i, (_m, exp) => `Απρόσμενο τέλος εισόδου μέσα σε όρισμα εντολής — αναμενόταν «${exp}»`],
     [/^Expected 'EOF',\s*got '([^']+)'$/i, (_m, tok) => `Μη αναμενόμενο «${tok}» (πιθανό περιττό κλείσιμο ή σύμβολο)`],
     [/^Expected '([^']+)',\s*got 'EOF'$/i, (_m, exp) => `Αναμενόταν ${formatExpected(exp)} πριν το τέλος της εξίσωσης (ανοιχτό τμήμα που δεν έκλεισε)`],
@@ -327,6 +329,624 @@ export function translateAppErrorToGreek(err, fallback = 'Προέκυψε απ�
   return `${fallback} (${raw})`;
 }
 
+const TWO_ARG_COMMANDS = new Set([
+  '\\frac', '\\dfrac', '\\tfrac', '\\cfrac', '\\binom', '\\dbinom', '\\tbinom',
+  '\\overset', '\\underset', '\\stackrel', '\\textcolor', '\\colorbox', '\\class',
+  '\\htmlClass', '\\rule',
+]);
+
+const THREE_ARG_COMMANDS = new Set(['\\fcolorbox']);
+
+const OPTIONAL_BRACKET_COMMANDS = new Set([
+  '\\sqrt', '\\xrightarrow', '\\xleftarrow', '\\xRightarrow', '\\xLeftarrow',
+  '\\xleftrightarrow', '\\xLeftrightarrow',
+]);
+
+const ALIGNMENT_ENVS = new Set([
+  'array', 'matrix', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix', 'Vmatrix', 'smallmatrix',
+  'aligned', 'alignedat', 'align', 'align*', 'alignat', 'alignat*',
+  'gather', 'gather*', 'gathered', 'split', 'cases', 'dcases', 'rcases',
+  'subarray', 'eqnarray', 'eqnarray*', 'tabular',
+]);
+
+function skipCommentsAndSpaces(src, i) {
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      i++;
+      continue;
+    }
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      i = nl === -1 ? n : nl + 1;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function readTexCommand(src, start) {
+  const n = src.length;
+  if (start >= n || src[start] !== '\\') return { cmd: '', end: start };
+  if (start + 1 >= n) return { cmd: '\\', end: n };
+  if (/[A-Za-z@]/.test(src[start + 1])) {
+    let j = start + 2;
+    while (j < n && /[A-Za-z@]/.test(src[j])) j++;
+    return { cmd: src.slice(start, j), end: j };
+  }
+  return { cmd: src.slice(start, start + 2), end: start + 2 };
+}
+
+function findMatchingGroupEnd(src, openIdx) {
+  const n = src.length;
+  if (openIdx >= n || src[openIdx] !== '{') return -1;
+  let depth = 0;
+  for (let i = openIdx; i < n; i++) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) return -1;
+      i = nl;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function consumeSingleTexArg(src, pos) {
+  const i = skipCommentsAndSpaces(src, pos);
+  if (i >= src.length) return { ok: false, end: i };
+  const ch = src[i];
+  if (ch === '}' || ch === '&' || ch === '^' || ch === '_') return { ok: false, end: i };
+  if (ch === '\\') {
+    const { cmd, end } = readTexCommand(src, i);
+    if (cmd === '\\\\' || cmd === '\\cr' || cmd === '\\end' || cmd === '\\right') {
+      return { ok: false, end: i };
+    }
+    return { ok: true, end };
+  }
+  if (ch === '{') {
+    const closeEnd = findMatchingGroupEnd(src, i);
+    if (closeEnd === -1) return { ok: false, end: src.length };
+    return { ok: true, end: closeEnd };
+  }
+  return { ok: true, end: i + 1 };
+}
+
+function findCommandOccurrences(src, cmdName) {
+  const hits = [];
+  const n = src.length;
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === '\\') {
+      const { cmd, end } = readTexCommand(src, i);
+      if (cmd === cmdName) hits.push({ start: i, end });
+      i = Math.max(i, end - 1);
+    }
+  }
+  return hits;
+}
+
+function findMissingArgumentCommandOffset(src, cmdName) {
+  const hits = findCommandOccurrences(src, cmdName);
+  if (!hits.length) return null;
+
+  const argCount = THREE_ARG_COMMANDS.has(cmdName) ? 3 : (TWO_ARG_COMMANDS.has(cmdName) ? 2 : 1);
+  const allowOpt = OPTIONAL_BRACKET_COMMANDS.has(cmdName);
+
+  for (const hit of hits) {
+    let cur = hit.end;
+    if (allowOpt) {
+      const afterWs = skipCommentsAndSpaces(src, cur);
+      if (src[afterWs] === '[') {
+        const closeBracket = src.indexOf(']', afterWs + 1);
+        if (closeBracket === -1) return hit.start;
+        cur = closeBracket + 1;
+      }
+    }
+    let missing = false;
+    for (let a = 0; a < argCount; a++) {
+      const res = consumeSingleTexArg(src, cur);
+      if (!res.ok) {
+        missing = true;
+        break;
+      }
+      cur = res.end;
+    }
+    if (missing) return hit.start;
+  }
+
+  return hits[hits.length - 1].start;
+}
+
+function findBraceMismatchOffset(src, targetKind) {
+  const stack = [];
+  let firstExtraClose = -1;
+  const n = src.length;
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === '{') {
+      stack.push(i);
+    } else if (ch === '}') {
+      if (stack.length > 0) stack.pop();
+      else if (firstExtraClose === -1) firstExtraClose = i;
+    }
+  }
+  if (targetKind === 'close') return firstExtraClose !== -1 ? firstExtraClose : null;
+  if (targetKind === 'open') return stack.length > 0 ? stack[stack.length - 1] : null;
+  return null;
+}
+
+function findLeftRightMismatchOffset(src, targetKind) {
+  const stack = [];
+  let firstExtraRight = -1;
+  const n = src.length;
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === '\\') {
+      const { cmd, end } = readTexCommand(src, i);
+      if (cmd === '\\left') stack.push(i);
+      else if (cmd === '\\right') {
+        if (stack.length > 0) stack.pop();
+        else if (firstExtraRight === -1) firstExtraRight = i;
+      }
+      i = Math.max(i, end - 1);
+    }
+  }
+  if (targetKind === 'left') return stack.length > 0 ? stack[stack.length - 1] : null;
+  if (targetKind === 'right') return firstExtraRight !== -1 ? firstExtraRight : null;
+  return null;
+}
+
+function findEnvMismatchOffset(src, kind, envName = '') {
+  const stack = [];
+  const extraEnds = [];
+  const n = src.length;
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === '\\') {
+      const { cmd, end } = readTexCommand(src, i);
+      if ((cmd === '\\begin' || cmd === '\\end') && src[end] === '{') {
+        const closeIdx = src.indexOf('}', end + 1);
+        if (closeIdx !== -1) {
+          const name = src.slice(end + 1, closeIdx).trim();
+          if (cmd === '\\begin') {
+            stack.push({ name, index: i });
+          } else {
+            const matchIdx = stack.findLastIndex(item => item.name === name);
+            if (matchIdx !== -1) stack.splice(matchIdx, 1);
+            else extraEnds.push({ name, index: i });
+          }
+          i = closeIdx;
+          continue;
+        }
+      }
+      i = Math.max(i, end - 1);
+    }
+  }
+  if (kind === 'missingEnd') {
+    if (envName) {
+      const hit = stack.findLast(item => item.name === envName);
+      if (hit) return hit.index;
+    }
+    return stack.length > 0 ? stack[stack.length - 1].index : null;
+  }
+  if (kind === 'extraEnd') {
+    if (envName) {
+      const hit = extraEnds.find(item => item.name === envName);
+      if (hit) return hit.index;
+    }
+    return extraEnds.length > 0 ? extraEnds[0].index : null;
+  }
+  return null;
+}
+
+function findDoubleScriptOffset(src, targetScript) {
+  const n = src.length;
+  const stack = [{ hasSup: false, hasSub: false, expectArg: false }];
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') continue;
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    const top = stack[stack.length - 1];
+
+    if (ch === '{') {
+      const wasArg = top.expectArg;
+      top.expectArg = false;
+      if (!wasArg) {
+        top.hasSup = false;
+        top.hasSub = false;
+      }
+      stack.push({ hasSup: false, hasSub: false, expectArg: false });
+      continue;
+    }
+    if (ch === '}') {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    if (ch === '^' || ch === '_') {
+      if (ch === targetScript && ((ch === '^' && top.hasSup) || (ch === '_' && top.hasSub))) {
+        return i;
+      }
+      if (ch === '^') top.hasSup = true;
+      else top.hasSub = true;
+      top.expectArg = true;
+      continue;
+    }
+    if (ch === "'") {
+      if (targetScript === '^' && top.hasSup && !top.expectArg) {
+        return i;
+      }
+      top.hasSup = true;
+      top.expectArg = false;
+      continue;
+    }
+    if (ch === '\\') {
+      const { cmd, end } = readTexCommand(src, i);
+      if (top.expectArg) {
+        top.expectArg = false;
+      } else if (cmd !== '\\limits' && cmd !== '\\nolimits' && cmd !== '\\displaylimits') {
+        top.hasSup = false;
+        top.hasSub = false;
+      }
+      i = Math.max(i, end - 1);
+      continue;
+    }
+    if (top.expectArg) {
+      top.expectArg = false;
+    } else {
+      top.hasSup = false;
+      top.hasSub = false;
+    }
+  }
+  return null;
+}
+
+function findMissingSubSupBraceOffset(src, targetScript) {
+  const n = src.length;
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === targetScript) {
+      const nextIdx = skipCommentsAndSpaces(src, i + 1);
+      if (
+        nextIdx >= n ||
+        src[nextIdx] === '}' ||
+        src[nextIdx] === '&' ||
+        src[nextIdx] === '^' ||
+        src[nextIdx] === '_' ||
+        src.startsWith('\\\\', nextIdx) ||
+        src.startsWith('\\end{', nextIdx) ||
+        src.startsWith('\\right', nextIdx)
+      ) {
+        return i;
+      }
+    }
+  }
+  return null;
+}
+
+function findExtraAlignmentTabOffset(src) {
+  const envStack = [];
+  let firstAmpInside = -1;
+  const n = src.length;
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === '\\') {
+      const { cmd, end } = readTexCommand(src, i);
+      if ((cmd === '\\begin' || cmd === '\\end') && src[end] === '{') {
+        const closeIdx = src.indexOf('}', end + 1);
+        if (closeIdx !== -1) {
+          const name = src.slice(end + 1, closeIdx).trim();
+          if (cmd === '\\begin') envStack.push(name);
+          else {
+            const idx = envStack.lastIndexOf(name);
+            if (idx !== -1) envStack.splice(idx, 1);
+          }
+          i = closeIdx;
+          continue;
+        }
+      }
+      i = Math.max(i, end - 1);
+      continue;
+    }
+    if (ch === '&') {
+      const inAlign = envStack.some(name => ALIGNMENT_ENVS.has(name));
+      if (!inAlign) return i;
+      if (firstAmpInside === -1) firstAmpInside = i;
+    }
+  }
+  return firstAmpInside !== -1 ? firstAmpInside : null;
+}
+
+function findTokenIndexInSrc(src, tok) {
+  if (!src || !tok) return -1;
+  if (tok.startsWith('\\')) {
+    const hits = findCommandOccurrences(src, tok);
+    if (hits.length > 0) return hits[0].start;
+  }
+  return src.indexOf(tok);
+}
+
+/**
+ * Resolves a zero-based character offset inside `sourceStr` for a LaTeX syntax error
+ * using explicit error metadata, structural scanning, or token heuristics.
+ * Returns `null` when no position can be determined (rather than guessing `0`).
+ *
+ * @param {unknown} err
+ * @param {string | null} [sourceStr=null]
+ * @returns {number | null}
+ */
+export function locateLatexErrorOffset(err, sourceStr = null) {
+  if (err == null) return null;
+  const raw = (typeof err === 'object' && typeof err.rawMessage === 'string' && err.rawMessage)
+    ? err.rawMessage
+    : (err instanceof Error ? err.message : String(err));
+  const msg = raw.trim();
+  const id = typeof err === 'object' && typeof err.id === 'string' ? err.id : '';
+  if (!msg && !id) return null;
+
+  const posMatch = msg.match(/\b(?:at position|στη θέση)\s+(\d+)/i);
+  if (posMatch) return parseInt(posMatch[1], 10);
+
+  const src = typeof sourceStr === 'string' ? sourceStr : '';
+  if (
+    id === 'MissingCloseBrace' ||
+    id === 'ExtraOpenMissingClose' ||
+    /\b(?:at end of input|στο τέλος της εισόδου)\b/i.test(msg) ||
+    /Missing close brace|Missing \} inserted|Extra open brace or missing close brace|Λείπει κλείσιμο αγκίστρου|Display math should end with \$\$/i.test(msg)
+  ) {
+    return src.length;
+  }
+
+  if (!src) return null;
+
+  const mismatch =
+    msg.match(/Mismatched\s+\\begin\{[^}]+\}\s+matched by\s+(\\end\{[^}]+\})/i) ||
+    msg.match(/\\begin\{[^}]+\}\s+(?:ended with|on input line \d+ ended by|έκλεισε με)\s+(\\end\{[^}]+\})/i);
+  if (mismatch) {
+    const idx = src.indexOf(mismatch[1]);
+    if (idx !== -1) return idx;
+  }
+
+  const undef =
+    msg.match(/Undefined control sequence:?\s*(\\[A-Za-z@]+|\\.)/i) ||
+    msg.match(/Άγνωστη εντολή LaTeX:\s*(\\[A-Za-z@]+|\\.)/);
+  if (undef) {
+    const idx = findTokenIndexInSrc(src, undef[1]);
+    if (idx !== -1) return idx;
+  }
+
+  const noEnv =
+    msg.match(/(?:No such environment:|Unknown environment)\s*'?([^'\s]+)'?/i) ||
+    msg.match(/Environment\s+([^\s]+)\s+undefined/i) ||
+    msg.match(/Άγνωστο περιβάλλον LaTeX:\s*«([^»]+)»/);
+  if (noEnv) {
+    const idx = src.indexOf(`\\begin{${noEnv[1]}}`);
+    if (idx !== -1) return idx;
+  }
+
+  const missingEnd =
+    msg.match(/Missing \\end\{([^}]+)\}/i) ||
+    msg.match(/Λείπει το κλείσιμο \\end\{([^}]+)\}/);
+  if (missingEnd || id === 'EnvMissingEnd') {
+    const pos = findEnvMismatchOffset(src, 'missingEnd', missingEnd?.[1] || '');
+    if (pos !== null) return pos;
+  }
+
+  const missingBegin =
+    msg.match(/Missing \\begin\{([^}]+)\}\s+or extra \\end\{([^}]+)\}/i) ||
+    msg.match(/Λείπει \\begin\{([^}]+)\} ή υπάρχει περιττό \\end\{([^}]+)\}/);
+  if (missingBegin) {
+    const pos = findEnvMismatchOffset(src, 'extraEnd', missingBegin[2]);
+    if (pos !== null) return pos;
+  }
+
+  if (
+    id === 'ExtraCloseMissingOpen' ||
+    /Extra close brace|Too many \}'s|Extra \}|Extra \}, or forgotten \$|Περιττό κλείσιμο αγκίστρου/i.test(msg)
+  ) {
+    const pos = findBraceMismatchOffset(src, 'close');
+    if (pos !== null) return pos;
+  }
+
+  if (
+    id === 'ExtraLeftMissingRight' ||
+    /Extra \\left or missing \\right|Missing \\right|Λείπει το αντίστοιχο \\right/i.test(msg)
+  ) {
+    const pos = findLeftRightMismatchOffset(src, 'left');
+    if (pos !== null) return pos;
+  }
+
+  if (/Missing \\left or extra \\right|Extra \\right|Περιττό \\right/i.test(msg)) {
+    const pos = findLeftRightMismatchOffset(src, 'right');
+    if (pos !== null) return pos;
+  }
+
+  if (
+    id === 'DoubleExponent' ||
+    id === 'PrimeCausesDoubleExponent' ||
+    /Double exponent|Double superscript|Prime causes double exponent|Διπλός εκθέτης|διπλό εκθέτη/i.test(msg)
+  ) {
+    const pos = findDoubleScriptOffset(src, '^');
+    if (pos !== null) return pos;
+  }
+
+  if (id === 'DoubleSubscripts' || /Double subscripts?|Διπλός δείκτης/i.test(msg)) {
+    const pos = findDoubleScriptOffset(src, '_');
+    if (pos !== null) return pos;
+  }
+
+  const missingSubSup = msg.match(/Missing open brace for (subscript|superscript)/i);
+  if (missingSubSup || /Αναμενόταν «\{» μετά από (δείκτη|εκθέτη)/.test(msg)) {
+    const kind = (missingSubSup?.[1]?.toLowerCase() === 'subscript' || /δείκτη/.test(msg)) ? '_' : '^';
+    const pos = findMissingSubSupBraceOffset(src, kind);
+    if (pos !== null) return pos;
+  }
+
+  if (
+    id === 'MissingScript' ||
+    /Missing superscript or subscript argument|Λείπει όρισμα εκθέτη \(?\^\)? ή δείκτη \(?_\)/i.test(msg)
+  ) {
+    const pos = findMissingSubSupBraceOffset(src, '^') ?? findMissingSubSupBraceOffset(src, '_');
+    if (pos !== null) return pos;
+  }
+
+  const missingArg =
+    msg.match(/Missing argument for (\\[A-Za-z@]+|\\.)/i) ||
+    msg.match(/Λείπει όρισμα για την εντολή (\\[A-Za-z@]+|\\.)/) ||
+    msg.match(/Got function '(\\[A-Za-z@]+|\\.)' with no arguments/i) ||
+    msg.match(/Expected group as argument to '(\\[A-Za-z@]+|\\.)'/i) ||
+    msg.match(/Αναμενόταν ομάδα \(\{\.\.\.\}\) ως όρισμα για (\\[A-Za-z@]+|\\.)/);
+  if (missingArg) {
+    const pos = findMissingArgumentCommandOffset(src, missingArg[1]);
+    if (pos !== null) return pos;
+  }
+
+  const expGroupAfter =
+    msg.match(/Expected group after '([^']+)'/i) ||
+    msg.match(/Αναμενόταν ομάδα \(\{\.\.\.\}\) ή στοιχείο μετά από «([^»]+)»/);
+  if (expGroupAfter) {
+    const tok = expGroupAfter[1];
+    if (tok === '^' || tok === '_') {
+      const pos = findMissingSubSupBraceOffset(src, tok);
+      if (pos !== null) return pos;
+    }
+    const idx = findTokenIndexInSrc(src, tok);
+    if (idx !== -1) return idx;
+  }
+
+  if (
+    id === 'ExtraAlignmentTab' ||
+    /Extra alignment tab|Too many tab characters|Too many alignment characters|χαρακτήρες στοίχισης/i.test(msg)
+  ) {
+    const pos = findExtraAlignmentTabOffset(src);
+    if (pos !== null) return pos;
+  }
+
+  if (
+    id === 'MisplacedLimits' ||
+    /is allowed only on operators|επιτρέπεται μόνο σε μαθηματικούς τελεστές/i.test(msg)
+  ) {
+    const limMatch =
+      msg.match(/^(\\[A-Za-z@]+)\s+is allowed only on operators/i) ||
+      msg.match(/Η εντολή\s+(\\[A-Za-z@]+)\s+επιτρέπεται μόνο σε μαθηματικούς τελεστές/);
+    const tok = limMatch?.[1] || '\\limits';
+    const idx = findTokenIndexInSrc(src, tok);
+    if (idx !== -1) return idx;
+  }
+
+  if (
+    id === 'ExtraMiddle' ||
+    /Extra \\middle|\\middle without preceding \\left|Περιττή εντολή \\middle|Η εντολή \\middle χρησιμοποιήθηκε χωρίς προηγούμενο \\left/i.test(msg)
+  ) {
+    const idx = findTokenIndexInSrc(src, '\\middle');
+    if (idx !== -1) return idx;
+  }
+
+  const cmdArgMatch =
+    msg.match(/(?:Missing dimension or its units|Bracket argument|Width|Missing numeric constant|Argument|The argument|Illegal control sequence name|Illegal number of parameters specified|Parameters|Missing replacement string for definition|Runaway argument|Missing box|Could not find [^\s]+|Bad math style|Unsupported use of|Multiple use of|No function handler)\s+(?:for|to|in)\s+(\\[A-Za-z@]+|\\.)/i) ||
+    msg.match(/(?:Λείπει διάσταση ή μονάδα μέτρησης|Το όρισμα[^]*?|Το πλάτος|Λείπει αριθμητική σταθερά|Μη έγκυρο όνομα εντολής|Μη έγκυρος αριθμός παραμέτρων|Λείπει το σώμα ορισμού|Ανοιχτό όρισμα χωρίς κλείσιμο|Λείπει πλαίσιο\/ομάδα[^]*?|Μη έγκυρο στυλ μαθηματικών|Μη υποστηριζόμενη χρήση της εντολής|Πολλαπλή χρήση της εντολής|Δεν υπάρχει χειριστής για τη συνάρτηση)\s+(?:για|του|της)?\s*(\\[A-Za-z@]+|\\.)/);
+  if (cmdArgMatch && cmdArgMatch[1]) {
+    const idx = findTokenIndexInSrc(src, cmdArgMatch[1]);
+    if (idx !== -1) return idx;
+  }
+
+  const preamMatch =
+    msg.match(/Illegal pream-token \(([^)]+)\)/i) ||
+    msg.match(/Μη έγκυρος προσδιοριστής στήλης πίνακα \(«([^»]+)»\)/);
+  if ((preamMatch || id === 'BadPreamToken') && src) {
+    const arrMatch = src.match(/\\begin\s*\{\s*array\s*\}\s*\{/);
+    if (arrMatch && typeof arrMatch.index === 'number') {
+      const braceStart = arrMatch.index + arrMatch[0].length - 1;
+      if (preamMatch?.[1]) {
+        const innerClose = src.indexOf('}', braceStart + 1);
+        const searchEnd = innerClose !== -1 ? innerClose : src.length;
+        const tokIdx = src.indexOf(preamMatch[1], braceStart + 1);
+        if (tokIdx !== -1 && tokIdx < searchEnd) return tokIdx;
+      }
+      return braceStart;
+    }
+  }
+
+  const quotedTok =
+    msg.match(/Can't use function '([^']+)'/i) ||
+    msg.match(/Η εντολή «([^»]+)» δεν επιτρέπεται/) ||
+    msg.match(/Illegal delimiter:\s*'([^']+)'/i) ||
+    msg.match(/Invalid delimiter\s*'([^']+)'/i) ||
+    msg.match(/Unexpected character:\s*'([^']+)'/i) ||
+    msg.match(/Unicode text character "([^"]+)"/i) ||
+    msg.match(/Unknown accent\s*'([^']+)'/i) ||
+    msg.match(/Invalid (?:size|color|unit):\s*'([^']+)'/i) ||
+    msg.match(/Misplaced (\\[A-Za-z@]+|\\.|[^\s]+)/i) ||
+    msg.match(/Λανθασμένη τοποθέτηση του «([^»]+)»/);
+  if (quotedTok && quotedTok[1]) {
+    const idx = findTokenIndexInSrc(src, quotedTok[1]);
+    if (idx !== -1) return idx;
+  }
+
+  return null;
+}
+
 /**
  * Extracts a zero-based character offset inside `sourceStr` for a LaTeX syntax error.
  * Supports both raw English messages and localized Greek messages / error metadata.
@@ -337,49 +957,19 @@ export function translateAppErrorToGreek(err, fallback = 'Προέκυψε απ�
  */
 export function extractLatexErrorPosition(err, sourceStr = null) {
   if (err == null) return null;
-  if (typeof err === 'object' && typeof err.position === 'number' && !Number.isNaN(err.position) && err.position >= 0) {
+  const hasExplicitPos = typeof err === 'object' && typeof err.position === 'number' && !Number.isNaN(err.position) && err.position >= 0;
+  if (hasExplicitPos && err.position > 0) {
     return err.position;
   }
+  const located = locateLatexErrorOffset(err, sourceStr);
+  if (located !== null) return located;
+  if (hasExplicitPos) return err.position;
+
   const raw = (typeof err === 'object' && typeof err.rawMessage === 'string' && err.rawMessage)
     ? err.rawMessage
     : (err instanceof Error ? err.message : String(err));
   const msg = raw.trim();
   if (!msg) return null;
-
-  const posMatch = msg.match(/\b(?:at position|στη θέση)\s+(\d+)/i);
-  if (posMatch) return parseInt(posMatch[1], 10);
-
-  const src = typeof sourceStr === 'string' ? sourceStr : '';
-  if (
-    /\b(?:at end of input|στο τέλος της εισόδου)\b/i.test(msg) ||
-    /Missing close brace|Λείπει κλείσιμο αγκίστρου/i.test(msg)
-  ) {
-    return src.length;
-  }
-
-  if (src) {
-    const mismatch =
-      msg.match(/Mismatched\s+\\begin\{[^}]+\}\s+matched by\s+(\\end\{[^}]+\})/i) ||
-      msg.match(/\\begin\{[^}]+\}\s+(?:ended with|έκλεισε με)\s+(\\end\{[^}]+\})/i);
-    if (mismatch) {
-      const idx = src.indexOf(mismatch[1]);
-      if (idx !== -1) return idx;
-    }
-    const undef =
-      msg.match(/Undefined control sequence:?\s*(\\[A-Za-z@]+|\\.)/i) ||
-      msg.match(/Άγνωστη εντολή LaTeX:\s*(\\[A-Za-z@]+|\\.)/);
-    if (undef) {
-      const idx = src.indexOf(undef[1]);
-      if (idx !== -1) return idx;
-    }
-    const noEnv =
-      msg.match(/(?:No such environment:|Unknown environment)\s*'?([^'\s]+)'?/i) ||
-      msg.match(/Άγνωστο περιβάλλον LaTeX:\s*«([^»]+)»/);
-    if (noEnv) {
-      const idx = src.indexOf(`\\begin{${noEnv[1]}}`);
-      if (idx !== -1) return idx;
-    }
-  }
 
   return 0;
 }

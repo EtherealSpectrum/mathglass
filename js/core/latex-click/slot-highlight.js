@@ -5,7 +5,7 @@ import {
   findMatchingBraceEnd,
   findMatchingBracketInSeg,
 } from '../latex/parsing.js';
-import { getReusableProbeClone, getInlineAvailableWidth } from './probe-measure.js';
+import { getReusableProbeClone, getInlineAvailableWidth, getUnscaledRootWidth } from './probe-measure.js';
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -31,6 +31,7 @@ function measureTightProbeRect(probeEl) {
   if (inSvg) {
     const svgNodes = probeEl.querySelectorAll?.('path, rect, use, circle, ellipse, polygon, polyline, line, text') || [];
     for (const node of svgNodes) {
+      if (node.closest?.('defs, mjx-assistive-mml, [data-mml-node="merror"], [data-mml-node="mphantom"]')) continue;
       includeRect(node.getBoundingClientRect?.());
     }
   } else if (typeof probeEl.querySelectorAll === 'function') {
@@ -79,7 +80,7 @@ function skipHorizWs(s, i) {
   return i;
 }
 
-const SLOT_CARET_TEX = '\\rlap{\\color{#8b7bfe}{\\rule[-0.18em]{0.11em}{1.08em}}}';
+const SLOT_CARET_TEX = '\\smash{\\rlap{\\color{#8b7bfe}{\\rule[-0.18em]{0.11em}{1.08em}}}}';
 const SLOT_FRAC_CMDS = new Set(['\\frac', '\\dfrac', '\\tfrac', '\\cfrac', '\\genfrac']);
 const SLOT_TWO_ARG_CMDS = new Set([
   '\\frac', '\\dfrac', '\\tfrac', '\\cfrac', '\\genfrac',
@@ -381,33 +382,26 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
 
   const liveCs = getComputedStyle(liveRoot);
   const inlineMaxWidth = displayMode ? null : getInlineAvailableWidth(liveRoot);
+  const syncLayerEl = liveKatexEl.closest('.mg-busytex-sync-layer');
+  const inBusyTexSync = Boolean(syncLayerEl);
   const widthKey = displayMode
-    ? Math.round(Math.max(40, liveRoot.getBoundingClientRect().width || liveRoot.clientWidth))
+    ? Math.round(Math.max(40, getUnscaledRootWidth(liveRoot)))
     : Math.round(inlineMaxWidth);
-  const slotCacheKey = `${getEngine()}:${displayMode ? '1' : '0'}:${alignLeft ? '1' : '0'}:${liveCs.fontSize}:${liveCs.lineHeight}:${widthKey}:${trimmed}:${slot.kind}:${slot.contentStart}:${slot.contentEnd}:${slot.isEmpty ? '1' : '0'}`;
+  const slotCacheKey = `${getEngine()}:${inBusyTexSync ? 'bt' : 'nat'}:${displayMode ? '1' : '0'}:${alignLeft ? '1' : '0'}:${liveCs.fontSize}:${liveCs.lineHeight}:${widthKey}:${trimmed}:${slot.kind}:${slot.contentStart}:${slot.contentEnd}:${slot.isEmpty ? '1' : '0'}`;
 
-  let cachedBox = slotBoxCache.get(slotCacheKey);
-  if (cachedBox) {
+  let cachedGeom = slotBoxCache.get(slotCacheKey);
+  if (cachedGeom) {
     slotBoxCache.delete(slotCacheKey);
-    slotBoxCache.set(slotCacheKey, cachedBox);
+    slotBoxCache.set(slotCacheKey, cachedGeom);
   } else {
     const rStart = slot.needsBraces ? slot.replaceStart : slot.contentStart;
     const rEnd = slot.needsBraces ? slot.replaceEnd : slot.contentEnd;
     const innerRaw = trimmed.slice(slot.contentStart, slot.contentEnd);
-    const localInSlot = clamp(localPos - slot.contentStart, 0, innerRaw.length);
-
-    let innerWithCaret;
-    if (!innerRaw.trim()) {
-      innerWithCaret = SLOT_CARET_TEX;
-    } else if (typeof injectLatexCaret === 'function') {
-      innerWithCaret = injectLatexCaret(innerRaw, localInSlot);
-    } else {
-      innerWithCaret = innerRaw.slice(0, localInSlot) + SLOT_CARET_TEX + innerRaw.slice(localInSlot);
-    }
+    const innerForProbe = !innerRaw.trim() ? SLOT_CARET_TEX : innerRaw;
 
     const wrapped = slot.needsBraces
-      ? `{\\class{mg-slot-probe}{${innerWithCaret}}}`
-      : `\\class{mg-slot-probe}{${innerWithCaret}}`;
+      ? `{\\class{mg-slot-probe}{${innerForProbe}}}`
+      : `\\class{mg-slot-probe}{${innerForProbe}}`;
     const slotTex = trimmed.slice(0, rStart) + wrapped + trimmed.slice(rEnd);
 
     const renderCloneHtml = src => renderMathToString(src, {
@@ -442,6 +436,11 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
 
     try {
       const cloneK = clone.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') || clone;
+      if (inBusyTexSync && cloneK !== clone) {
+        cloneK.style.margin = '0';
+        cloneK.style.display = 'inline-block';
+        cloneK.style.textAlign = 'left';
+      }
       const probeEl = cloneK.querySelector('.mg-slot-probe');
       if (!probeEl) return false;
 
@@ -449,36 +448,49 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
       const pRect = measureTightProbeRect(probeEl) || probeEl.getBoundingClientRect();
       if (!pRect || (pRect.width <= 0 && pRect.height <= 0)) return false;
 
-      const inBusyTexSync = Boolean(liveKatexEl.closest('.mg-busytex-sync-layer'));
       const rawScaleX = (!inBusyTexSync && cloneKRect.width > 0) ? liveKRect.width / cloneKRect.width : 1;
       const rawScaleY = (!inBusyTexSync && cloneKRect.height > 0) ? liveKRect.height / cloneKRect.height : 1;
       const scaleX = inBusyTexSync ? 1 : clamp(rawScaleX, 0.25, 4);
       const scaleY = inBusyTexSync ? 1 : clamp(rawScaleY, 0.25, 4);
 
-      const relLeft = (pRect.left - cloneKRect.left) * scaleX;
-      const relTop = (pRect.top - cloneKRect.top) * scaleY;
-      const relW = pRect.width * scaleX;
-      const relH = pRect.height * scaleY;
-
-      const padX = slot.isEmpty ? 5 : 3;
-      const padY = 2.5;
-      const boxW = Math.max(slot.isEmpty ? 14 : 11, relW + padX * 2);
-      const boxH = Math.max(12, relH + padY * 2);
-      const boxLeft = slot.isEmpty
-        ? (relLeft + relW * 0.5 - boxW * 0.5)
-        : (relLeft - padX);
-      const boxTop = relTop - padY;
-
-      cachedBox = { boxLeft, boxTop, boxW, boxH };
+      cachedGeom = {
+        relLeft: (pRect.left - cloneKRect.left) * scaleX,
+        relTop: (pRect.top - cloneKRect.top) * scaleY,
+        relW: pRect.width * scaleX,
+        relH: pRect.height * scaleY,
+      };
       if (slotBoxCache.size >= SLOT_BOX_CACHE_MAX) {
         const oldest = slotBoxCache.keys().next().value;
         slotBoxCache.delete(oldest);
       }
-      slotBoxCache.set(slotCacheKey, cachedBox);
+      slotBoxCache.set(slotCacheKey, cachedGeom);
     } finally {
       clone.textContent = '';
     }
   }
+
+  let padX = slot.isEmpty ? 5 : 3;
+  let padY = 2.5;
+  let minW = slot.isEmpty ? 14 : 11;
+  let minH = 12;
+  if (inBusyTexSync) {
+    const btSx = clamp(parseFloat(syncLayerEl?.dataset?.btSx) || 1, 0.35, 3);
+    const btSy = clamp(parseFloat(syncLayerEl?.dataset?.btSy) || 1, 0.35, 3);
+    const emPx = parseFloat(liveCs.fontSize) || 20;
+    const screenPadX = slot.isEmpty ? Math.max(5.5, emPx * btSx * 0.14) : Math.max(5, emPx * btSx * 0.165);
+    const screenPadY = Math.max(3.5, emPx * btSy * 0.105);
+    padX = screenPadX / btSx;
+    padY = screenPadY / btSy;
+    minW = (slot.isEmpty ? 14 : 11) / btSx;
+    minH = 12 / btSy;
+  }
+
+  const boxW = Math.max(minW, cachedGeom.relW + padX * 2);
+  const boxH = Math.max(minH, cachedGeom.relH + padY * 2);
+  const boxLeft = slot.isEmpty
+    ? (cachedGeom.relLeft + cachedGeom.relW * 0.5 - boxW * 0.5)
+    : (cachedGeom.relLeft - padX);
+  const boxTop = cachedGeom.relTop - padY;
 
   liveKatexEl.classList.add('mg-katex-sel-host');
   const overlay = document.createElement('span');
@@ -488,10 +500,10 @@ export function applyActiveSlotHighlight(rawMath, cursorOffset, liveRoot, option
 
   const box = document.createElement('span');
   box.className = 'mg-slot-box';
-  box.style.left = cachedBox.boxLeft.toFixed(1) + 'px';
-  box.style.top = cachedBox.boxTop.toFixed(1) + 'px';
-  box.style.width = cachedBox.boxW.toFixed(1) + 'px';
-  box.style.height = cachedBox.boxH.toFixed(1) + 'px';
+  box.style.left = boxLeft.toFixed(1) + 'px';
+  box.style.top = boxTop.toFixed(1) + 'px';
+  box.style.width = boxW.toFixed(1) + 'px';
+  box.style.height = boxH.toFixed(1) + 'px';
   overlay.appendChild(box);
   liveKatexEl.prepend(overlay);
   return true;

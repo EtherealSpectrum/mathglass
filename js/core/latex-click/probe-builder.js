@@ -8,6 +8,7 @@ import {
   readLatexTokenEnd as readCmdTokenEnd,
   findMatchingBraceEnd as findBraceClose,
   findMatchingBracketInSeg as findBracketClose,
+  isUnarySignAt,
 } from '../latex/parsing.js';
 
 // ─── Command sets (ποιοι όροι είναι δομικοί και πώς) ─────────────────────────
@@ -63,7 +64,7 @@ function isFollowedByScript(s, pos) {
 // ─── Probe marker generation ─────────────────────────────────────────────────
 export function makeProbeTex(id) {
   const hex = (0x020000 + id).toString(16).padStart(6, '0');
-  return `\\rlap{\\color{#${hex}}{\\rule{0.01em}{0.25em}}}`;
+  return `\\smash{\\rlap{\\color{#${hex}}{\\rule{0.01em}{0.25em}}}}`;
 }
 
 export function parseColorRgb(str) {
@@ -301,27 +302,54 @@ export function buildProbePass(trimmed) {
     }
   }
 
+  const appendPreservingUnary = (parts, fromIdx, toIdx, lastProbeAt) => {
+    if (toIdx <= fromIdx) return;
+    if (lastProbeAt < 0) {
+      parts.push(trimmed.slice(fromIdx, toIdx));
+      return;
+    }
+    let chunkStart = fromIdx;
+    for (let j = fromIdx; j < toIdx; j++) {
+      const ch = trimmed[j];
+      if ((ch === '-' || ch === '+') && isUnarySignAt(trimmed, j)) {
+        let prevNonWs = j - 1;
+        while (prevNonWs >= 0 && /\s/.test(trimmed[prevNonWs])) prevNonWs--;
+        if (lastProbeAt > prevNonWs && lastProbeAt <= j) {
+          if (j > chunkStart) parts.push(trimmed.slice(chunkStart, j));
+          parts.push(`\\mathord{${ch}}`);
+          chunkStart = j + 1;
+        }
+      }
+    }
+    if (chunkStart < toIdx) parts.push(trimmed.slice(chunkStart, toIdx));
+  };
+
   const probeMeta = []; // id (1-based) -> { offset, scopeId }
-  let probedTex = '';
+  const outParts = [];
   let cursor = 0;
+  let lastProbeAt = -1;
   for (let k = 0; k < chosen.length; k++) {
     const op = chosen[k];
-    if (op.at > cursor) probedTex += trimmed.slice(cursor, op.at);
+    if (op.at > cursor) appendPreservingUnary(outParts, cursor, op.at, lastProbeAt);
     if (op.wrapEnd && op.wrapEnd > op.at) {
       const startId = probeMeta.length + 1;
       probeMeta.push({ offset: op.offset, scopeId: op.scopeId });
       const endId = probeMeta.length + 1;
       probeMeta.push({ offset: op.wrapEnd, scopeId: op.endScopeId ?? op.scopeId });
-      probedTex += '{' + makeProbeTex(startId) + trimmed.slice(op.at, op.wrapEnd) + makeProbeTex(endId) + '}';
+      outParts.push('{' + makeProbeTex(startId));
+      appendPreservingUnary(outParts, op.at, op.wrapEnd, op.at);
+      outParts.push(makeProbeTex(endId) + '}');
+      lastProbeAt = op.wrapEnd;
       cursor = op.wrapEnd;
     } else {
       const id = probeMeta.length + 1;
       probeMeta.push({ offset: op.offset, scopeId: op.scopeId });
-      probedTex += makeProbeTex(id);
+      outParts.push(makeProbeTex(id));
+      lastProbeAt = op.at;
       cursor = op.at;
     }
   }
-  if (cursor < n) probedTex += trimmed.slice(cursor);
+  if (cursor < n) appendPreservingUnary(outParts, cursor, n, lastProbeAt);
 
-  return { chosen, probeMeta, probedTex };
+  return { chosen, probeMeta, probedTex: outParts.join('') };
 }

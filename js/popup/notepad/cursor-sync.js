@@ -63,15 +63,19 @@ export function findBestPosAnchor(previewEl, cursorPos) {
 export function scrollRectIntoWrap(previewWrap, rect, padX = 28, padY = 18) {
   if (!rect || (rect.height === 0 && rect.top === 0 && rect.bottom === 0)) return;
   const wRect = previewWrap.getBoundingClientRect();
+  const viewLeft = wRect.left + (previewWrap.clientLeft || 0);
+  const viewTop = wRect.top + (previewWrap.clientTop || 0);
+  const viewRight = previewWrap.clientWidth > 0 ? Math.min(wRect.right, viewLeft + previewWrap.clientWidth) : wRect.right;
+  const viewBottom = previewWrap.clientHeight > 0 ? Math.min(wRect.bottom, viewTop + previewWrap.clientHeight) : wRect.bottom;
   const maxY = Math.max(0, previewWrap.scrollHeight - previewWrap.clientHeight);
   const maxX = Math.max(0, previewWrap.scrollWidth - previewWrap.clientWidth);
   if (maxY > 0) {
-    if (rect.bottom > wRect.bottom - padY) previewWrap.scrollTop = clamp(previewWrap.scrollTop + (rect.bottom - wRect.bottom) + padY, 0, maxY);
-    else if (rect.top < wRect.top + padY) previewWrap.scrollTop = clamp(previewWrap.scrollTop - (wRect.top - rect.top) - padY, 0, maxY);
+    if (rect.bottom > viewBottom - padY) previewWrap.scrollTop = clamp(previewWrap.scrollTop + (rect.bottom - viewBottom) + padY, 0, maxY);
+    else if (rect.top < viewTop + padY) previewWrap.scrollTop = clamp(previewWrap.scrollTop - (viewTop - rect.top) - padY, 0, maxY);
   }
   if (maxX > 0) {
-    if (rect.right > wRect.right - padX) previewWrap.scrollLeft = clamp(previewWrap.scrollLeft + (rect.right - wRect.right) + padX, 0, maxX);
-    else if (rect.left < wRect.left + padX) previewWrap.scrollLeft = clamp(previewWrap.scrollLeft - (wRect.left - rect.left) - padX, 0, maxX);
+    if (rect.right > viewRight - padX) previewWrap.scrollLeft = clamp(previewWrap.scrollLeft + (rect.right - viewRight) + padX, 0, maxX);
+    else if (rect.left < viewLeft + padX) previewWrap.scrollLeft = clamp(previewWrap.scrollLeft - (viewLeft - rect.left) - padX, 0, maxX);
   }
 }
 
@@ -284,19 +288,40 @@ export function updateNotepadCursorTracking(shouldScroll = false, forceScroll = 
   try {
     if (matchedMath) {
       openParentSpoilers(matchedMath);
+      const cs = Number(matchedMath.getAttribute('data-np-cstart'));
+      const ce = Number(matchedMath.getAttribute('data-np-cend'));
+      const rawMath = (Number.isFinite(cs) && Number.isFinite(ce)) ? src.slice(cs, ce) : '';
+      const btImg = matchedMath.querySelector('.mg-busytex-host .mg-busytex-img');
       if (caretEl) {
+        const cRect = caretEl.getBoundingClientRect();
+        let targetRect = cRect;
+        if (btImg) {
+          const imgRect = btImg.getBoundingClientRect();
+          const tailAfterCursor = Number.isFinite(cs) ? rawMath.slice(Math.max(0, cursorPos - cs)) : '';
+          const atSingleLineEnd = !rawMath.includes('\\\\') && !/\\begin\{/.test(rawMath) && !/[^\s}\])]/.test(tailAfterCursor);
+          if (imgRect.width > 0 && imgRect.right > cRect.right && ((imgRect.right - cRect.right) <= 48 || atSingleLineEnd)) {
+            const right = Math.max(cRect.right, imgRect.right);
+            targetRect = {
+              left: cRect.left,
+              top: cRect.top,
+              right,
+              bottom: cRect.bottom,
+              width: Math.max(cRect.width || 0, right - cRect.left),
+              height: cRect.height,
+            };
+          }
+        }
         if (matchedMath.classList.contains('np-math-display') && matchedMath.scrollWidth > matchedMath.clientWidth) {
           const bRect = matchedMath.getBoundingClientRect();
-          const cRect = caretEl.getBoundingClientRect();
           const maxMathX = Math.max(0, matchedMath.scrollWidth - matchedMath.clientWidth);
-          if (cRect.right > bRect.right - 32) matchedMath.scrollLeft = clamp(matchedMath.scrollLeft + (cRect.right - bRect.right) + 48, 0, maxMathX);
-          else if (cRect.left < bRect.left + 32) matchedMath.scrollLeft = clamp(matchedMath.scrollLeft - (bRect.left - cRect.left) - 48, 0, maxMathX);
+          if (targetRect.right > bRect.right - 32) matchedMath.scrollLeft = clamp(matchedMath.scrollLeft + (targetRect.right - bRect.right) + 48, 0, maxMathX);
+          else if (targetRect.left < bRect.left + 32) matchedMath.scrollLeft = clamp(matchedMath.scrollLeft - (bRect.left - targetRect.left) - 48, 0, maxMathX);
           npState.lastProgMath = { el: matchedMath, left: matchedMath.scrollLeft };
         }
-        scrollRectIntoWrap(previewWrap, caretEl.getBoundingClientRect(), 32, targetPadY);
+        scrollRectIntoWrap(previewWrap, targetRect, btImg ? 36 : 32, targetPadY);
       } else {
         const errTarget = matchedMath.querySelector('.katex-error-tail, .preview-error-msg') || matchedMath;
-        scrollRectIntoWrap(previewWrap, errTarget.getBoundingClientRect(), 24, targetPadY);
+        scrollRectIntoWrap(previewWrap, errTarget.getBoundingClientRect(), btImg ? 32 : 24, targetPadY);
       }
       return;
     }

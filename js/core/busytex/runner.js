@@ -342,6 +342,7 @@ export async function compileBusyTex(rawTex, options = {}) {
         widthEm: rendered.widthEm,
         heightEm: rendered.heightEm,
         depthEm: rendered.depthEm,
+        inkBox: rendered.inkBox || null,
         pdfBytes: new Uint8Array(result.pdf),
       };
 

@@ -472,3 +472,50 @@ test('translateLatexErrorToGreek avoids double prefix and extractLatexErrorPosit
   assert.equal(extractLatexErrorPosition(new Error(once), 'a + \\foo'), 4);
   assert.equal(extractLatexErrorPosition({ message: once, rawMessage: 'Undefined control sequence \\foo', position: 4 }, 'a + \\foo'), 4);
 });
+
+test('MathJaxCM error positions point to the start of the error instead of defaulting to 0', () => {
+  setEngine(ENGINE_CM);
+  const cases = [
+    { expr: 'x + \\foo + y', expectPos: 4 },
+    { expr: '\\frac{1}{2} + \\frac', expectPos: 14 },
+    { expr: '\\frac{1}{2} + \\frac{3}', expectPos: 14 },
+    { expr: 'x + \\sqrt', expectPos: 4 },
+    { expr: 'x + \\hat', expectPos: 4 },
+    { expr: 'x^2 + y^a^b', expectPos: 9 },
+    { expr: 'x_0 + x_1_2', expectPos: 9 },
+    { expr: '{a} + b} + c', expectPos: 7 },
+    { expr: '\\left(a\\right) + \\left( y', expectPos: 17 },
+    { expr: 'x + y \\right)', expectPos: 6 },
+    { expr: '\\begin{pmatrix}1\\end{pmatrix} + \\begin{aligned} a', expectPos: 32 },
+    { expr: 'x + \\begin{aligned} a \\end{matrix}', expectPos: 22 },
+    { expr: 'x + \\begin{unknown} a \\end{unknown}', expectPos: 4 },
+    { expr: 'x + a & b', expectPos: 6 },
+    { expr: '\\begin{array}{z} a \\end{array}', expectPos: 14 },
+    { expr: 'x + y^', expectPos: 5 },
+    { expr: 'x + y_', expectPos: 5 },
+    { expr: 'x + \\rule{bad}{1cm}', expectPos: 4 },
+    { expr: 'x + \\limits', expectPos: 4 },
+    { expr: 'x + \\middle|', expectPos: 4 },
+  ];
+
+  for (const { expr, expectPos } of cases) {
+    assert.throws(
+      () => renderToString(expr, { throwOnError: true, displayMode: true }),
+      err => {
+        assert.equal(err.position, expectPos, `Expected error position ${expectPos} for "${expr}", got ${err.position} (${err.message})`);
+        return true;
+      }
+    );
+  }
+});
+
+test('BusyTeX log parser resolves mid-expression double scripts, extra tabs, and l.N context positions accurately', () => {
+  const doubleSup = parseBusyTexLogError('! Double superscript.\nl.42 $\\displaystyle x^2 + y^3^\n                               4$', 'x^2 + y^3^4');
+  assert.equal(doubleSup.position, 9);
+
+  const extraTab = parseBusyTexLogError('! Extra alignment tab has been changed to \\cr.', 'a + b & c');
+  assert.equal(extraTab.position, 6);
+
+  const extraRight = parseBusyTexLogError('! Extra \\right.', 'a + b \\right)');
+  assert.equal(extraRight.position, 6);
+});

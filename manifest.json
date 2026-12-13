@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MathGlass — Επεξεργαστής LaTeX & phpBB",
-  "version": "4.0.0",
-  "version_name": "4.0.0",
+  "version": "4.0.2",
+  "version_name": "4.0.2",
   "description": "Σύνταξη εξισώσεων LaTeX & σημειωματάριο phpBB με ζωντανή προεπισκόπηση, εφέ θολώματος, αυτόματο $, αυτόματα άγκιστρα & εξαγωγή PNG/PDF.",
   "action": {
     "default_title": "Άνοιγμα/Κλείσιμο MathGlass",

@@ -88,7 +88,7 @@ export function renderPartialLatexHtml(src, err, alignLeft, displayMode = true, 
   }
 
   // Γρήγορη δυαδική αναζήτηση O(log N) πάνω στο καθαρό trimmed
-  const errPos = (err && typeof err === 'object' && typeof err.position === 'number')
+  const errPos = (err && typeof err === 'object' && typeof err.position === 'number' && err.position > 0)
     ? clamp(err.position, 0, trimmed.length)
     : trimmed.length;
 

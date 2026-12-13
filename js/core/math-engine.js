@@ -1,5 +1,5 @@
 import { hasTikzPicture, isPureTikzDocument, splitTikzSegments, renderTikzToSvg } from './tikz/index.js';
-import { translateLatexErrorToGreek, extractLatexErrorPosition } from './errors.js';
+import { translateLatexErrorToGreek, extractLatexErrorPosition, locateLatexErrorOffset } from './errors.js';
 import { renderBusyTexAtlasMarkup } from './busytex-toolbar-atlas.js';
 
 export const ENGINE_LATEX = 'latex';
@@ -128,35 +128,167 @@ function resolveRenderEngine(options) {
   return activeEngine;
 }
 
-function estimateErrorPosition(errInfo, tex) {
-  const msg = String(errInfo?.rawMessage || errInfo?.message || '');
-  const src = String(tex || '');
-  if (!src) return 0;
+function restoreLastCapturedLatexError(saved) {
+  if (typeof window !== 'undefined') {
+    window.__mgLastLatexError = saved;
+  }
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__mgLastLatexError = saved;
+  }
+}
 
-  if (errInfo?.id === 'MissingCloseBrace' || /Missing close brace|Λείπει κλείσιμο αγκίστρου/i.test(msg)) {
-    return src.length;
+function collectTexTokenBoundaries(src) {
+  const tokens = [];
+  const n = src.length;
+  let i = 0;
+  while (i < n) {
+    const ch = src[i];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      i++;
+      continue;
+    }
+    if (ch === '%') {
+      const nl = src.indexOf('\n', i);
+      i = nl === -1 ? n : nl + 1;
+      continue;
+    }
+    if (ch === '\\') {
+      let end = i + 1;
+      if (end < n && /[A-Za-z@]/.test(src[end])) {
+        end++;
+        while (end < n && /[A-Za-z@]/.test(src[end])) end++;
+        const cmd = src.slice(i, end);
+        if ((cmd === '\\begin' || cmd === '\\end') && src[end] === '{') {
+          const closeIdx = src.indexOf('}', end + 1);
+          if (closeIdx !== -1) {
+            tokens.push({ start: i, end: closeIdx + 1 });
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+      } else if (end < n) {
+        end++;
+      }
+      tokens.push({ start: i, end });
+      i = end;
+      continue;
+    }
+    tokens.push({ start: i, end: i + 1 });
+    i++;
   }
-  const undefMatch =
-    msg.match(/Undefined control sequence:?\s*(\\[A-Za-z@]+|\\.)/i) ||
-    msg.match(/Άγνωστη εντολή LaTeX:\s*(\\[A-Za-z@]+|\\.)/);
-  if (undefMatch) {
-    const idx = src.indexOf(undefMatch[1]);
-    if (idx !== -1) return idx;
+  return tokens;
+}
+
+function balanceTexPrefix(prefix) {
+  const stack = [];
+  const n = prefix.length;
+  for (let i = 0; i < n; i++) {
+    const ch = prefix[i];
+    if (ch === '%') {
+      const nl = prefix.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      continue;
+    }
+    if (ch === '\\') {
+      let end = i + 1;
+      if (end < n && /[A-Za-z@]/.test(prefix[end])) {
+        end++;
+        while (end < n && /[A-Za-z@]/.test(prefix[end])) end++;
+        const cmd = prefix.slice(i, end);
+        if (cmd === '\\left') {
+          stack.push('left');
+        } else if (cmd === '\\right') {
+          if (stack[stack.length - 1] === 'left') stack.pop();
+        } else if ((cmd === '\\begin' || cmd === '\\end') && prefix[end] === '{') {
+          const closeIdx = prefix.indexOf('}', end + 1);
+          if (closeIdx !== -1) {
+            const envName = prefix.slice(end + 1, closeIdx).trim();
+            if (cmd === '\\begin') {
+              stack.push({ env: envName });
+            } else {
+              const idx = stack.findLastIndex(x => typeof x === 'object' && x.env === envName);
+              if (idx !== -1) stack.splice(idx, 1);
+            }
+            i = closeIdx;
+            continue;
+          }
+        }
+      } else if (end < n) {
+        end++;
+      }
+      i = Math.max(i, end - 1);
+      continue;
+    }
+    if (ch === '{') {
+      stack.push('{');
+    } else if (ch === '}') {
+      const idx = stack.lastIndexOf('{');
+      if (idx !== -1) stack.splice(idx, 1);
+    }
   }
-  const envEndMatch =
-    msg.match(/\\begin\{[^}]+\}\s+(?:ended with|έκλεισε με)\s+(\\end\{[^}]+\})/i);
-  if (envEndMatch) {
-    const idx = src.indexOf(envEndMatch[1]);
-    if (idx !== -1) return idx;
+  let suffix = '';
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const item = stack[i];
+    if (item === '{') suffix += '}';
+    else if (item === 'left') suffix += '\\right.';
+    else if (item && typeof item === 'object' && item.env) suffix += `\\end{${item.env}}`;
   }
-  const unknownEnvMatch =
-    msg.match(/Unknown environment\s+'([^']+)'/i) ||
-    msg.match(/Άγνωστο περιβάλλον LaTeX:\s*«([^»]+)»/);
-  if (unknownEnvMatch) {
-    const idx = src.indexOf(`\\begin{${unknownEnvMatch[1]}}`);
-    if (idx !== -1) return idx;
+  return prefix + suffix;
+}
+
+function findMathJaxErrorOffsetByPrefix(mj, tex, displayMode, useMathML = false) {
+  const src = String(tex || '');
+  if (!src || !mj) return 0;
+  const renderFn = useMathML ? mj.tex2mml : mj.tex2svg;
+  if (typeof renderFn !== 'function') return 0;
+
+  const tokens = collectTexTokenBoundaries(src);
+  if (!tokens.length) return 0;
+
+  const savedCaptured = readLastCapturedLatexError();
+  const isPrefixValid = count => {
+    if (count <= 0) return true;
+    const rawPrefix = src.slice(0, tokens[count - 1].end);
+    const candidate = balanceTexPrefix(rawPrefix);
+    clearLastCapturedLatexError();
+    try {
+      const out = renderFn.call(mj, candidate, { display: Boolean(displayMode) });
+      const cap = readLastCapturedLatexError();
+      if (cap) return false;
+      if (useMathML) return !/<merror[\s>]/i.test(String(out || ''));
+      const hasMerror = Boolean(
+        out?.querySelector?.('[data-mml-node="merror"], mjx-merror') ||
+        /data-mml-node="merror"|mjx-merror/i.test(out?.outerHTML || '')
+      );
+      return !hasMerror;
+    } catch {
+      return false;
+    }
+  };
+
+  try {
+    let lo = 1;
+    let hi = tokens.length;
+    let bestValid = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (isPrefixValid(mid)) {
+        bestValid = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    // Look ahead slightly in case a multi-arg command like \frac{a}{b} made an intermediate token invalid.
+    for (let look = bestValid + 1; look <= Math.min(tokens.length - 1, bestValid + 4); look++) {
+      if (isPrefixValid(look)) bestValid = look;
+    }
+    if (bestValid >= tokens.length) return src.length;
+    return tokens[bestValid].start;
+  } finally {
+    restoreLastCapturedLatexError(savedCaptured);
   }
-  return 0;
 }
 
 /**
@@ -473,12 +605,16 @@ export function renderToString(tex, options = {}) {
   );
 
   if (throwOnError && (captured || hasMerror)) {
-    const errText = translateLatexErrorToGreek(captured?.greekMessage || captured?.message || 'Μη έγκυρη σύνταξη LaTeX.');
+    const errText = translateLatexErrorToGreek(captured?.rawMessage || captured?.greekMessage || captured?.message || 'Μη έγκυρη σύνταξη LaTeX.');
     const err = new Error(errText);
     if (captured?.rawMessage) err.rawMessage = captured.rawMessage;
     err.greekMessage = errText;
     if (captured?.id) err.id = captured.id;
-    err.position = estimateErrorPosition(captured, rawInput);
+    let pos = locateLatexErrorOffset(captured, rawInput);
+    if (pos === null) {
+      pos = findMathJaxErrorOffsetByPrefix(mj, input, Boolean(displayMode), false);
+    }
+    err.position = pos ?? 0;
     throw err;
   }
 
@@ -548,12 +684,16 @@ export function renderToMathML(tex, options = {}) {
   const mml = mj.tex2mml(input, { display: options?.displayMode !== false });
   const captured = readLastCapturedLatexError();
   if (options?.throwOnError && (captured || /<merror[\s>]/i.test(mml))) {
-    const errText = translateLatexErrorToGreek(captured?.greekMessage || captured?.message || 'Μη έγκυρη σύνταξη LaTeX.');
+    const errText = translateLatexErrorToGreek(captured?.rawMessage || captured?.greekMessage || captured?.message || 'Μη έγκυρη σύνταξη LaTeX.');
     const err = new Error(errText);
     if (captured?.rawMessage) err.rawMessage = captured.rawMessage;
     err.greekMessage = errText;
     if (captured?.id) err.id = captured.id;
-    err.position = estimateErrorPosition(captured, rawInput);
+    let pos = locateLatexErrorOffset(captured, rawInput);
+    if (pos === null) {
+      pos = findMathJaxErrorOffsetByPrefix(mj, input, options?.displayMode !== false, true);
+    }
+    err.position = pos ?? 0;
     throw err;
   }
   return mml;

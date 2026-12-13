@@ -32,6 +32,7 @@ import { applyPlainSelectionHighlight, updateNotepadCursorTracking } from './cur
 
 let notepadBusyTexTimer = null;
 let notepadBusyTexSeq = 0;
+let pendingBusyTexScroll = { src: '', shouldScroll: false, forceScroll: false };
 
 function buildErrorHtml(rawMath, partialHtml, err, contentStart = 0, displayMode = true) {
   const leadLen = rawMath.length - rawMath.trimStart().length;
@@ -200,7 +201,7 @@ export function renderPhpbbHtml(input, isLight, options = {}) {
   return applyBbcodeTags(combined, slots, { trackCursor, hasSelection, caretOffset });
 }
 
-function scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDeletion = false) {
+function scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDeletion = false, shouldScroll = false, forceScroll = false) {
   if (notepadBusyTexTimer !== null) {
     clearTimeout(notepadBusyTexTimer);
     notepadBusyTexTimer = null;
@@ -209,7 +210,12 @@ function scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDelet
     previewEl.querySelectorAll('.np-math-display[data-np-cstart], .np-math-inline[data-np-cstart]')
   ).filter(b => (!b.querySelector('.mg-busytex-host') || Boolean(b.querySelector('.mg-busytex-host[data-mg-busytex-stale="1"]'))) && !b.querySelector('.np-math-empty-box'));
 
-  if (!blocks.length) return;
+  if (!blocks.length) {
+    if (pendingBusyTexScroll.src === src) {
+      pendingBusyTexScroll = { src: '', shouldScroll: false, forceScroll: false };
+    }
+    return;
+  }
 
   const hasIncomplete = isDeletion && blocks.some(block => {
     const cs = Number(block.getAttribute('data-np-cstart'));
@@ -221,6 +227,7 @@ function scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDelet
   const seq = ++notepadBusyTexSeq;
   notepadBusyTexTimer = setTimeout(async () => {
     notepadBusyTexTimer = null;
+    let anyUpdated = false;
     for (const block of blocks) {
       if (seq !== notepadBusyTexSeq || getEngine() !== ENGINE_BUSYTEX) return;
       if (!previewEl.isConnected || !block.isConnected || inputEl.value !== src) return;
@@ -251,46 +258,63 @@ function scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDelet
         const curPos = getActiveCursorPos(inputEl);
         const curSel = getSelectionBounds(inputEl);
         const showCaret = !inReaderOnly && state.previewCaretEnabled !== false;
+        const previewWrap = $('#notepad-preview-wrap');
+        const prevWrapLeft = previewWrap ? previewWrap.scrollLeft : 0;
+        const prevWrapTop = previewWrap ? previewWrap.scrollTop : 0;
+        const followNow = !inReaderOnly && (Boolean(forceScroll) || (Boolean(shouldScroll) && Boolean(state.previewFollowEnabled) && !state.notepadUserScrolled));
 
-        if (!curSel.active && block === npState.activeMathEl && curPos >= cs && curPos <= ce) {
-          const caretRes = renderLatexWithCaret(rawMath, showCaret ? (curPos - cs) : null, false, disp, isLight, ENGINE_CLASSIC);
-          const activeSync = caretRes.ok ? caretRes.html : cleanSyncHtml;
-          block.innerHTML = buildBusyTexHtmlMarkup(btRes, disp, false, activeSync, inner);
-          const host = block.querySelector('.mg-busytex-host');
-          alignBusyTexSyncLayer(host);
-          const syncLayer = host?.querySelector('.mg-busytex-sync-layer');
-          if (syncLayer) {
-            if (showCaret) markCaretElement(syncLayer);
-            if (state.slotHintsEnabled !== false) {
-              applyActiveSlotHighlight(rawMath, curPos - cs, syncLayer, {
-                displayMode: disp,
-                alignLeft: false,
-                buildBalancedCandidate,
-                injectLatexCaret,
-              });
-            } else {
-              clearActiveSlotHighlight(syncLayer);
+        npState.progScrolling = true;
+        try {
+          if (!curSel.active && !inReaderOnly && curPos >= cs && curPos <= ce && (block === npState.activeMathEl || !npState.activeMathEl)) {
+            const caretRes = renderLatexWithCaret(rawMath, showCaret ? (curPos - cs) : null, false, disp, isLight, ENGINE_CLASSIC);
+            const activeSync = caretRes.ok ? caretRes.html : cleanSyncHtml;
+            block.innerHTML = buildBusyTexHtmlMarkup(btRes, disp, false, activeSync, inner);
+            block.classList.add('np-math-active');
+            npState.activeMathEl = block;
+            const host = block.querySelector('.mg-busytex-host');
+            alignBusyTexSyncLayer(host);
+            const syncLayer = host?.querySelector('.mg-busytex-sync-layer');
+            if (syncLayer) {
+              if (showCaret) markCaretElement(syncLayer);
+              if (state.slotHintsEnabled !== false) {
+                applyActiveSlotHighlight(rawMath, curPos - cs, syncLayer, {
+                  displayMode: disp,
+                  alignLeft: false,
+                  buildBalancedCandidate,
+                  injectLatexCaret,
+                });
+              } else {
+                clearActiveSlotHighlight(syncLayer);
+              }
+            }
+          } else {
+            block.innerHTML = cleanMarkup;
+            const host = block.querySelector('.mg-busytex-host');
+            alignBusyTexSyncLayer(host);
+            if (curSel.active && curSel.start < ce && curSel.end > cs) {
+              const tokStart = Number(block.getAttribute('data-np-start'));
+              const tokEnd = Number(block.getAttribute('data-np-end'));
+              if ((curSel.start <= tokStart && curSel.end >= tokEnd) || (curSel.start <= cs && curSel.end >= ce && ce > cs)) {
+                block.classList.add('mg-np-math-selected');
+              } else {
+                const targetSel = host?.querySelector('.mg-busytex-sync-layer') || block;
+                applyLatexSelectionHighlight(rawMath, Math.max(0, curSel.start - cs), Math.min(ce - cs, curSel.end - cs), targetSel, {
+                  displayMode: disp,
+                  alignLeft: false,
+                  buildBalancedCandidate,
+                });
+              }
             }
           }
-        } else {
-          block.innerHTML = cleanMarkup;
-          const host = block.querySelector('.mg-busytex-host');
-          alignBusyTexSyncLayer(host);
-          if (curSel.active && curSel.start < ce && curSel.end > cs) {
-            const tokStart = Number(block.getAttribute('data-np-start'));
-            const tokEnd = Number(block.getAttribute('data-np-end'));
-            if ((curSel.start <= tokStart && curSel.end >= tokEnd) || (curSel.start <= cs && curSel.end >= ce && ce > cs)) {
-              block.classList.add('mg-np-math-selected');
-            } else {
-              const targetSel = host?.querySelector('.mg-busytex-sync-layer') || block;
-              applyLatexSelectionHighlight(rawMath, Math.max(0, curSel.start - cs), Math.min(ce - cs, curSel.end - cs), targetSel, {
-                displayMode: disp,
-                alignLeft: false,
-                buildBalancedCandidate,
-              });
-            }
+          if (previewWrap && !followNow) {
+            previewWrap.scrollLeft = prevWrapLeft;
+            previewWrap.scrollTop = prevWrapTop;
           }
+        } finally {
+          if (previewWrap) npState.lastProgWrap = { left: previewWrap.scrollLeft, top: previewWrap.scrollTop };
+          requestAnimationFrame(() => { npState.progScrolling = false; });
         }
+        anyUpdated = true;
       } catch (err) {
         if (err?.mgAborted) return;
         if (seq !== notepadBusyTexSeq || getEngine() !== ENGINE_BUSYTEX) return;
@@ -300,8 +324,45 @@ function scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDelet
           ? null
           : renderPartialLatexHtml(rawMath, err, false, disp, isLight, null, fbEngine);
         const errMarkup = buildErrorHtml(rawMath, partial, err, cs, disp);
-        block.innerHTML = errMarkup;
-        npState.cleanMathHtmlMap.set(block, errMarkup);
+        const previewWrap = $('#notepad-preview-wrap');
+        const prevWrapLeft = previewWrap ? previewWrap.scrollLeft : 0;
+        const prevWrapTop = previewWrap ? previewWrap.scrollTop : 0;
+        const followNow = !document.body.classList.contains('notepad-reader-mode') &&
+          (Boolean(forceScroll) || (Boolean(shouldScroll) && Boolean(state.previewFollowEnabled) && !state.notepadUserScrolled));
+
+        npState.progScrolling = true;
+        try {
+          block.innerHTML = errMarkup;
+          npState.cleanMathHtmlMap.set(block, errMarkup);
+          if (previewWrap && !followNow) {
+            previewWrap.scrollLeft = prevWrapLeft;
+            previewWrap.scrollTop = prevWrapTop;
+          }
+        } finally {
+          if (previewWrap) npState.lastProgWrap = { left: previewWrap.scrollLeft, top: previewWrap.scrollTop };
+          requestAnimationFrame(() => { npState.progScrolling = false; });
+        }
+        anyUpdated = true;
+      }
+    }
+
+    if (pendingBusyTexScroll.src === src) {
+      pendingBusyTexScroll = { src: '', shouldScroll: false, forceScroll: false };
+    }
+
+    if (anyUpdated && seq === notepadBusyTexSeq && getEngine() === ENGINE_BUSYTEX) {
+      const followAfter = !document.body.classList.contains('notepad-reader-mode') &&
+        (Boolean(forceScroll) || (Boolean(shouldScroll) && Boolean(state.previewFollowEnabled) && !state.notepadUserScrolled));
+      if (followAfter) {
+        requestAnimationFrame(() => {
+          if (seq !== notepadBusyTexSeq || getEngine() !== ENGINE_BUSYTEX) return;
+          if (!previewEl.isConnected || inputEl.value !== src) return;
+          const stillFollow = !document.body.classList.contains('notepad-reader-mode') &&
+            (Boolean(forceScroll) || (Boolean(state.previewFollowEnabled) && !state.notepadUserScrolled));
+          if (stillFollow) {
+            updateNotepadCursorTracking(true, Boolean(forceScroll));
+          }
+        });
       }
     }
   }, delay);
@@ -330,6 +391,17 @@ export function renderHybridPreview(force = false, shouldScroll = false, forceSc
 
   const curEngine = getEngine();
   const curFallback = curEngine === ENGINE_BUSYTEX ? getBusyTexFallbackEngine() : null;
+  if (curEngine === ENGINE_BUSYTEX) {
+    if (src !== pendingBusyTexScroll.src) {
+      pendingBusyTexScroll = { src, shouldScroll: Boolean(shouldScroll), forceScroll: Boolean(forceScroll) };
+    } else {
+      pendingBusyTexScroll.shouldScroll = pendingBusyTexScroll.shouldScroll || Boolean(shouldScroll);
+      pendingBusyTexScroll.forceScroll = pendingBusyTexScroll.forceScroll || Boolean(forceScroll);
+    }
+  } else {
+    pendingBusyTexScroll = { src: '', shouldScroll: false, forceScroll: false };
+  }
+
   if (npState.lastRenderedEngine !== curEngine || npState.lastRenderedBusyTexFallback !== curFallback) {
     npState.mathHtmlCache.clear();
   }
@@ -383,6 +455,7 @@ export function renderHybridPreview(force = false, shouldScroll = false, forceSc
     const showPreviewCaret = !inReaderOnly && state.previewCaretEnabled !== false;
     if (!src.trim()) {
       notepadBusyTexSeq++;
+      pendingBusyTexScroll = { src: '', shouldScroll: false, forceScroll: false };
       previewEl.innerHTML = '<span class="np-placeholder">Η υβριδική προεπισκόπηση (phpBB + LaTeX) θα εμφανιστεί εδώ…</span>';
     } else {
       previewEl.innerHTML = renderPhpbbHtml(src, isLight, {
@@ -401,7 +474,15 @@ export function renderHybridPreview(force = false, shouldScroll = false, forceSc
         });
       }
       if (curEngine === ENGINE_BUSYTEX) {
-        scheduleNotepadBusyTexUpgrade(previewEl, inputEl, src, isLight, isDeletion);
+        scheduleNotepadBusyTexUpgrade(
+          previewEl,
+          inputEl,
+          src,
+          isLight,
+          isDeletion,
+          pendingBusyTexScroll.shouldScroll,
+          pendingBusyTexScroll.forceScroll
+        );
       }
     }
     if (previewWrap && !follow) {

@@ -1174,8 +1174,7 @@ mjx-container[jax="SVG"][data-mg-engine="cm"] svg text {
   opacity: 1 !important;
 }
 
-.mg-busytex-sync-layer .mg-slot-overlay,
-.mg-busytex-sync-layer .mg-sel-overlay {
+.mg-busytex-sync-layer .mg-slot-overlay {
   opacity: 1 !important;
 }
 

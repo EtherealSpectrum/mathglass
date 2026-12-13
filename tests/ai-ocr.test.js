@@ -96,7 +96,7 @@ function runUiInitWithButtons(localStorage, ctx = {}) {
   return { elements, rootAttrs };
 }
 
-test('Version 4.0.0 is synchronized across all platform manifests, updater, and README', () => {
+test('Version 4.0.2 is synchronized across all platform manifests, updater, and README', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const extManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
   const desktopPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8'));
@@ -105,13 +105,13 @@ test('Version 4.0.0 is synchronized across all platform manifests, updater, and 
   const updater = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'updater', 'index.js'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 
-  assert.equal(pkg.version, '4.0.0');
-  assert.equal(extManifest.version_name, '4.0.0');
-  assert.equal(desktopPkg.version, '4.0.0');
-  assert.equal(mobilePkg.version, '4.0.0');
-  assert.match(gradle, /versionName\s+['"]4\.0\.0['"]/);
-  assert.match(updater, /CURRENT_VERSION\s*=\s*'4\.0\.0'/);
-  assert.ok(readme.includes('# MathGlass `v4.0.0`'));
+  assert.equal(pkg.version, '4.0.2');
+  assert.equal(extManifest.version_name, '4.0.2');
+  assert.equal(desktopPkg.version, '4.0.2');
+  assert.equal(mobilePkg.version, '4.0.2');
+  assert.match(gradle, /versionName\s+['"]4\.0\.2['"]/);
+  assert.match(updater, /CURRENT_VERSION\s*=\s*'4\.0\.2'/);
+  assert.ok(readme.includes('# MathGlass `v4.0.2`'));
   assert.equal(readme.includes('4.0.0-beta.2'), false);
 });
 

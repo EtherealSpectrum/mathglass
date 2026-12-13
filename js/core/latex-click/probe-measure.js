@@ -6,9 +6,23 @@ import { buildProbePass, parseColorRgb } from './probe-builder.js';
 
 const probeClones = { display: null, inline: null };
 
+export function getUnscaledRootWidth(liveRoot) {
+  if (!liveRoot) return 300;
+  if (liveRoot.classList?.contains('mg-busytex-sync-layer')) {
+    const w = liveRoot.offsetWidth || liveRoot.scrollWidth || liveRoot.clientWidth;
+    if (w > 0) return w;
+    const host = liveRoot.closest?.('.mg-busytex-host');
+    if (host) {
+      const hw = host.clientWidth || host.getBoundingClientRect?.().width;
+      if (hw > 0) return hw;
+    }
+  }
+  return liveRoot.getBoundingClientRect?.().width || liveRoot.clientWidth || 300;
+}
+
 export function getInlineAvailableWidth(liveRoot) {
   if (!liveRoot) return 300;
-  const liveRect = liveRoot.getBoundingClientRect();
+  const liveW = getUnscaledRootWidth(liveRoot);
   const cs = getComputedStyle(liveRoot);
   const marginH = (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
   let p = liveRoot.parentElement;
@@ -22,12 +36,12 @@ export function getInlineAvailableWidth(liveRoot) {
       const clientInner = p.clientWidth > 0 ? (p.clientWidth - padH) : rawInner;
       const innerW = (rawInner - clientInner > 2) ? clientInner : rawInner;
       const avail = innerW - marginH;
-      if (avail > 20) return Math.max(40, avail, liveRect.width || 0);
+      if (avail > 20) return Math.max(40, avail, liveW || 0);
       break;
     }
     p = p.parentElement;
   }
-  return Math.max(40, liveRect.width || 300);
+  return Math.max(40, liveW || 300);
 }
 
 export function getReusableProbeClone(liveRoot, displayMode, inlineMaxWidth = null) {
@@ -54,8 +68,9 @@ export function getReusableProbeClone(liveRoot, displayMode, inlineMaxWidth = nu
     probeClones[slotKey] = clone;
   }
 
+  const inSyncLayer = Boolean(liveRoot?.classList?.contains('mg-busytex-sync-layer'));
   const nextWidth = displayMode
-    ? `${Math.max(40, liveRoot.getBoundingClientRect().width || liveRoot.clientWidth)}px`
+    ? (inSyncLayer ? 'auto' : `${Math.max(40, getUnscaledRootWidth(liveRoot))}px`)
     : 'auto';
   const nextMaxWidth = displayMode
     ? 'none'
@@ -223,6 +238,11 @@ export function measureBatchInDom(probedTex, probeMeta, liveRoot, liveKatexEl, {
 
   try {
     const cloneK = clone.querySelector('mjx-container[jax="SVG"], mjx-container, .katex-display > .katex, .katex') || clone;
+    if (liveRoot?.classList?.contains('mg-busytex-sync-layer') && cloneK !== clone) {
+      cloneK.style.margin = '0';
+      cloneK.style.display = 'inline-block';
+      cloneK.style.textAlign = 'left';
+    }
     const cloneKRect = cloneK.getBoundingClientRect();
     const matchedRules = [];
     const probeRuleEls = new Set();
@@ -314,7 +334,7 @@ export function getCachedProbes(texSource, liveRoot, liveKatexEl, { displayMode,
   const cs = getComputedStyle(liveRoot);
   const inlineMaxWidth = displayMode ? null : getInlineAvailableWidth(liveRoot);
   const widthKey = displayMode
-    ? Math.round(Math.max(40, liveRoot.getBoundingClientRect().width || liveRoot.clientWidth))
+    ? Math.round(Math.max(40, getUnscaledRootWidth(liveRoot)))
     : Math.round(inlineMaxWidth);
   const cacheKey = `${getEngine()}:${displayMode ? '1' : '0'}:${alignLeft ? '1' : '0'}:${cs.fontSize}:${cs.lineHeight}:${widthKey}:${texSource}`;
   const cached = probeMeasureCache.get(cacheKey);

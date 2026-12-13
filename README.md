@@ -1,4 +1,4 @@
-# MathGlass `v4.0.0`
+# MathGlass `v4.0.2`
 
 **Σύγχρονος επεξεργαστής εξισώσεων LaTeX & υβριδικό σημειωματάριο phpBB** για **Εφαρμογή Web (`server.js`)**, **Επέκταση Browser**, **Windows/macOS/Linux Desktop** και **Android**.
 
@@ -7,7 +7,7 @@
 </p>
 
 * 🧮 **Πέντε μηχανές απόδοσης:** **Computer Modern (MathJax v4)** *(προεπιλογή)*, **Classic TeX**, **MathJax v3**, **KaTeX** και **BusyTeX (`pdfLaTeX` WASM)** *(σε όλες τις πλατφόρμες: Εφαρμογή Web, Επέκταση, Desktop & Android)* με ζωντανή προεπισκόπηση, δείκτη προόδου `%`, επιλογή προσωρινής μηχανής και κλικ στα σφάλματα για άμεση μετάβαση στον κώδικα
-* 🌐 **Αυτόνομη Εφαρμογή Web (`npm start`):** Πλήρες περιβάλλον στον browser (`http://localhost:3000`) με server-side αποθήκευση μουσικής & ταπετσαριών (`/api/assets/*`, HTTP `206 Partial Content`), **Βοηθό AI & OCR Μαθηματικών**, ενσωμάτωση **BusyTeX**, καθαρή όψη χωρίς διαφάνεια παραθύρου ή κουμπί Blur και ρύθμιση **Βαθμού θολώματος** ταπετσαρίας απευθείας κάτω από τη **Σκίαση**
+* 🌐 **Αυτόνομη Εφαρμογή Web (`server.js`):** Πλήρες περιβάλλον στον browser (`http://localhost:3000`) με server-side αποθήκευση μουσικής & ταπετσαριών (`/api/assets/*`, HTTP `206 Partial Content`), **Βοηθό AI & OCR Μαθηματικών**, ενσωμάτωση **BusyTeX**, καθαρή όψη χωρίς διαφάνεια παραθύρου ή κουμπί Blur και ρύθμιση **Βαθμού θολώματος** ταπετσαρίας απευθείας κάτω από τη **Σκίαση**
 * 🤖 **Βοηθός AI & OCR Μαθηματικών *(μόνο στην Εφαρμογή Web)*:** Μετατροπή περιγραφών σε LaTeX, επίλυση, διόρθωση, επεξήγηση και αναγνώριση εξισώσεων από εικόνα — **ξεκινούν σε απόκρυψη** και ενεργοποιούνται ξεχωριστά από τις **Ρυθμίσεις** ([οδηγός `#ai-ocr`](#ai-ocr))
 * 🖼️ **Ταπετσαρία Παρασκηνίου & Τζαμαρία:** 5 ενσωματωμένες ταπετσαρίες + ανέβασμα δικών σας εικόνων (Drag & Drop, αρχείο ή `Ctrl + V`), προσαρμοστικό μελάνι & Auto-Theme, καθώς και πραγματική διαφάνεια `0%–100%` + θόλωμα τζαμαρίας (`Alt + B`) σε **Extension & Desktop**
 * 🎵 **Μουσική Περιβάλλοντος (`Alt + J`):** 3 ενσωματωμένα ambient κομμάτια + εισαγωγή δικών σας αρχείων ήχου, απομνημόνευση κομματιού, παύσης & ακριβούς δευτερολέπτου, συγχρονισμός πάνελ στην Επέκταση, server-side streaming στην Εφαρμογή Web και χειρισμός από τις ειδοποιήσεις στο Android
@@ -24,15 +24,15 @@
 
 ## 🚀 Λήψη — Ποια έκδοση να επιλέξω;
 
-Για τις εκδόσεις πακέτου, κατεβάστε το κατάλληλο αρχείο από τα [**GitHub Releases**](https://github.com/EtherealSpectrum/mathglass/releases/latest) — ή εκτελέστε την **Εφαρμογή Web** απευθείας από τον πηγαίο κώδικα (`npm start`):
+Για τις εκδόσεις πακέτου, κατεβάστε το κατάλληλο αρχείο από τα [**GitHub Releases**](https://github.com/EtherealSpectrum/mathglass/releases/latest) — ή εκτελέστε την **Εφαρμογή Web** απευθείας από τον πηγαίο κώδικα (`server.js`):
 
 | Πλατφόρμα | Αρχείο Release / Εκκίνηση | Για ποιον προορίζεται |
 | :--- | :--- | :--- |
-| 🌐 **Εφαρμογή Web** | `npm start` (`server.js`) | Αυτοφιλοξενούμενη ή τοπική εφαρμογή σε οποιονδήποτε browser (`http://localhost:3000` & LAN). Περιλαμβάνει **AI & OCR**, **5 μηχανές** (με BusyTeX `pdfLaTeX`), αποθήκευση μουσικής/ταπετσαριών στον διακομιστή και desktop/touch UX. |
-| 🧩 **Επέκταση Browser** | `MathGlass-Web-Extension-4.0.0.zip` | Αιωρούμενο πάνελ & Side Panel μέσα σε ιστοσελίδες/φόρουμ με **Εισαγωγή στη σελίδα** (`Ctrl + Enter`), **διαφάνεια & θόλωμα**, μεγιστοποίηση εντός παραθύρου (`Alt + Enter` / `F11`) και πλήρη ενσωμάτωση στο **`mathematica.gr`**. |
-| 🖥️ **Desktop — Εγκατάσταση** | `MathGlass-Desktop-4.0.0-win-x64.exe` | Αυτόνομο πρόγραμμα Windows (Electron) με **πραγματική διαφάνεια `0%–100%`**, θόλωμα (`Alt + B`) πάνω από GeoGebra/PDF/browser, Pin (`Alt + Shift + P`), Windows Snap, αυτόματη ενημέρωση και **Λειτουργία Web** (`Alt + W`, `Ctrl + R`). |
-| 🖥️ **Desktop — Portable** | `MathGlass-Desktop-4.0.0-win-x64.zip` | Η ίδια έκδοση Windows Desktop σε φορητό `.zip` για εκτέλεση χωρίς εγκατάσταση *(με αυτόματη ενημέρωση επί τόπου)*. |
-| 📱 **Android** | `MathGlass-Android-4.0.0-universal.apk` | Αυτόνομη εφαρμογή Android (Capacitor) με **5 μηχανές απόδοσης** *(και BusyTeX `pdfLaTeX` WASM)*, πληκτρολόγιο **Gboard Parity**, **Λειτουργία Web** για το `mathematica.gr`, έλεγχο μουσικής από τις ειδοποιήσεις, auto-update `.apk` και εξαγωγές στο `Downloads/MathGlass`. |
+| 🌐 **Εφαρμογή Web** | `node --env-file=.env server.js` / `npm start` | Αυτοφιλοξενούμενη ή τοπική εφαρμογή σε οποιονδήποτε browser (`http://localhost:3000` & LAN). Περιλαμβάνει **AI & OCR**, **5 μηχανές** (με BusyTeX `pdfLaTeX`), αποθήκευση μουσικής/ταπετσαριών στον διακομιστή και desktop/touch UX. |
+| 🧩 **Επέκταση Browser** | `MathGlass-Web-Extension-4.0.2.zip` | Αιωρούμενο πάνελ & Side Panel μέσα σε ιστοσελίδες/φόρουμ με **Εισαγωγή στη σελίδα** (`Ctrl + Enter`), **διαφάνεια & θόλωμα**, μεγιστοποίηση εντός παραθύρου (`Alt + Enter` / `F11`) και πλήρη ενσωμάτωση στο **`mathematica.gr`**. |
+| 🖥️ **Desktop — Εγκατάσταση** | `MathGlass-Desktop-4.0.2-win-x64.exe` | Αυτόνομο πρόγραμμα Windows (Electron) με **πραγματική διαφάνεια `0%–100%`**, θόλωμα (`Alt + B`) πάνω από GeoGebra/PDF/browser, Pin (`Alt + Shift + P`), Windows Snap, αυτόματη ενημέρωση και **Λειτουργία Web** (`Alt + W`, `Ctrl + R`). |
+| 🖥️ **Desktop — Portable** | `MathGlass-Desktop-4.0.2-win-x64.zip` | Η ίδια έκδοση Windows Desktop σε φορητό `.zip` για εκτέλεση χωρίς εγκατάσταση *(με αυτόματη ενημέρωση επί τόπου)*. |
+| 📱 **Android** | `MathGlass-Android-4.0.2-universal.apk` | Αυτόνομη εφαρμογή Android (Capacitor) με **5 μηχανές απόδοσης** *(και BusyTeX `pdfLaTeX` WASM)*, πληκτρολόγιο **Gboard Parity**, **Λειτουργία Web** για το `mathematica.gr`, έλεγχο μουσικής από τις ειδοποιήσεις, auto-update `.apk` και εξαγωγές στο `Downloads/MathGlass`. |
 
 ---
 
@@ -42,11 +42,12 @@
 
 ### 🌐 Α. Εφαρμογή Web (`server.js` — Τοπικά ή σε Δίκτυο)
 
-1. Εγκαταστήστε το [**Node.js (LTS v18+)**](https://nodejs.org/).
+1. Εγκαταστήστε το [**Node.js (LTS v20.6+ / v18+)**](https://nodejs.org/). *(Για `--env-file=.env` απαιτείται Node.js v20.6+.)*
 2. Κλωνοποιήστε ή κατεβάστε το αποθετήριο και εγκαταστήστε τις εξαρτήσεις από τον κεντρικό φάκελο (`mathglass`):
    ```bash
    npm install
    ```
+<<<<<<< Updated upstream
 3. *(Προαιρετικά — μόνο για AI & OCR)* Αντιγράψτε το `.env.example` σε **`.env`** δίπλα στο `server.js` και προσθέστε το προσωπικό σας **Gemini API Key** ([Google AI Studio](https://aistudio.google.com/apikey)):
    ```env
    HOST=
@@ -59,13 +60,29 @@
    node --env-file=.env server.js
    ```
 5. Ανοίξτε **`http://localhost:3000`** στον browser *(ή `http://<ΤΟΠΙΚΗ_IP>:3000` από κινητό/tablet στο ίδιο δίκτυο)*.
+=======
+3. Εκκινήστε τον διακομιστή με το προσωπικό σας **Gemini API Key** ([Google AI Studio](https://aistudio.google.com/apikey)) για να λειτουργούν τα **AI & OCR** *(στα Windows 11 το σκέτο `npm start` δεν φορτώνει αυτόματα το `.env`· αν δεν χρησιμοποιείτε AI & OCR, αρκεί σκέτο `npm start`)*:
+
+   * **1ος τρόπος** *(άμεση εκκίνηση σε Windows PowerShell)*:
+     ```powershell
+     $env:GEMINI_API_KEY="my_api_key"; npm start
+     ```
+   * **2ος τρόπος** *(με χειροκίνητο αρχείο `.env` από το `.env.example`)*:  
+     Φτιάξτε χειροκίνητα το **`.env`** από το `.env.example` δίπλα στο `server.js` *(με το `GEMINI_API_KEY` σας)* και εκτελέστε:
+     ```bash
+     node --env-file=.env server.js
+     ```
+     > **Συμβουλή Windows PowerShell:** `Set-Content -Path .env -Value "GEMINI_API_KEY=my_api_key"` ώστε να μη δημιουργηθεί κατά λάθος `.env.txt`.
+
+4. Ανοίξτε **`http://localhost:3000`** στον browser *(ή `http://<ΤΟΠΙΚΗ_IP>:3000` από κινητό/tablet στο ίδιο δίκτυο)*.
+>>>>>>> Stashed changes
 
 ---
 
 ### 🧩 Β. Επέκταση Browser (Chrome / Edge / Brave / Opera / Firefox)
 
 **Chrome / Edge / Brave / Opera:**
-1. Κατεβάστε το `MathGlass-Web-Extension-4.0.0.zip` και **αποσυμπιέστε το** σε μόνιμο φάκελο *(πρέπει να περιέχει απευθείας το `manifest.json`)*.
+1. Κατεβάστε το `MathGlass-Web-Extension-4.0.2.zip` και **αποσυμπιέστε το** σε μόνιμο φάκελο *(πρέπει να περιέχει απευθείας το `manifest.json`)*.
 2. Μεταβείτε στο `chrome://extensions` (ή `edge://extensions`, `brave://extensions`, `opera://extensions`).
 3. Ενεργοποιήστε τη **Λειτουργία προγραμματιστή (Developer mode)**.
 4. Πατήστε **Φόρτωση ανεπτυγμένης (Load unpacked)** και επιλέξτε τον αποσυμπιεσμένο φάκελο.
@@ -74,8 +91,8 @@
 <details>
 <summary><strong>🦊 Επέκταση Firefox (Κανονικός Firefox & Firefox Developer Edition)</strong></summary>
 
-* **Κανονικός Firefox *(προσωρινή φόρτωση)*:** Αποσυμπιέστε το `MathGlass-Web-Extension-4.0.0.zip`, ανοίξτε `about:debugging#/runtime/this-firefox` → **Φόρτωση προσωρινού πρόσθετου…** → επιλέξτε `manifest.json`.
-* **Firefox Developer Edition *(μόνιμη εγκατάσταση)*:** Στο `about:config` θέστε `xpinstall.signatures.required = false`, έπειτα μεταβείτε στο `about:addons` → ⚙️ → **Εγκατάσταση προσθέτου από αρχείο…** και επιλέξτε απευθείας το `MathGlass-Web-Extension-4.0.0.zip`.
+* **Κανονικός Firefox *(προσωρινή φόρτωση)*:** Αποσυμπιέστε το `MathGlass-Web-Extension-4.0.2.zip`, ανοίξτε `about:debugging#/runtime/this-firefox` → **Φόρτωση προσωρινού πρόσθετου…** → επιλέξτε `manifest.json`.
+* **Firefox Developer Edition *(μόνιμη εγκατάσταση)*:** Στο `about:config` θέστε `xpinstall.signatures.required = false`, έπειτα μεταβείτε στο `about:addons` → ⚙️ → **Εγκατάσταση προσθέτου από αρχείο…** και επιλέξτε απευθείας το `MathGlass-Web-Extension-4.0.2.zip`.
 
 </details>
 
@@ -84,8 +101,8 @@
 ### 🖥️ Γ. MathGlass Desktop (Windows / macOS / Linux)
 
 **Έτοιμα Releases Windows:**
-* **Installer `.exe`** (`MathGlass-Desktop-4.0.0-win-x64.exe`): Διπλό κλικ για εγκατάσταση *(αν εμφανιστεί SmartScreen: **«Περισσότερες πληροφορίες» → «Εκτέλεση ούτως ή άλλως»**)*.
-* **Portable `.zip`** (`MathGlass-Desktop-4.0.0-win-x64.zip`): Αποσυμπιέστε και τρέξτε απευθείας το `.exe`.
+* **Installer `.exe`** (`MathGlass-Desktop-4.0.2-win-x64.exe`): Διπλό κλικ για εγκατάσταση *(αν εμφανιστεί SmartScreen: **«Περισσότερες πληροφορίες» → «Εκτέλεση ούτως ή άλλως»**)*.
+* **Portable `.zip`** (`MathGlass-Desktop-4.0.2-win-x64.zip`): Αποσυμπιέστε και τρέξτε απευθείας το `.exe`.
 
 **Εκτέλεση / Build από πηγαίο κώδικα (`desktop/`):**
 ```bash
@@ -101,7 +118,7 @@ npm run dist     # Παραγωγή installer (ή dist:win / dist:mac / dist:lin
 ### 📱 Δ. MathGlass Android (`.apk`)
 
 **Άμεση εγκατάσταση:**
-1. Κατεβάστε στο κινητό το `MathGlass-Android-4.0.0-universal.apk` από τα [**Releases**](https://github.com/EtherealSpectrum/mathglass/releases/latest).
+1. Κατεβάστε στο κινητό το `MathGlass-Android-4.0.2-universal.apk` από τα [**Releases**](https://github.com/EtherealSpectrum/mathglass/releases/latest).
 2. Ανοίξτε το αρχείο και επιτρέψτε την **«Εγκατάσταση άγνωστων εφαρμογών»**.
 3. Αν εμφανιστεί ειδοποίηση Google Play Protect, επιλέξτε **«Περισσότερες λεπτομέρειες» → «Εγκατάσταση ούτως ή άλλως»**.
 
@@ -235,7 +252,7 @@ npm run dist     # Παραγωγή installer (ή dist:win / dist:mac / dist:lin
 | :--- | :---: | :---: | :---: | :---: |
 | Επεξεργαστής LaTeX & Σημειωματάριο phpBB | ✅ | ✅ | ✅ | ✅ |
 | Μηχανές Απόδοσης (**Computer Modern** / **Classic TeX** / **MathJax** / **KaTeX** / **BusyTeX**) | ✅ *(5 μηχανές)* | ✅ *(5 · και φόρουμ)* | ✅ *(5 · και Λειτουργία Web)* | ✅ *(5 · και Λειτουργία Web)* |
-| **Βοηθός AI & OCR** *(αρχικά σε απόκρυψη)* | ✅ *(με `npm start` + `.env`)* | ❌ | ❌ | ❌ |
+| **Βοηθός AI & OCR** *(αρχικά σε απόκρυψη)* | ✅ *(με `GEMINI_API_KEY` / `--env-file=.env`)* | ❌ | ❌ | ❌ |
 | Προεπιλεγμένη απόκρυψη διακοπτών μορφοποίησης (`Alt + V`) | ✅ | ✅ | ✅ | ✅ |
 | Εισαγωγή στη σελίδα (`Ctrl + Enter`) | — | ✅ | — *(inline στη Λειτουργία Web)* | — *(inline στη Λειτουργία Web)* |
 | **Λειτουργία Web — `mathematica.gr`** (`Alt + W`) | ❌ | ❌ *(ήδη στον browser)* | ✅ *(με `Ctrl + R`)* | ✅ |

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Αναλυτικός Οδηγός AI &amp; OCR — MathGlass v4.0.0</title>
+  <title>Αναλυτικός Οδηγός AI &amp; OCR — MathGlass v4.0.2</title>
   <link rel="icon" type="image/png" href="icons/icon48.png">
   <style>
     :root {
@@ -205,7 +205,7 @@
 <body>
   <div class="wrap">
     <header class="hero">
-      <div class="badge">MathGlass v4.0.0 · Εφαρμογή Web · Αναλυτικός Οδηγός</div>
+      <div class="badge">MathGlass v4.0.2 · Εφαρμογή Web · Αναλυτικός Οδηγός</div>
       <h1>Βοηθός AI &amp; Σάρωση OCR στο MathGlass</h1>
       <p>
         Πλήρης, πρακτικός οδηγός βήμα-βήμα για να στήσετε και να χρησιμοποιήσετε τον <strong>Βοηθό AI</strong>
@@ -252,31 +252,28 @@
         <li>Πατήστε <strong>Create API key</strong> (Δημιουργία κλειδιού API) και αντιγράψτε τη συμβολοσειρά που θα εμφανιστεί. <em>Φυλάξτε την ιδιωτική και μην τη μοιράζεστε δημόσια.</em></li>
       </ol>
 
-      <h3>Βήμα Γ: Ρύθμιση αρχείου <code>.env</code> &amp; εκκίνηση (Windows 11 / macOS / Linux)</h3>
+      <h3>Βήμα Γ: Ρύθμιση κλειδιού <code>GEMINI_API_KEY</code> &amp; εκκίνηση (Windows 11 / macOS / Linux)</h3>
       <ol>
         <li>Ανοίξτε ένα παράθυρο τερματικού (<strong>PowerShell</strong> στα Windows 11, ή Terminal σε macOS/Linux) μέσα στον κύριο φάκελο του MathGlass (εκεί που βρίσκεται το αρχείο <code>server.js</code>).</li>
         <li>Την πρώτη φορά, εγκαταστήστε τις βιβλιοθήκες του διακομιστή:
           <pre>npm install</pre>
         </li>
-        <li>Δημιουργήστε το αρχείο <strong><code>.env</code></strong> στον ίδιο φάκελο με το κλειδί σας:
-          <br><strong>Στα Windows 11 (PowerShell)</strong> — προτείνεται αυτή η εντολή ώστε τα Windows να μην το αποθηκεύσουν κατά λάθος ως <code>.env.txt</code>:
-          <pre>Set-Content -Path .env -Value "GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ_ΕΔΩ"</pre>
-          <strong>Σε macOS / Linux</strong> (ή αν προτιμάτε να αντιγράψετε το <code>.env.example</code> σε <code>.env</code>):
-          <pre>PORT=3000
-GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ_ΕΔΩ</pre>
-          <em>Σημείωση: Από την έκδοση v4.0.0 το <code>npm start</code> διαβάζει αυτόματα το <code>.env</code> στην εκκίνηση.</em>
+        <li>Εκκινήστε τον διακομιστή με έναν από τους παρακάτω δύο τρόπους <em>(το σκέτο <code>npm start</code> δεν φορτώνει αυτόματα το <code>.env</code> στα Windows 11)</em>:
+          <br><strong>1ος τρόπος (Windows PowerShell — άμεση εκκίνηση):</strong>
+          <pre>$env:GEMINI_API_KEY="my_api_key"; npm start</pre>
+          <strong>2ος τρόπος (με χειροκίνητο αρχείο <code>.env</code> από το <code>.env.example</code>):</strong>
+          Φτιάξτε χειροκίνητα το <code>.env</code> από το <code>.env.example</code> (ώστε να περιέχει <code>GEMINI_API_KEY=my_api_key</code>) και εκτελέστε:
+          <pre>node --env-file=.env server.js</pre>
+          <em>Συμβουλή PowerShell:</em> <code>Set-Content -Path .env -Value "GEMINI_API_KEY=my_api_key"</code> ώστε να μη δημιουργηθεί κατά λάθος <code>.env.txt</code>.
         </li>
-        <li>Εκκινήστε την εφαρμογή Web:
-          <pre>npm start</pre>
-          Αφήστε αυτό το παράθυρο τερματικού <strong>ανοιχτό</strong> όσο εργάζεστε στο MathGlass.</li>
-        <li>Ανοίξτε τον browser σας στη διεύθυνση:
+        <li>Αφήστε αυτό το παράθυρο τερματικού <strong>ανοιχτό</strong> όσο εργάζεστε στο MathGlass και ανοίξτε τον browser σας στη διεύθυνση:
           <pre>http://localhost:3000</pre>
         </li>
       </ol>
 
       <div class="note-ok">
         <strong>Χρήση από κινητό ή tablet στο ίδιο Wi-Fi (προαιρετικό):</strong>
-        Εφόσον τρέχει το <code>npm start</code> στον υπολογιστή σας, μπορείτε να ανοίξετε το MathGlass Web
+        Εφόσον τρέχει ο διακομιστής (<code>node --env-file=.env server.js</code> ή <code>npm start</code>) στον υπολογιστή σας, μπορείτε να ανοίξετε το MathGlass Web
         και από τον browser του κινητού στο ίδιο οικιακό δίκτυο πληκτρολογώντας <code>http://&lt;ΤΟΠΙΚΗ_IP_ΥΠΟΛΟΓΙΣΤΗ&gt;:3000</code>
         (στα Windows βρίσκετε την τοπική IPv4 διεύθυνση με την εντολή <code>ipconfig</code> στο τερματικό).
         Επιτρέψτε την πρόσβαση στο Windows Defender Firewall για ιδιωτικά δίκτυα αν ζητηθεί.
@@ -351,11 +348,11 @@ GEMINI_API_KEY=ΤΟ_ΚΛΕΙΔΙ_ΣΑΣ_ΕΔΩ</pre>
         <tbody>
           <tr>
             <td><strong>Μήνυμα ότι λείπει το <code>GEMINI_API_KEY</code></strong></td>
-            <td>Ελέγξτε ότι το αρχείο ονομάζεται ακριβώς <code>.env</code> (όχι <code>.env.txt</code>) στον φάκελο του <code>server.js</code> και περιέχει <code>GEMINI_API_KEY=το_κλειδί_σας</code> χωρίς επιπλέον κενά. Κλείστε το τερματικό με <code>Ctrl + C</code> και τρέξτε ξανά <code>npm start</code>.</td>
+            <td>Ελέγξτε ότι το αρχείο ονομάζεται ακριβώς <code>.env</code> (όχι <code>.env.txt</code>) στον φάκελο του <code>server.js</code> και περιέχει <code>GEMINI_API_KEY=το_κλειδί_σας</code> χωρίς επιπλέον κενά. Κλείστε το τερματικό με <code>Ctrl + C</code> και εκκινήστε ξανά με <code>node --env-file=.env server.js</code> (ή <code>$env:GEMINI_API_KEY="my_api_key"; npm start</code> στο PowerShell).</td>
           </tr>
           <tr>
             <td><strong>Η σελίδα <code>http://localhost:3000</code> δεν ανοίγει</strong></td>
-            <td>Ο τοπικός διακομιστής πρέπει να τρέχει σε ανοιχτό παράθυρο τερματικού με την εντολή <code>npm start</code>. Αν κλείσατε το παράθυρο, ανοίξτε το ξανά και εκτελέστε <code>npm start</code>.</td>
+            <td>Ο τοπικός διακομιστής πρέπει να τρέχει σε ανοιχτό παράθυρο τερματικού. Αν κλείσατε το παράθυρο, ανοίξτε το ξανά και εκτελέστε <code>node --env-file=.env server.js</code> ή <code>npm start</code>.</td>
           </tr>
           <tr>
             <td><strong>Σφάλμα ορίου αιτημάτων (429 / Quota exceeded)</strong></td>

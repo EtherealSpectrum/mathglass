@@ -296,13 +296,15 @@ test('P3-UX-02: Inline panel defaults to 560px, adapts to small viewports, reset
   assert.ok(layoutCss.includes('min(var(--preview-height, clamp(225px, 52%, 330px)), calc(100% - 84px))'));
 });
 
-test('P4-DOC-01: README.md documents current release artifacts, platform availability columns, and shortcuts', () => {
+test('P4-DOC-01: README.md documents current release artifacts, startup methods, platform availability columns, and shortcuts', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v4.0.0'));
-  assert.ok(readme.includes('MathGlass-Web-Extension-4.0.0.zip'));
-  assert.ok(readme.includes('MathGlass-Desktop-4.0.0-win-x64.exe'));
-  assert.ok(readme.includes('MathGlass-Desktop-4.0.0-win-x64.zip'));
-  assert.ok(readme.includes('MathGlass-Android-4.0.0-universal.apk'));
+  assert.ok(readme.includes('v4.0.2'));
+  assert.ok(readme.includes('MathGlass-Web-Extension-4.0.2.zip'));
+  assert.ok(readme.includes('MathGlass-Desktop-4.0.2-win-x64.exe'));
+  assert.ok(readme.includes('MathGlass-Desktop-4.0.2-win-x64.zip'));
+  assert.ok(readme.includes('MathGlass-Android-4.0.2-universal.apk'));
+  assert.ok(readme.includes('$env:GEMINI_API_KEY="my_api_key"; npm start'));
+  assert.ok(readme.includes('node --env-file=.env server.js'));
   assert.ok(readme.includes('| Συντόμευση | Ενέργεια | Πλατφόρμα |'));
   assert.ok(readme.includes('Ctrl + R'));
   assert.ok(/Desktop\s*\*?\(Λειτουργία Web\)\*?/.test(readme));

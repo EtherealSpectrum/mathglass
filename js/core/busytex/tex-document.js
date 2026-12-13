@@ -1,4 +1,4 @@
-import { translateLatexErrorToGreek, extractLatexErrorPosition } from '../errors.js';
+import { translateLatexErrorToGreek, extractLatexErrorPosition, locateLatexErrorOffset } from '../errors.js';
 import { EXTENSIBLE_ARROW_DEFS, GREEK_UNICODE_MAP } from './greek-map.js';
 
 export const BASE_FONT_PT = 10;
@@ -246,13 +246,20 @@ export function parseBusyTexLogError(logText, rawTex) {
   const contextLine = bangMatch?.[2]?.trim() || '';
 
   let tokenHint = '';
+  let lineCtxClean = '';
   const tailAfterBang = bangMatch && typeof bangMatch.index === 'number'
     ? log.slice(bangMatch.index)
     : log;
   const lineErrMatch = tailAfterBang.match(/\bl\.(\d+)\s+([^\r\n]*)/);
   if (lineErrMatch) {
-    const ctx = lineErrMatch[2].trim();
-    const lastCmd = ctx.match(/(\\[A-Za-z@]+|\\.)\s*$/);
+    const rawCtx = lineErrMatch[2].trim();
+    lineCtxClean = rawCtx
+      .replace(/^\.\.\./, '')
+      .replace(/^\{\\color\[rgb\]\{[^}]+\}/, '')
+      .replace(/^\$\\displaystyle\s*/, '')
+      .replace(/^\$/, '')
+      .trimStart();
+    const lastCmd = rawCtx.match(/(\\[A-Za-z@]+|\\.)\s*$/);
     if (lastCmd) tokenHint = lastCmd[1];
   }
 
@@ -313,7 +320,27 @@ export function parseBusyTexLogError(logText, rawTex) {
   const err = new Error(greekMsg);
   err.rawMessage = rawMsg;
   err.greekMessage = greekMsg;
-  if (tokenHint && src) {
+  const isEofBraceMsg = /Missing close brace|Extra open brace|Display math should end with \$\$/i.test(rawMsg);
+  if (!isEofBraceMsg && lineCtxClean && src) {
+    const ctxIdx = src.indexOf(lineCtxClean);
+    if (ctxIdx !== -1 && lineCtxClean.length >= 2) {
+      const trimmedEnd = lineCtxClean.trimEnd();
+      if (tokenHint && trimmedEnd.endsWith(tokenHint)) {
+        err.position = ctxIdx + trimmedEnd.length - tokenHint.length;
+      } else if (/[\^_&\}']$/.test(trimmedEnd)) {
+        err.position = ctxIdx + trimmedEnd.length - 1;
+      } else {
+        let p = ctxIdx + lineCtxClean.length;
+        while (p < src.length && (src[p] === ' ' || src[p] === '\t')) p++;
+        err.position = p;
+      }
+    }
+  }
+  if (typeof err.position !== 'number') {
+    const located = locateLatexErrorOffset({ message: rawMsg, rawMessage: rawMsg }, src);
+    if (located !== null) err.position = located;
+  }
+  if (typeof err.position !== 'number' && tokenHint && src) {
     const idx = src.indexOf(tokenHint);
     if (idx !== -1) err.position = idx;
   }

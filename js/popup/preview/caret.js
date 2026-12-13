@@ -5,9 +5,10 @@
 // findCaretElement() και του προσθέτουμε class .mg-katex-caret για styling/animation.
 
 import { renderToString as renderMathToString, isEngineReady, getEngine } from '../../core/math-engine.js';
+import { isUnarySignAt } from '../../core/latex/parsing.js';
 
 export const CARET_COLOR_HEX = '#8b7bfe';
-export const CARET_TEX = `\\rlap{\\color{${CARET_COLOR_HEX}}{\\rule[-0.18em]{0.11em}{1.08em}}}`;
+export const CARET_TEX = `\\smash{\\rlap{\\color{${CARET_COLOR_HEX}}{\\rule[-0.18em]{0.11em}{1.08em}}}}`;
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -234,6 +235,22 @@ export function injectLatexCaret(rawMath, cursorOffset, opts = {}) {
     if (rawMath[afterScript] !== '{') {
       const tokEnd = readTokenEnd(rawMath, afterScript);
       return rawMath.slice(0, pos) + '{' + CARET_TEX + rawMath.slice(afterScript, tokEnd) + '}' + rawMath.slice(tokEnd);
+    }
+  }
+
+  let afterCaret = pos;
+  while (afterCaret < n && (rawMath[afterCaret] === ' ' || rawMath[afterCaret] === '\t')) afterCaret++;
+  if (afterCaret < n && (rawMath[afterCaret] === '-' || rawMath[afterCaret] === '+') && isUnarySignAt(rawMath, afterCaret)) {
+    let prevSignNonWs = afterCaret - 1;
+    while (prevSignNonWs >= 0 && /\s/.test(rawMath[prevSignNonWs])) prevSignNonWs--;
+    if (prevSignNonWs < pos) {
+      return (
+        rawMath.slice(0, pos) +
+        CARET_TEX +
+        rawMath.slice(pos, afterCaret) +
+        `\\mathord{${rawMath[afterCaret]}}` +
+        rawMath.slice(afterCaret + 1)
+      );
     }
   }
 

@@ -103,9 +103,23 @@ function resolveSegmentInkBounds(left, right, pA, pB, inkBoxes) {
   if (!matched) {
     return { top: fallbackTop, bottom: fallbackBottom };
   }
+  const inkTop = minTop - 1;
+  const inkBot = maxBot + 1;
+  const rTop = Math.min(pA.ruleTop ?? fallbackTop, pB.ruleTop ?? fallbackTop);
+  const rBot = Math.max(pA.ruleBottom ?? fallbackBottom, pB.ruleBottom ?? fallbackBottom);
+  const ruleH = Math.max(2, rBot - rTop);
+  const minSpan = Math.max(10, ruleH * 1.8);
+  if (inkBot - inkTop < minSpan) {
+    const xHeightTop = rBot - ruleH * 2.05;
+    const baseBot = rBot + 1.5;
+    return {
+      top: Math.min(inkTop, Math.max(gTop, xHeightTop)),
+      bottom: Math.max(inkBot, Math.min(gBot, baseBot)),
+    };
+  }
   return {
-    top: minTop - 1,
-    bottom: maxBot + 1,
+    top: inkTop,
+    bottom: inkBot,
   };
 }
 
@@ -168,22 +182,46 @@ export function buildSelectionRects(probes, texSource, tStart, tEnd, inkBoxes = 
 
   if (!rawRects.length) return [];
 
-  rawRects.sort((a, b) => (Math.abs(a.top - b.top) < 2 ? a.left - b.left : a.top - b.top));
-  const merged = [rawRects[0]];
-  for (let i = 1; i < rawRects.length; i++) {
-    const prev = merged[merged.length - 1];
-    const cur = rawRects[i];
-    const sameRow = Math.abs(prev.top - cur.top) <= 3 && Math.abs((prev.top + prev.height) - (cur.top + cur.height)) <= 3;
-    if (sameRow && cur.left <= prev.left + prev.width + 3.5) {
-      const newRight = Math.max(prev.left + prev.width, cur.left + cur.width);
-      const newTop = Math.min(prev.top, cur.top);
-      const newBottom = Math.max(prev.top + prev.height, cur.top + cur.height);
-      prev.left = Math.min(prev.left, cur.left);
-      prev.top = newTop;
-      prev.width = newRight - prev.left;
-      prev.height = newBottom - newTop;
+  rawRects.sort((a, b) => (a.left - b.left) || (a.top - b.top));
+  const merged = [];
+  for (const cur of rawRects) {
+    const curBot = cur.top + cur.height;
+    let target = null;
+    for (let j = merged.length - 1; j >= 0; j--) {
+      const prev = merged[j];
+      const prevBot = prev.top + prev.height;
+      const xGap = cur.left - (prev.left + prev.width);
+      if (xGap > 6 || cur.left < prev.left - 2) continue;
+
+      const xOverlap = Math.min(prev.left + prev.width, cur.left + cur.width) - Math.max(prev.left, cur.left);
+      const minW = Math.max(1, Math.min(prev.width, cur.width));
+      const minH = Math.max(1, Math.min(prev.height, cur.height));
+      const yOverlap = Math.min(prevBot, curBot) - Math.max(prev.top, cur.top);
+      const unionH = Math.max(prevBot, curBot) - Math.min(prev.top, cur.top);
+      const maxH = Math.max(prev.height, cur.height, 1);
+      const exactRow = Math.abs(prev.top - cur.top) <= 3 && Math.abs(prevBot - curBot) <= 3;
+      if (!exactRow && xOverlap > minW * 0.55 && yOverlap < minH * 0.35) continue;
+
+      const sameLineSpan =
+        unionH <= maxH * 1.65 &&
+        (yOverlap >= 1 || Math.abs(prevBot - curBot) <= Math.max(6, maxH * 0.25));
+
+      if (exactRow || sameLineSpan) {
+        target = prev;
+        break;
+      }
+    }
+    if (target) {
+      const prevBot = target.top + target.height;
+      const newRight = Math.max(target.left + target.width, cur.left + cur.width);
+      const newTop = Math.min(target.top, cur.top);
+      const newBottom = Math.max(prevBot, curBot);
+      target.left = Math.min(target.left, cur.left);
+      target.top = newTop;
+      target.width = newRight - target.left;
+      target.height = newBottom - newTop;
     } else {
-      merged.push(cur);
+      merged.push({ ...cur });
     }
   }
   return merged;
@@ -228,11 +266,22 @@ function highlightSingleKatex(texSource, tStart, tEnd, liveRoot, liveKatexEl, { 
     const rects = buildSelectionRects(probes, source, snappedStart, snappedEnd, inkBoxes);
     if (!rects.length) return false;
 
-    const inBusyTexSync = Boolean(liveKatexEl.closest('.mg-busytex-sync-layer'));
+    const syncLayerEl = liveKatexEl.closest('.mg-busytex-sync-layer');
+    const inBusyTexSync = Boolean(syncLayerEl);
     const rawScaleX = (!inBusyTexSync && cloneWidth > 0 && liveKRect?.width > 0) ? liveKRect.width / cloneWidth : 1;
     const rawScaleY = (!inBusyTexSync && cloneHeight > 0 && liveKRect?.height > 0) ? liveKRect.height / cloneHeight : 1;
     const scaleX = inBusyTexSync ? 1 : clamp(rawScaleX, 0.25, 4);
     const scaleY = inBusyTexSync ? 1 : clamp(rawScaleY, 0.25, 4);
+
+    let btPadX = 0;
+    let btPadY = 0;
+    if (inBusyTexSync) {
+      const btSx = clamp(parseFloat(syncLayerEl?.dataset?.btSx) || 1, 0.35, 3);
+      const btSy = clamp(parseFloat(syncLayerEl?.dataset?.btSy) || 1, 0.35, 3);
+      const emPx = parseFloat(getComputedStyle(liveRoot).fontSize) || 20;
+      btPadX = Math.max(2.5, emPx * btSx * 0.085) / btSx;
+      btPadY = Math.max(1, emPx * btSy * 0.03) / btSy;
+    }
 
     liveKatexEl.classList.add('mg-katex-sel-host');
     const overlay = document.createElement('span');
@@ -241,10 +290,10 @@ function highlightSingleKatex(texSource, tStart, tEnd, liveRoot, liveKatexEl, { 
     for (const r of rects) {
       const box = document.createElement('span');
       box.className = 'mg-sel-rect';
-      box.style.left = (r.left * scaleX).toFixed(1) + 'px';
-      box.style.top = (r.top * scaleY).toFixed(1) + 'px';
-      box.style.width = (r.width * scaleX).toFixed(1) + 'px';
-      box.style.height = (r.height * scaleY).toFixed(1) + 'px';
+      box.style.left = (r.left * scaleX - btPadX).toFixed(1) + 'px';
+      box.style.top = (r.top * scaleY - btPadY).toFixed(1) + 'px';
+      box.style.width = (r.width * scaleX + btPadX * 2).toFixed(1) + 'px';
+      box.style.height = (r.height * scaleY + btPadY * 2).toFixed(1) + 'px';
       overlay.appendChild(box);
     }
     liveKatexEl.prepend(overlay);
