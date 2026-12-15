@@ -2884,14 +2884,31 @@
     };
     const fallbackCopy = () => {
       try {
+        const prevActive = document.activeElement;
+        const sel = window.getSelection?.();
+        const savedRanges = [];
+        if (sel && sel.rangeCount > 0) {
+          for (let i = 0; i < sel.rangeCount; i++) {
+            savedRanges.push(sel.getRangeAt(i).cloneRange());
+          }
+        }
         const ta = document.createElement('textarea');
         ta.value = str;
         ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none';
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
         ta.remove();
+        if (sel) {
+          try {
+            sel.removeAllRanges();
+            for (const r of savedRanges) sel.addRange(r);
+          } catch { }
+        }
+        if (prevActive && prevActive !== document.body && document.contains(prevActive) && typeof prevActive.focus === 'function') {
+          try { prevActive.focus({ preventScroll: true }); } catch { }
+        }
         markCopied();
       } catch { }
     };
@@ -3070,7 +3087,7 @@
         if (isPointerInsidePopup()) return;
         if (!sourcePinned || sourceActiveEl === target) showSourcePopupFor(target, sourcePinned);
       }, 140);
-    }, true);
+    }, false);
 
     document.addEventListener('pointerout', e => {
       if (e.pointerType === 'touch' || sourcePinned) return;
@@ -3083,7 +3100,7 @@
       if (isPopupActive() && sourceActiveEl === target) {
         scheduleHideSourcePopup(420);
       }
-    }, true);
+    }, false);
 
     document.addEventListener('pointerleave', () => {
       lastPointer.hasCoords = false;
@@ -3094,10 +3111,14 @@
     });
 
     document.addEventListener('click', e => {
+      if (e.defaultPrevented || (typeof e.button === 'number' && e.button !== 0) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.detail > 1) return;
       if (sourcePopupEl?.contains(e.target)) return;
       if (Date.now() < suppressOutsideClickUntil) return;
       const target = e.target?.closest?.(`.${OVERRIDE_CLASS}`);
       if (target) {
+        if (target.closest?.('a[href], button, input, select, textarea, label, [role="button"]')) {
+          return;
+        }
         try {
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && String(sel).trim()) return;
@@ -3113,7 +3134,7 @@
         return;
       }
       if (isPopupActive()) hideSourcePopup();
-    }, true);
+    }, false);
 
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && isPopupActive()) hideSourcePopup();

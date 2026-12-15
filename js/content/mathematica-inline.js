@@ -414,7 +414,7 @@
       try {
         const docs = [document];
         try {
-          if (window.top && window.top !== window && window.top.document) {
+          if (window.top && window.top !== window && window.top.document && window.top.document !== document) {
             docs.push(window.top.document);
           }
         } catch { }
@@ -787,6 +787,11 @@
         return;
       }
 
+      if (d.type === 'latex-music-sync') {
+        forwardToFloatingPanel(d);
+        return;
+      }
+
       if (d.type === 'latex-panel-sync-engine' && typeof d.engine === 'string') {
         const nextEng = (d.engine === 'katex' || d.engine === 'classic' || d.engine === 'cm' || d.engine === 'busytex') ? d.engine : 'latex';
         mathEngine = nextEng;
@@ -1028,6 +1033,9 @@
     } catch {
       initialStorageResolve?.();
     }
+    window.addEventListener('pagehide', () => {
+      postToPanel({ type: M_ACTION, action: 'music-handoff' });
+    });
   }
 
   function tryBoot() {

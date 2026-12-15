@@ -7,6 +7,7 @@ import {
   getCustomTracks,
   setCustomTracks,
   isExtensionMusicClient,
+  isPeerMusicSyncEnabled,
   isAcceptedAudioFile,
   parseAudioFilename,
   getVisibleTracks,
@@ -28,6 +29,12 @@ import {
   bindMediaSessionHandlers,
   clearAndroidMusicNotification,
   connectExtensionMusicClient,
+  connectPeerMusicSync,
+  markPeerSyncReady,
+  waitForPeerWelcome,
+  handoffMusicAudio,
+  hasRemoteActiveMusicOwner,
+  broadcastPeerState,
   sendMusicCommand,
   attemptPlay,
   setMusicEnabled,
@@ -231,6 +238,7 @@ function exposeMusicWindowBridge() {
   window.__closeMusicPopup = closeMusicPopup;
   window.__isMusicPopupOpen = isMusicPopupOpen;
   window.__onMathGlassAndroidMusicAction = handleAndroidMusicAction;
+  window.__handoffAmbientMusic = handoffMusicAudio;
   window.__getMusicStatus = () => ({
     enabled: Boolean(musicState.enabled),
     playing: Boolean(musicState.isPlaying),
@@ -307,6 +315,7 @@ function exposeMusicWindowBridge() {
       }
       syncUi();
     }
+    broadcastPeerState();
     return { missingCustomTrack };
   };
 }
@@ -385,6 +394,8 @@ export function init(ac) {
       return;
     }
 
+    connectPeerMusicSync(sig);
+
     let savedTrackRaw = DEFAULTS.ambientMusicTrack;
     let savedPosition = 0;
     let shouldResume = false;
@@ -424,54 +435,72 @@ export function init(ac) {
       }
       setCustomTracks(merged);
 
-      const enRaw = r[KEYS.ambientMusicEnabled] ?? mirrorGet(KEYS.ambientMusicEnabled, 'bool');
-      shouldResume = enRaw === true;
-      musicState.enabled = shouldResume;
-      setPersistPlayback(shouldResume);
-      musicState.isPlaying = false;
-      musicState.awaitingGesture = false;
+      if (!hasRemoteActiveMusicOwner()) {
+        const enRaw = r[KEYS.ambientMusicEnabled] ?? mirrorGet(KEYS.ambientMusicEnabled, 'bool');
+        shouldResume = enRaw === true;
+        musicState.enabled = shouldResume;
+        setPersistPlayback(shouldResume);
+        musicState.isPlaying = false;
+        musicState.awaitingGesture = false;
 
-      const posRaw = r[KEYS.ambientMusicPosition] ?? mirrorGet(KEYS.ambientMusicPosition, 'num');
-      savedPosition = (Number.isFinite(Number(posRaw)) && Number(posRaw) > 0) ? Number(posRaw) : 0;
+        const posRaw = r[KEYS.ambientMusicPosition] ?? mirrorGet(KEYS.ambientMusicPosition, 'num');
+        savedPosition = (Number.isFinite(Number(posRaw)) && Number(posRaw) > 0) ? Number(posRaw) : 0;
 
-      const durRaw = r[KEYS.ambientMusicDuration] ?? mirrorGet(KEYS.ambientMusicDuration, 'num');
-      const savedDur = (Number.isFinite(Number(durRaw)) && Number(durRaw) > 0) ? Number(durRaw) : 0;
-      const savedDurTrack = String(r[KEYS.ambientMusicDurationTrack] ?? mirrorGet(KEYS.ambientMusicDurationTrack) ?? '').trim();
-      if (savedDurTrack && savedDur > 0) {
-        seedTrackDurationCache(savedDurTrack, savedDur);
+        const durRaw = r[KEYS.ambientMusicDuration] ?? mirrorGet(KEYS.ambientMusicDuration, 'num');
+        const savedDur = (Number.isFinite(Number(durRaw)) && Number(durRaw) > 0) ? Number(durRaw) : 0;
+        const savedDurTrack = String(r[KEYS.ambientMusicDurationTrack] ?? mirrorGet(KEYS.ambientMusicDurationTrack) ?? '').trim();
+        if (savedDurTrack && savedDur > 0) {
+          seedTrackDurationCache(savedDurTrack, savedDur);
+        }
+
+        savedTrackRaw = r[KEYS.ambientMusicTrack] ?? mirrorGet(KEYS.ambientMusicTrack) ?? DEFAULTS.ambientMusicTrack;
+
+        const vol = r[KEYS.ambientMusicVolume] ?? mirrorGet(KEYS.ambientMusicVolume, 'num');
+        musicState.volume = vol === undefined ? DEFAULTS.ambientMusicVolume : normalizeVolume(vol);
+
+        const mut = r[KEYS.ambientMusicMuted] ?? mirrorGet(KEYS.ambientMusicMuted, 'bool');
+        musicState.muted = mut === undefined ? DEFAULTS.ambientMusicMuted : Boolean(mut);
+
+        const shf = r[KEYS.ambientMusicShuffle] ?? mirrorGet(KEYS.ambientMusicShuffle, 'bool');
+        musicState.shuffle = shf === undefined ? DEFAULTS.ambientMusicShuffle : Boolean(shf);
+
+        const lp1 = r[KEYS.ambientMusicLoopOne] ?? mirrorGet(KEYS.ambientMusicLoopOne, 'bool');
+        musicState.loopOne = lp1 === undefined ? DEFAULTS.ambientMusicLoopOne : Boolean(lp1);
+
+        const cOnly = r[KEYS.ambientMusicCustomOnly] ?? mirrorGet(KEYS.ambientMusicCustomOnly, 'bool');
+        musicState.customOnly = Boolean(cOnly) && merged.length > 0;
+      } else {
+        shouldResume = false;
       }
-
-      savedTrackRaw = r[KEYS.ambientMusicTrack] ?? mirrorGet(KEYS.ambientMusicTrack) ?? DEFAULTS.ambientMusicTrack;
-
-      const vol = r[KEYS.ambientMusicVolume] ?? mirrorGet(KEYS.ambientMusicVolume, 'num');
-      musicState.volume = vol === undefined ? DEFAULTS.ambientMusicVolume : normalizeVolume(vol);
-
-      const mut = r[KEYS.ambientMusicMuted] ?? mirrorGet(KEYS.ambientMusicMuted, 'bool');
-      musicState.muted = mut === undefined ? DEFAULTS.ambientMusicMuted : Boolean(mut);
-
-      const shf = r[KEYS.ambientMusicShuffle] ?? mirrorGet(KEYS.ambientMusicShuffle, 'bool');
-      musicState.shuffle = shf === undefined ? DEFAULTS.ambientMusicShuffle : Boolean(shf);
-
-      const lp1 = r[KEYS.ambientMusicLoopOne] ?? mirrorGet(KEYS.ambientMusicLoopOne, 'bool');
-      musicState.loopOne = lp1 === undefined ? DEFAULTS.ambientMusicLoopOne : Boolean(lp1);
-
-      const cOnly = r[KEYS.ambientMusicCustomOnly] ?? mirrorGet(KEYS.ambientMusicCustomOnly, 'bool');
-      musicState.customOnly = Boolean(cOnly) && merged.length > 0;
     } catch { }
 
     renderTrackList();
-    musicState.trackIndex = resolveSavedTrackIndex(savedTrackRaw);
-    loadTrackIntoAudio(musicState.trackIndex, savedPosition);
+    if (!hasRemoteActiveMusicOwner()) {
+      musicState.trackIndex = resolveSavedTrackIndex(savedTrackRaw);
+      loadTrackIntoAudio(musicState.trackIndex, savedPosition);
+    }
     syncUi();
+    markPeerSyncReady();
 
-    if (shouldResume) {
-      attemptPlay();
+    if (shouldResume && !hasRemoteActiveMusicOwner()) {
+      if (isPeerMusicSyncEnabled()) {
+        const remoteActive = await waitForPeerWelcome(100);
+        if (!sig.aborted && !remoteActive && !hasRemoteActiveMusicOwner() && musicState.enabled) {
+          attemptPlay();
+        }
+      } else {
+        attemptPlay();
+      }
     }
 
     if (typeof window !== 'undefined') {
       const flushPos = () => savePlaybackPositionNow(false, { allowPaused: true });
-      window.addEventListener('pagehide', flushPos, { signal: sig });
-      window.addEventListener('beforeunload', flushPos, { signal: sig });
+      const unloadHandoff = () => {
+        handoffMusicAudio();
+        flushPos();
+      };
+      window.addEventListener('pagehide', unloadHandoff, { signal: sig });
+      window.addEventListener('beforeunload', unloadHandoff, { signal: sig });
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) flushPos();

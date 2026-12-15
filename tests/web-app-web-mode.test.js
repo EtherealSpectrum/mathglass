@@ -600,3 +600,264 @@ test('mathematica-latex-override triggers delayed scan when MathJax resolves aft
   assert.ok(tex2svgCalls >= 1, 'Expected delayed MathJax scan to run once MathJax.startup.promise resolves');
 });
 
+test('Bookmarklet navigation uses bubble-phase click listener, skips interactive/double clicks, and avoids popstate double reload', async () => {
+  const srv = await new Promise(resolve => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const port = srv.address().port;
+    const base = `http://127.0.0.1:${port}`;
+    const bmRes = await fetch(`${base}/api/bookmarklet.js`);
+    assert.equal(bmRes.status, 200);
+    const bmCode = await bmRes.text();
+
+    const winListeners = [];
+    const docListeners = [];
+    const historyCalls = [];
+    const appendedScripts = [];
+    const lsMap = new Map();
+    let lastShellSrcSets = [];
+
+    function makeNode(tag, attrsObj = {}, parent = null) {
+      const attrs = new Map(Object.entries(attrsObj));
+      const children = [];
+      const node = {
+        tagName: tag.toUpperCase(),
+        id: attrsObj.id || '',
+        parentElement: parent,
+        parentNode: parent,
+        children,
+        style: {},
+        title: '',
+        textContent: '',
+        listeners: new Map(),
+        _src: '',
+        set src(v) {
+          this._src = v;
+          if (this.id === 'mg-bm-shell-frame') lastShellSrcSets.push(v);
+        },
+        get src() { return this._src; },
+        getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        hasAttribute(k) { return attrs.has(k); },
+        contains(target) {
+          let cur = target;
+          while (cur) {
+            if (cur === node) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        },
+        closest(sel) {
+          const selectors = sel.split(',').map(s => s.trim()).filter(Boolean);
+          let cur = node;
+          while (cur) {
+            for (const s of selectors) {
+              if (s.startsWith('#') && cur.id === s.slice(1)) return cur;
+              if (cur.tagName && cur.tagName.toLowerCase() === s.toLowerCase()) return cur;
+            }
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        addEventListener(type, fn, opts) {
+          if (!this.listeners.has(type)) this.listeners.set(type, []);
+          this.listeners.get(type).push({ fn, opts });
+        },
+        appendChild(child) {
+          child.parentElement = node;
+          children.push(child);
+          if (child.tagName === 'SCRIPT') {
+            appendedScripts.push(child._src || '');
+            queueMicrotask(() => child.onload?.());
+          }
+          return child;
+        },
+        remove() {},
+      };
+      return node;
+    }
+
+    const body = makeNode('body');
+    const head = makeNode('head');
+    const docEl = makeNode('html');
+    docEl.appendChild(head);
+    docEl.appendChild(body);
+
+    const normalLink = makeNode('a', { href: '/forum/viewtopic.php?t=99' }, body);
+    const ajaxLink = makeNode('a', { href: '/forum/viewtopic.php?t=100', 'data-ajax': 'mark' }, body);
+    const onclickLink = makeNode('a', { href: '/forum/viewtopic.php?t=101', onclick: 'return toggle();' }, body);
+    const roleBtnLink = makeNode('a', { href: '/forum/viewtopic.php?t=102', role: 'button' }, body);
+
+    const doc = {
+      readyState: 'complete',
+      title: 'Mathematica.gr',
+      head,
+      body,
+      documentElement: docEl,
+      currentScript: { src: `${base}/api/bookmarklet.js` },
+      createElement(tag) { return makeNode(tag); },
+      getElementById(id) {
+        const find = n => {
+          if (n.id === id) return n;
+          for (const c of n.children || []) {
+            const f = find(c);
+            if (f) return f;
+          }
+          return null;
+        };
+        return find(docEl);
+      },
+      addEventListener(type, fn, opts) { docListeners.push({ type, fn, opts }); },
+    };
+
+    const win = {
+      document: doc,
+      location: new URL('https://www.mathematica.gr/forum/viewforum.php?f=5'),
+      localStorage: {
+        getItem: k => (lsMap.has(k) ? lsMap.get(k) : null),
+        setItem: (k, v) => lsMap.set(k, String(v)),
+        removeItem: k => lsMap.delete(k),
+      },
+      history: {
+        state: null,
+        pushState(st, title, url) {
+          this.state = st;
+          historyCalls.push({ kind: 'push', st, url });
+        },
+        replaceState(st, title, url) {
+          this.state = st;
+          historyCalls.push({ kind: 'replace', st, url });
+        },
+      },
+      getSelection: () => ({ isCollapsed: true, toString: () => '' }),
+      getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)' }),
+      addEventListener(type, fn, opts) { winListeners.push({ type, fn, opts }); },
+      setTimeout,
+      clearTimeout,
+      URL,
+      Object,
+      Array,
+      Promise,
+      JSON,
+      Date,
+      Math,
+      Number,
+      String,
+      Boolean,
+    };
+    win.window = win;
+    win.top = win;
+    win.parent = win;
+
+    vm.runInNewContext(bmCode, win);
+    await new Promise(r => setTimeout(r, 15));
+
+    // Click handler must be registered in bubble phase on win (never capture on document)
+    const winClick = winListeners.find(l => l.type === 'click');
+    assert.ok(winClick, 'Expected window click listener');
+    assert.equal(Boolean(winClick.opts), false, 'Shell navigation click listener must run in bubble phase');
+    assert.equal(docListeners.some(l => l.type === 'click'), false, 'Must not attach capture click listener on document');
+
+    const dispatchWinClick = (target, extra = {}) => {
+      const ev = {
+        target,
+        button: 0,
+        detail: 1,
+        defaultPrevented: false,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        preventDefault() { this.defaultPrevented = true; },
+        stopPropagation() {},
+        ...extra,
+      };
+      winClick.fn(ev);
+      return ev;
+    };
+
+    // Interactive/JS-driven links and double-clicks/prevented clicks must NOT be hijacked
+    for (const el of [ajaxLink, onclickLink, roleBtnLink]) {
+      const ev = dispatchWinClick(el);
+      assert.equal(ev.defaultPrevented, false);
+    }
+    assert.equal(lastShellSrcSets.length, 0);
+    assert.equal(dispatchWinClick(normalLink, { detail: 2 }).defaultPrevented, false);
+    assert.equal(dispatchWinClick(normalLink, { defaultPrevented: true }).defaultPrevented, true);
+    assert.equal(lastShellSrcSets.length, 0);
+
+    // Normal single click opens persistent shell once; immediate duplicate click prevents default without reloading shell
+    const ev1 = dispatchWinClick(normalLink);
+    assert.equal(ev1.defaultPrevented, true);
+    assert.equal(lastShellSrcSets.length, 1);
+    assert.equal(lastShellSrcSets[0], 'https://www.mathematica.gr/forum/viewtopic.php?t=99');
+
+    const evDup = dispatchWinClick(normalLink);
+    assert.equal(evDup.defaultPrevented, true);
+    assert.equal(lastShellSrcSets.length, 1, 'Duplicate rapid click to same URL must not reload shellFrame twice');
+
+    // Shell load updates lastShellLoadedHref -> popstate to same URL must NOT reload shellFrame
+    const shellEl = doc.getElementById('mg-bm-shell-frame');
+    shellEl.contentDocument = { documentElement: makeNode('html'), head: makeNode('head'), body: makeNode('body'), title: 'Topic 99' };
+    shellEl.contentWindow = {
+      location: { href: 'https://www.mathematica.gr/forum/viewtopic.php?t=99' },
+      document: shellEl.contentDocument,
+      localStorage: win.localStorage,
+      addEventListener() {},
+      getSelection: win.getSelection,
+    };
+    shellEl.contentWindow.window = shellEl.contentWindow;
+    shellEl.contentWindow.top = win;
+    shellEl.contentWindow.parent = win;
+    for (const l of shellEl.listeners.get('load') || []) l.fn();
+
+    const popHandler = winListeners.find(l => l.type === 'popstate')?.fn;
+    assert.ok(popHandler);
+    popHandler({ state: { mgShell: 'https://www.mathematica.gr/forum/viewtopic.php?t=99' } });
+    assert.equal(lastShellSrcSets.length, 1, 'popstate for already-loaded shell URL must not double-reload iframe');
+
+    // Launcher corner pill ignores double-click (detail > 1) and throttles rapid clicks (<220ms)
+    const pill = doc.getElementById('mg-bm-launcher');
+    assert.ok(pill);
+    appendedScripts.length = 0;
+    const pillClicks = pill.listeners.get('click') || [];
+    assert.ok(pillClicks.length > 0);
+    pillClicks[0].fn({ detail: 2, preventDefault() {}, stopPropagation() {} });
+    assert.equal(appendedScripts.length, 0);
+    pillClicks[0].fn({ detail: 1, preventDefault() {}, stopPropagation() {} });
+    pillClicks[0].fn({ detail: 1, preventDefault() {}, stopPropagation() {} });
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(appendedScripts.filter(s => s.endsWith('js/content/floating-panel.js')).length, 1);
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+  }
+});
+
+test('Bookmarklet floating & inline hosts relay latex-music-sync, issue music-handoff on close, and keep formula clicks non-aggressive', () => {
+  const h = createFloatingPanelHarness({ useTargetShell: true });
+  const syncMsg = { type: 'latex-music-sync', kind: 'state', senderId: 'fp-1', msgId: 'fp-1:1', state: { enabled: true, isPlaying: true } };
+  h.emitFromIframe(syncMsg);
+  assert.deepEqual(h.targetInlineMessages.at(-1), syncMsg, 'Floating panel host must relay latex-music-sync to inline iframe');
+
+  // Calling floating-panel.js again toggles close and posts music-handoff before teardown
+  const fpSrc = fs.readFileSync(path.join(ROOT, 'js', 'content', 'floating-panel.js'), 'utf8');
+  h.postedToIframe.length = 0;
+  vm.runInContext(fpSrc, vm.createContext(h.win));
+  assert.ok(
+    h.postedToIframe.some(m => m.type === 'latex-panel-action' && m.action === 'music-handoff'),
+    'Toggle-closing floating panel must issue music-handoff before teardown'
+  );
+
+  const inlineSrc = fs.readFileSync(path.join(ROOT, 'js', 'content', 'mathematica-inline.js'), 'utf8');
+  assert.ok(inlineSrc.includes("if (d.type === 'latex-music-sync')"));
+  assert.ok(inlineSrc.includes('forwardToFloatingPanel(d)'));
+  assert.ok(inlineSrc.includes("window.addEventListener('pagehide'"));
+  assert.ok(inlineSrc.includes("action: 'music-handoff'"));
+
+  const overrideSrc = fs.readFileSync(path.join(ROOT, 'js', 'content', 'mathematica-latex-override.js'), 'utf8');
+  assert.ok(overrideSrc.includes("e.detail > 1"), 'Override formula click handler must ignore double/triple clicks');
+  assert.ok(overrideSrc.includes("a[href], button, input, select, textarea, label, [role=\"button\"]"), 'Override click must skip interactive links/buttons');
+});
+
+

@@ -1,13 +1,14 @@
 import { KEYS, DEFAULTS } from '../../core/constants.js';
 import { on, clamp } from '../../core/dom.js';
 import { set, mirrorSet } from '../../core/storage.js';
-import { saveCustomTrack, deleteCustomTrack } from '../../core/media-store.js';
+import { listCustomTracks, saveCustomTrack, deleteCustomTrack } from '../../core/media-store.js';
 import {
   AMBIENT_TRACKS,
   musicState,
   getCustomTracks,
   setCustomTracks,
   isExtensionMusicClient,
+  isPeerMusicSyncEnabled,
   isHttpServerMode,
   isAcceptedAudioFile,
   parseAudioFilename,
@@ -17,10 +18,12 @@ import {
   revokeTrackUrl,
   revokeAllCustomUrls,
   normalizeTrackIndex,
+  resolveSavedTrackIndex,
   normalizeVolume,
   pickNextIndex,
   pickPrevIndex,
   uploadTrackToServer,
+  fetchServerCustomTracks,
 } from './tracks.js';
 
 export const musicHooks = {
@@ -54,6 +57,26 @@ let abortRetryCount = 0;
 const trackDurationCache = new Map();
 let lastSavedDurationSig = '';
 let seekRetryCount = 0;
+
+const MUSIC_PEER_CHANNEL = 'mathglass-ambient-music-sync';
+const MUSIC_PEER_MSG_TYPE = 'latex-music-sync';
+const PEER_ID = `mg-peer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+let peerChannel = null;
+let peerMsgSeq = 0;
+let peerSyncReady = false;
+let remoteOwnerId = null;
+let remoteOwnerPlaying = false;
+let isLocalOwner = false;
+let suppressPeerBroadcast = false;
+let peerClaimStamp = 0;
+let remoteClaimStamp = 0;
+let lastProgressBroadcastAt = 0;
+let peerHelloWaiters = [];
+let peerWelcomeReceived = false;
+let peerHandoffSent = false;
+const seenPeerMsgIds = [];
+const seenPeerMsgSet = new Set();
 
 function clearAbortRetryTimer() {
   if (abortRetryTimer) {
@@ -264,6 +287,513 @@ function getExtensionRuntime() {
   return null;
 }
 
+function nextPeerMsgId() {
+  peerMsgSeq += 1;
+  return `${PEER_ID}:${peerMsgSeq}`;
+}
+
+function markPeerMsgSeen(id) {
+  if (!id || typeof id !== 'string') return true;
+  if (seenPeerMsgSet.has(id)) return false;
+  seenPeerMsgSet.add(id);
+  seenPeerMsgIds.push(id);
+  if (seenPeerMsgIds.length > 200) {
+    const old = seenPeerMsgIds.shift();
+    if (old) seenPeerMsgSet.delete(old);
+  }
+  return true;
+}
+
+function postPeerMessage(kind, extra = {}) {
+  if (!isPeerMusicSyncEnabled() || onboardingPreview) return false;
+  const payload = {
+    type: MUSIC_PEER_MSG_TYPE,
+    kind,
+    senderId: PEER_ID,
+    msgId: nextPeerMsgId(),
+    ts: Date.now(),
+    ...extra,
+  };
+  let sent = false;
+  if (peerChannel) {
+    try {
+      peerChannel.postMessage(payload);
+      sent = true;
+    } catch { }
+  }
+  if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(payload, '*');
+      sent = true;
+    } catch { }
+  }
+  return sent;
+}
+
+function customSignature(list, customOnly) {
+  const ids = Array.isArray(list) ? list.map(t => `${t.id}:${t.title}`).join('|') : '';
+  return `${customOnly ? '1' : '0'}::${ids}`;
+}
+
+function buildPeerSnapshot() {
+  const tracks = getVisibleTracks();
+  const safeIdx = normalizeTrackIndex(musicState.trackIndex, tracks.length);
+  const activeTrack = tracks[safeIdx] || AMBIENT_TRACKS[0];
+  const customList = getCustomTracks().map(t => ({
+    id: t.id,
+    title: t.title,
+    artist: t.artist,
+    url: t.url || '',
+    mimeType: t.mimeType || 'audio/mpeg',
+    isCustom: true,
+    storedOnServer: Boolean(t.storedOnServer),
+    createdAt: t.createdAt || 0,
+  }));
+  return {
+    enabled: Boolean(musicState.enabled),
+    trackIndex: safeIdx,
+    activeTrackId: activeTrack?.id || musicState.activeTrackId || AMBIENT_TRACKS[0].id,
+    volume: musicState.volume,
+    muted: Boolean(musicState.muted),
+    shuffle: Boolean(musicState.shuffle),
+    loopOne: Boolean(musicState.loopOne),
+    customOnly: Boolean(musicState.customOnly) && customList.length > 0,
+    isPlaying: Boolean(musicState.isPlaying),
+    awaitingGesture: Boolean(musicState.awaitingGesture),
+    currentTime: readCurrentPositionSec(),
+    duration: Number.isFinite(musicState.duration) ? musicState.duration : 0,
+    ownerId: isLocalOwner ? PEER_ID : (remoteOwnerPlaying ? remoteOwnerId : null),
+    ownerPlaying: Boolean(isLocalOwner && (musicState.isPlaying || pendingPlayPromise)),
+    claimStamp: peerClaimStamp,
+    customSig: customList.map(t => `${t.id}:${t.title}`).join('|'),
+    customTracksMeta: customList,
+  };
+}
+
+export function broadcastPeerState() {
+  if (!isPeerMusicSyncEnabled() || onboardingPreview || suppressPeerBroadcast) return;
+  postPeerMessage('state', { state: buildPeerSnapshot() });
+}
+
+function broadcastPeerProgress(force = false) {
+  if (!isPeerMusicSyncEnabled() || onboardingPreview || !isLocalOwner || suppressPeerBroadcast) return;
+  const now = Date.now();
+  if (!force && now - lastProgressBroadcastAt < 250) return;
+  lastProgressBroadcastAt = now;
+  postPeerMessage('progress', {
+    currentTime: readCurrentPositionSec(),
+    duration: Number.isFinite(musicState.duration) ? musicState.duration : 0,
+    activeTrackId: musicState.activeTrackId,
+  });
+}
+
+export function hasRemoteActiveMusicOwner() {
+  return Boolean(
+    isPeerMusicSyncEnabled() &&
+    !onboardingPreview &&
+    remoteOwnerId &&
+    remoteOwnerId !== PEER_ID &&
+    remoteOwnerPlaying
+  );
+}
+
+function claimLocalPlaybackOwnership() {
+  if (!isPeerMusicSyncEnabled() || onboardingPreview) return;
+  const prevRemote = remoteOwnerId;
+  isLocalOwner = true;
+  remoteOwnerId = null;
+  remoteOwnerPlaying = false;
+  peerHandoffSent = false;
+  peerClaimStamp = Date.now();
+  postPeerMessage('yield-audio', {
+    targetOwnerId: prevRemote && prevRemote !== PEER_ID ? prevRemote : undefined,
+    claimStamp: peerClaimStamp,
+  });
+}
+
+function yieldLocalAudio(newOwnerId = null, newOwnerPlaying = false, claimStamp = 0) {
+  isLocalOwner = false;
+  if (newOwnerId && newOwnerId !== PEER_ID) {
+    remoteOwnerId = newOwnerId;
+    remoteOwnerPlaying = Boolean(newOwnerPlaying);
+    if (claimStamp > remoteClaimStamp) remoteClaimStamp = claimStamp;
+  }
+  clearAbortRetryTimer();
+  abortRetryCount = 0;
+  pendingPlayPromise = null;
+  if (audioEl && !audioEl.paused) {
+    try { audioEl.pause(); } catch { }
+  }
+}
+
+function sendPeerCommand(cmd, extra = {}) {
+  if (!isPeerMusicSyncEnabled() || onboardingPreview) return false;
+  return postPeerMessage('cmd', { targetId: remoteOwnerId, cmd, ...extra });
+}
+
+async function reloadCustomTracksFromPeer() {
+  if (!isPeerMusicSyncEnabled()) return;
+  try {
+    const [savedCustom, serverCustom] = await Promise.all([
+      listCustomTracks().catch(() => []),
+      fetchServerCustomTracks().catch(() => null),
+    ]);
+    const merged = [];
+    const seenIds = new Set();
+    if (Array.isArray(serverCustom)) {
+      for (const item of serverCustom) {
+        if (item?.id && !seenIds.has(item.id)) {
+          seenIds.add(item.id);
+          merged.push(item);
+        }
+      }
+    }
+    for (const item of (savedCustom || [])) {
+      if (item?.id && !seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        merged.push({ ...item, isCustom: true, storedOnServer: false });
+      }
+    }
+    const curCustom = getCustomTracks();
+    const curMap = new Map(curCustom.map(t => [t.id, t]));
+    const reconciled = merged.map(t => {
+      const existing = curMap.get(t.id);
+      return (existing && !t.blob && existing.blob) ? { ...t, blob: existing.blob } : t;
+    });
+    setCustomTracks(reconciled);
+    lastRenderedCustomSig = customSignature(reconciled, musicState.customOnly);
+    callRenderTrackList();
+    suppressPeerBroadcast = true;
+    try { callSyncUi(); } finally { suppressPeerBroadcast = false; }
+  } catch { }
+}
+
+function applyRemotePeerState(s, senderId) {
+  if (!s || typeof s !== 'object') return;
+  const prevTrackId = musicState.activeTrackId;
+  const localCustomSig = getCustomTracks().map(t => `${t.id}:${t.title}`).join('|');
+  if (typeof s.customSig === 'string' && s.customSig !== localCustomSig) {
+    if (Array.isArray(s.customTracksMeta)) {
+      const localMap = new Map(getCustomTracks().map(t => [t.id, t]));
+      const merged = s.customTracksMeta.map(m => {
+        const local = localMap.get(m.id);
+        return local ? local : m;
+      });
+      setCustomTracks(merged);
+      callRenderTrackList();
+    }
+    void reloadCustomTracksFromPeer();
+  }
+
+  musicState.enabled = Boolean(s.enabled);
+  if (!musicState.isVolumeDragging && s.volume !== undefined) {
+    musicState.volume = normalizeVolume(s.volume);
+  }
+  if (s.muted !== undefined) musicState.muted = Boolean(s.muted);
+  if (s.shuffle !== undefined) musicState.shuffle = Boolean(s.shuffle);
+  if (s.loopOne !== undefined) musicState.loopOne = Boolean(s.loopOne);
+  if (s.customOnly !== undefined) {
+    musicState.customOnly = Boolean(s.customOnly) && getCustomTracks().length > 0;
+  }
+  musicState.isPlaying = Boolean(s.isPlaying);
+  musicState.awaitingGesture = Boolean(s.awaitingGesture);
+
+  if (typeof s.activeTrackId === 'string' && s.activeTrackId) {
+    musicState.activeTrackId = s.activeTrackId;
+    const byId = getVisibleTracks().findIndex(t => t.id === s.activeTrackId);
+    musicState.trackIndex = byId >= 0 ? byId : normalizeTrackIndex(s.trackIndex, getVisibleTracks().length);
+  } else if (s.trackIndex !== undefined) {
+    musicState.trackIndex = normalizeTrackIndex(s.trackIndex, getVisibleTracks().length);
+    const t = getVisibleTracks()[musicState.trackIndex];
+    if (t) musicState.activeTrackId = t.id;
+  }
+
+  if (!musicState.isSeeking) {
+    if (Number.isFinite(s.currentTime)) {
+      musicState.currentTime = s.currentTime;
+      pendingSeekTime = s.currentTime > 0 ? s.currentTime : 0;
+    }
+    const incomingDur = Number.isFinite(s.duration) ? s.duration : 0;
+    const sameTrack = musicState.activeTrackId === prevTrackId;
+    musicState.duration = incomingDur > 0 ? incomingDur : (sameTrack ? (musicState.duration || 0) : 0);
+  }
+
+  if (s.ownerPlaying && senderId && senderId !== PEER_ID) {
+    remoteOwnerId = s.ownerId && s.ownerId !== PEER_ID ? s.ownerId : senderId;
+    remoteOwnerPlaying = true;
+    isLocalOwner = false;
+  } else if (s.ownerPlaying === false && (senderId === remoteOwnerId || s.ownerId === null)) {
+    remoteOwnerPlaying = false;
+    if (!s.enabled) remoteOwnerId = null;
+  }
+
+  if (audioEl && !isLocalOwner) {
+    audioEl.volume = musicState.volume;
+    audioEl.muted = musicState.muted;
+  }
+
+  mirrorSet(KEYS.ambientMusicEnabled, musicState.enabled);
+  mirrorSet(KEYS.ambientMusicTrack, getPersistedTrackKey());
+  mirrorSet(KEYS.ambientMusicPosition, Number.isFinite(musicState.currentTime) ? musicState.currentTime : 0);
+  if (musicState.duration > 0 && musicState.activeTrackId) {
+    mirrorSet(KEYS.ambientMusicDuration, musicState.duration);
+    mirrorSet(KEYS.ambientMusicDurationTrack, musicState.activeTrackId);
+  }
+  mirrorSet(KEYS.ambientMusicVolume, musicState.volume);
+  mirrorSet(KEYS.ambientMusicMuted, musicState.muted);
+  mirrorSet(KEYS.ambientMusicShuffle, musicState.shuffle);
+  mirrorSet(KEYS.ambientMusicLoopOne, musicState.loopOne);
+  mirrorSet(KEYS.ambientMusicCustomOnly, musicState.customOnly);
+
+  suppressPeerBroadcast = true;
+  try {
+    callRenderTrackList();
+    callSyncUi();
+  } finally {
+    suppressPeerBroadcast = false;
+  }
+}
+
+function executePeerCommand(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.cmd) {
+    case 'set-enabled':
+      setMusicEnabled(Boolean(msg.enabled), msg.persist !== false);
+      break;
+    case 'play-pause':
+      toggleMusicPlayPause();
+      break;
+    case 'select':
+      selectTrack(msg.index, {
+        autoplay: Boolean(msg.autoplay),
+        persistChoice: msg.persist !== false,
+        forceReload: Boolean(msg.forceReload),
+      });
+      break;
+    case 'next':
+      nextTrack();
+      break;
+    case 'prev':
+      prevTrack();
+      break;
+    case 'seek':
+      if (Number.isFinite(Number(msg.time))) seekTrack(Number(msg.time));
+      break;
+    case 'set-volume':
+      setMusicVolume(msg.volume, msg.persist !== false);
+      break;
+    case 'toggle-mute':
+      toggleMusicMuted();
+      break;
+    case 'toggle-shuffle':
+      toggleMusicShuffle();
+      break;
+    case 'toggle-loop-one':
+      toggleMusicLoopOne();
+      break;
+    case 'set-custom-only':
+      setMusicCustomOnly(Boolean(msg.customOnly), msg.persist !== false);
+      break;
+    case 'gesture':
+      if (musicState.enabled && musicState.awaitingGesture) attemptPlay();
+      break;
+    default:
+      break;
+  }
+}
+
+function handlePeerSyncMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type !== MUSIC_PEER_MSG_TYPE) return;
+  if (!msg.senderId || msg.senderId === PEER_ID) return;
+  if (!markPeerMsgSeen(msg.msgId)) return;
+  if (!isPeerMusicSyncEnabled() || onboardingPreview) return;
+
+  if (msg.kind === 'hello') {
+    if (peerSyncReady) {
+      postPeerMessage('welcome', {
+        state: buildPeerSnapshot(),
+        isPlayingNow: Boolean(isLocalOwner && (musicState.isPlaying || pendingPlayPromise)),
+      });
+    }
+    return;
+  }
+
+  if (msg.kind === 'welcome' || msg.kind === 'state') {
+    if (msg.kind === 'welcome') {
+      peerWelcomeReceived = true;
+      const waiters = peerHelloWaiters.splice(0, peerHelloWaiters.length);
+      waiters.forEach(resolve => { try { resolve(msg.state || null); } catch { } });
+    }
+    const s = msg.state;
+    if (!s) return;
+    const incomingPlaying = Boolean(s.ownerPlaying || msg.isPlayingNow);
+    if (isLocalOwner && (musicState.isPlaying || pendingPlayPromise)) {
+      if (!incomingPlaying) {
+        if (msg.kind === 'state' && !s.enabled) {
+          // Non-owner peer explicitly cleared state when neither should conflict unless paused
+        }
+        return;
+      }
+      const inStamp = Number(s.claimStamp) || 0;
+      const weWin = inStamp < peerClaimStamp || (inStamp === peerClaimStamp && PEER_ID < msg.senderId);
+      if (weWin) {
+        broadcastPeerState();
+        return;
+      }
+      yieldLocalAudio(s.ownerId || msg.senderId, true, inStamp);
+    }
+    applyRemotePeerState(s, msg.senderId);
+    return;
+  }
+
+  if (msg.kind === 'progress') {
+    if (isLocalOwner && (musicState.isPlaying || pendingPlayPromise)) return;
+    if (!musicState.isSeeking) {
+      musicState.currentTime = Number.isFinite(msg.currentTime) ? msg.currentTime : 0;
+      const incomingDur = Number.isFinite(msg.duration) ? msg.duration : 0;
+      if (incomingDur > 0 || !musicState.duration) musicState.duration = incomingDur;
+      if (musicState.currentTime > 0) pendingSeekTime = musicState.currentTime;
+      const now = Date.now();
+      if (now - lastPositionSavedAt >= 500) {
+        lastPositionSavedAt = now;
+        mirrorSet(KEYS.ambientMusicTrack, getPersistedTrackKey());
+        mirrorSet(KEYS.ambientMusicPosition, musicState.currentTime);
+        if (musicState.duration > 0 && musicState.activeTrackId) {
+          mirrorSet(KEYS.ambientMusicDuration, musicState.duration);
+          mirrorSet(KEYS.ambientMusicDurationTrack, musicState.activeTrackId);
+        }
+      }
+      callSyncProgress();
+    }
+    return;
+  }
+
+  if (msg.kind === 'yield-audio') {
+    if (!msg.targetOwnerId || msg.targetOwnerId === PEER_ID || isLocalOwner) {
+      yieldLocalAudio(msg.senderId, true, Number(msg.claimStamp) || Date.now());
+    } else {
+      remoteOwnerId = msg.senderId;
+      remoteOwnerPlaying = true;
+    }
+    return;
+  }
+
+  if (msg.kind === 'cmd') {
+    if (msg.targetId && msg.targetId !== PEER_ID) return;
+    if (isLocalOwner || !remoteOwnerId) {
+      executePeerCommand(msg);
+    }
+    return;
+  }
+
+  if (msg.kind === 'custom-changed') {
+    void reloadCustomTracksFromPeer();
+    return;
+  }
+
+  if (msg.kind === 'owner-handoff') {
+    const alreadyPlayingLocally = Boolean(isLocalOwner && (musicState.isPlaying || pendingPlayPromise));
+    if (msg.state) {
+      applyRemotePeerState({
+        ...msg.state,
+        isPlaying: alreadyPlayingLocally,
+        ownerPlaying: false,
+        ownerId: null,
+      }, msg.senderId);
+    }
+    remoteOwnerId = null;
+    remoteOwnerPlaying = false;
+    if (msg.shouldTakeOver && !alreadyPlayingLocally) {
+      isLocalOwner = true;
+      peerClaimStamp = Date.now();
+      peerHandoffSent = false;
+      musicState.enabled = true;
+      setPersistPlayback(true);
+      const pos = Number(msg.state?.currentTime);
+      pendingSeekTime = Number.isFinite(pos) && pos > 0 ? pos : 0;
+      loadTrackIntoAudio(musicState.trackIndex, pendingSeekTime);
+      void attemptPlay();
+    }
+  }
+}
+
+export function connectPeerMusicSync(sig) {
+  if (!isPeerMusicSyncEnabled()) return;
+  if (typeof BroadcastChannel === 'function' && !peerChannel) {
+    try {
+      peerChannel = new BroadcastChannel(MUSIC_PEER_CHANNEL);
+      peerChannel.addEventListener('message', e => handlePeerSyncMessage(e?.data));
+    } catch {
+      peerChannel = null;
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const onWinMsg = e => {
+      const d = e?.data;
+      if (!d || d.type !== MUSIC_PEER_MSG_TYPE) return;
+      if (e.source && e.source !== window && window.parent && e.source !== window.parent) {
+        if (e.origin && window.location?.origin && e.origin !== window.location.origin) return;
+      }
+      handlePeerSyncMessage(d);
+    };
+    window.addEventListener('message', onWinMsg, false);
+    sig?.addEventListener?.('abort', () => {
+      try { window.removeEventListener('message', onWinMsg, false); } catch { }
+    }, { once: true });
+  }
+  peerWelcomeReceived = false;
+  postPeerMessage('hello');
+}
+
+export function markPeerSyncReady() {
+  peerSyncReady = true;
+  if (isPeerMusicSyncEnabled() && !onboardingPreview && peerWelcomeReceived === false) {
+    postPeerMessage('hello');
+  }
+}
+
+export function waitForPeerWelcome(timeoutMs = 95) {
+  if (!isPeerMusicSyncEnabled() || peerWelcomeReceived || hasRemoteActiveMusicOwner()) {
+    return Promise.resolve(hasRemoteActiveMusicOwner());
+  }
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      resolve(hasRemoteActiveMusicOwner());
+    };
+    peerHelloWaiters.push(finish);
+    const t = setTimeout(() => {
+      const idx = peerHelloWaiters.indexOf(finish);
+      if (idx >= 0) peerHelloWaiters.splice(idx, 1);
+      finish();
+    }, timeoutMs);
+  });
+}
+
+export function handoffMusicAudio() {
+  if (peerHandoffSent) return;
+  if (!isPeerMusicSyncEnabled() || onboardingPreview || !isLocalOwner) return;
+  if (!musicState.isPlaying && !musicState.enabled && !pendingPlayPromise) return;
+  peerHandoffSent = true;
+  const wasPlaying = Boolean(musicState.isPlaying || pendingPlayPromise);
+  savePlaybackPositionNow(false, { allowPaused: true });
+  const snap = buildPeerSnapshot();
+  isLocalOwner = false;
+  clearAbortRetryTimer();
+  pendingPlayPromise = null;
+  if (audioEl && !audioEl.paused) {
+    try { audioEl.pause(); } catch { }
+  }
+  postPeerMessage('owner-handoff', {
+    state: snap,
+    shouldTakeOver: wasPlaying,
+  });
+}
+
 export function sendMusicCommand(cmd, extra = {}) {
   if (!isExtensionMusicClient()) return false;
   if (!clientPort) connectExtensionMusicClient();
@@ -274,11 +804,6 @@ export function sendMusicCommand(cmd, extra = {}) {
   } catch {
     return false;
   }
-}
-
-function customSignature(list, customOnly) {
-  const ids = Array.isArray(list) ? list.map(t => `${t.id}:${t.title}`).join('|') : '';
-  return `${customOnly ? '1' : '0'}::${ids}`;
 }
 
 function handleHostStateMessage(msg) {
@@ -409,6 +934,11 @@ export function ensureAudio() {
   const sig = abortController?.signal;
 
   on(audio, 'playing', () => {
+    if (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner) {
+      try { audio.pause(); } catch { }
+      return;
+    }
+    peerHandoffSent = false;
     musicState.isPlaying = true;
     musicState.awaitingGesture = false;
     musicState.errorCount = 0;
@@ -420,10 +950,14 @@ export function ensureAudio() {
       savePlaybackPositionNow(false);
     }
     syncAndroidMusicNotification(true);
+    broadcastPeerState();
     callSyncUi();
   }, false, sig);
 
   on(audio, 'pause', () => {
+    if (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner) {
+      return;
+    }
     musicState.isPlaying = false;
     const pos = readCurrentPositionSec();
     if (!onboardingPreview && persistPlayback && pos > 0) {
@@ -433,10 +967,12 @@ export function ensureAudio() {
       set(KEYS.ambientMusicPosition, pos);
     }
     syncAndroidMusicNotification(true);
+    broadcastPeerState();
     callSyncUi();
   }, false, sig);
 
   const handleMediaSeekEvent = allowClear => {
+    if (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner) return;
     const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
     if (dur > 0) {
       musicState.duration = dur;
@@ -450,6 +986,7 @@ export function ensureAudio() {
     }
     updateMediaSessionPositionState();
     syncAndroidMusicNotification(false);
+    broadcastPeerProgress(false);
     callSyncProgress();
   };
 
@@ -487,6 +1024,7 @@ export function ensureAudio() {
   }, false, sig);
 
   on(audio, 'timeupdate', () => {
+    if (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner) return;
     if (pendingSeekTime > 0) {
       const activePlaying = Boolean(musicState.isPlaying && !audio.paused);
       applyPendingSeek(audio, { allowClear: activePlaying, forceSet: true });
@@ -509,11 +1047,13 @@ export function ensureAudio() {
         }
       }
       syncAndroidMusicNotification(false);
+      broadcastPeerProgress(false);
       callSyncProgress();
     }
   }, false, sig);
 
   on(audio, 'ended', () => {
+    if (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner) return;
     pendingSeekTime = 0;
     seekRetryCount = 0;
     musicState.currentTime = 0;
@@ -529,6 +1069,7 @@ export function ensureAudio() {
   }, false, sig);
 
   on(audio, 'error', () => {
+    if (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner) return;
     const tracks = getVisibleTracks();
     musicState.isPlaying = false;
     musicState.errorCount += 1;
@@ -536,6 +1077,7 @@ export function ensureAudio() {
       const nextIdx = (musicState.trackIndex + 1) % tracks.length;
       selectTrack(nextIdx, { autoplay: true, persistChoice: true });
     } else {
+      broadcastPeerState();
       callSyncUi();
     }
   }, false, sig);
@@ -669,6 +1211,15 @@ export function attemptPlay() {
     sendMusicCommand('gesture');
     return Promise.resolve(true);
   }
+  if (isPeerMusicSyncEnabled() && !onboardingPreview) {
+    if (hasRemoteActiveMusicOwner()) {
+      claimLocalPlaybackOwnership();
+    } else if (!isLocalOwner) {
+      isLocalOwner = true;
+      peerClaimStamp = Date.now();
+    }
+    peerHandoffSent = false;
+  }
   if (pendingPlayPromise) return pendingPlayPromise;
   clearAbortRetryTimer();
   const resumePos = pendingSeekTime > 0
@@ -691,9 +1242,9 @@ export function attemptPlay() {
       pendingPlayPromise = playPromise.then(() => {
         pendingPlayPromise = null;
         abortRetryCount = 0;
-        if (!musicState.enabled) {
+        if (!musicState.enabled || (isPeerMusicSyncEnabled() && !onboardingPreview && !isLocalOwner)) {
           try { audio.pause(); } catch { }
-          musicState.isPlaying = false;
+          if (!musicState.enabled) musicState.isPlaying = false;
           callSyncUi();
           return false;
         }
@@ -702,6 +1253,7 @@ export function attemptPlay() {
         }
         musicState.awaitingGesture = false;
         musicState.isPlaying = true;
+        broadcastPeerState();
         callSyncUi();
         return true;
       }).catch(err => {
@@ -725,6 +1277,7 @@ export function attemptPlay() {
             armFirstGestureUnlock();
           }
         }
+        broadcastPeerState();
         callSyncUi();
         return false;
       });
@@ -732,6 +1285,7 @@ export function attemptPlay() {
     }
     abortRetryCount = 0;
     musicState.isPlaying = !audio.paused;
+    broadcastPeerState();
     callSyncUi();
     return Promise.resolve(musicState.isPlaying);
   } catch {
@@ -741,6 +1295,7 @@ export function attemptPlay() {
       musicState.awaitingGesture = true;
       armFirstGestureUnlock();
     }
+    broadcastPeerState();
     callSyncUi();
     return Promise.resolve(false);
   }
@@ -748,15 +1303,28 @@ export function attemptPlay() {
 
 export function setMusicEnabled(enabled, shouldPersist = true) {
   const next = Boolean(enabled);
+  if (isExtensionMusicClient()) {
+    musicState.enabled = next;
+    if (!next) {
+      clearAbortRetryTimer();
+      abortRetryCount = 0;
+    }
+    sendMusicCommand('set-enabled', { enabled: next, persist: shouldPersist });
+    callSyncUi();
+    return;
+  }
+  if (!next && hasRemoteActiveMusicOwner()) {
+    musicState.enabled = false;
+    musicState.awaitingGesture = false;
+    musicState.isPlaying = false;
+    sendPeerCommand('set-enabled', { enabled: false, persist: shouldPersist });
+    callSyncUi();
+    return;
+  }
   musicState.enabled = next;
   if (!next) {
     clearAbortRetryTimer();
     abortRetryCount = 0;
-  }
-  if (isExtensionMusicClient()) {
-    sendMusicCommand('set-enabled', { enabled: next, persist: shouldPersist });
-    callSyncUi();
-    return;
   }
   if (shouldPersist) {
     onboardingPreview = false;
@@ -779,14 +1347,17 @@ export function setMusicEnabled(enabled, shouldPersist = true) {
   }
 
   if (next) {
+    claimLocalPlaybackOwnership();
     attemptPlay();
   } else {
+    isLocalOwner = false;
     musicState.awaitingGesture = false;
     musicState.isPlaying = false;
     if (audioEl) {
       try { audioEl.pause(); } catch { }
     }
     syncAndroidMusicNotification(true);
+    broadcastPeerState();
     callSyncUi();
   }
 }
@@ -800,6 +1371,7 @@ export function toggleMusicPlayPause() {
     if (musicState.awaitingGesture) {
       persistPlayback = true;
       set(KEYS.ambientMusicEnabled, true);
+      claimLocalPlaybackOwnership();
       attemptPlay();
     } else {
       setMusicEnabled(false, true);
@@ -812,6 +1384,10 @@ export function toggleMusicPlayPause() {
 export function selectTrack(idx, { autoplay = musicState.enabled, persistChoice = true, forceReload = false } = {}) {
   if (isExtensionMusicClient()) {
     sendMusicCommand('select', { index: idx, autoplay, persist: persistChoice, forceReload });
+    return;
+  }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('select', { index: idx, autoplay, persist: persistChoice, forceReload });
     return;
   }
   clearAbortRetryTimer();
@@ -836,8 +1412,10 @@ export function selectTrack(idx, { autoplay = musicState.enabled, persistChoice 
       persistPlayback = true;
       set(KEYS.ambientMusicEnabled, true);
     }
+    claimLocalPlaybackOwnership();
     attemptPlay();
   } else {
+    broadcastPeerState();
     callSyncUi();
   }
 }
@@ -845,6 +1423,10 @@ export function selectTrack(idx, { autoplay = musicState.enabled, persistChoice 
 export function nextTrack() {
   if (isExtensionMusicClient()) {
     sendMusicCommand('next');
+    return;
+  }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('next');
     return;
   }
   const idx = pickNextIndex(musicState.trackIndex, musicState.shuffle);
@@ -856,6 +1438,10 @@ export function prevTrack() {
     sendMusicCommand('prev');
     return;
   }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('prev');
+    return;
+  }
   const audio = audioEl;
   const curPos = readCurrentPositionSec();
   if (audio && curPos > 4) {
@@ -863,6 +1449,7 @@ export function prevTrack() {
     try { audio.currentTime = 0; } catch { }
     musicState.currentTime = 0;
     if (!onboardingPreview) set(KEYS.ambientMusicPosition, 0);
+    broadcastPeerProgress(true);
     callSyncProgress();
     return;
   }
@@ -876,6 +1463,11 @@ export function seekTrack(targetSec) {
   musicState.currentTime = clamped;
   if (isExtensionMusicClient()) {
     sendMusicCommand('seek', { time: clamped });
+    callSyncProgress();
+    return;
+  }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('seek', { time: clamped });
     callSyncProgress();
     return;
   }
@@ -901,6 +1493,8 @@ export function seekTrack(targetSec) {
   }
   updateMediaSessionPositionState();
   syncAndroidMusicNotification(true);
+  broadcastPeerProgress(true);
+  broadcastPeerState();
   callSyncProgress();
 }
 
@@ -924,6 +1518,17 @@ export function setMusicVolume(volume, shouldPersist = true) {
     callSyncUi();
     return;
   }
+  if (hasRemoteActiveMusicOwner()) {
+    if (musicState.muted === false && v > 0) {
+      if (shouldPersist) set(KEYS.ambientMusicMuted, false);
+      else mirrorSet(KEYS.ambientMusicMuted, false);
+    }
+    if (shouldPersist) set(KEYS.ambientMusicVolume, v);
+    else mirrorSet(KEYS.ambientMusicVolume, v);
+    sendPeerCommand('set-volume', { volume: v, persist: shouldPersist });
+    callSyncUi();
+    return;
+  }
   if (musicState.muted === false && v > 0) {
     if (shouldPersist) set(KEYS.ambientMusicMuted, false);
     else mirrorSet(KEYS.ambientMusicMuted, false);
@@ -934,12 +1539,17 @@ export function setMusicVolume(volume, shouldPersist = true) {
   }
   if (shouldPersist) set(KEYS.ambientMusicVolume, v);
   else mirrorSet(KEYS.ambientMusicVolume, v);
+  broadcastPeerState();
   callSyncUi();
 }
 
 export function toggleMusicMuted() {
   if (isExtensionMusicClient()) {
     sendMusicCommand('toggle-mute');
+    return;
+  }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('toggle-mute');
     return;
   }
   const next = !musicState.muted;
@@ -953,6 +1563,7 @@ export function toggleMusicMuted() {
     audioEl.muted = next;
   }
   set(KEYS.ambientMusicMuted, next);
+  broadcastPeerState();
   callSyncUi();
 }
 
@@ -961,8 +1572,13 @@ export function toggleMusicShuffle() {
     sendMusicCommand('toggle-shuffle');
     return;
   }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('toggle-shuffle');
+    return;
+  }
   musicState.shuffle = !musicState.shuffle;
   set(KEYS.ambientMusicShuffle, musicState.shuffle);
+  broadcastPeerState();
   callSyncUi();
 }
 
@@ -971,14 +1587,23 @@ export function toggleMusicLoopOne() {
     sendMusicCommand('toggle-loop-one');
     return;
   }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('toggle-loop-one');
+    return;
+  }
   musicState.loopOne = !musicState.loopOne;
   set(KEYS.ambientMusicLoopOne, musicState.loopOne);
+  broadcastPeerState();
   callSyncUi();
 }
 
 export function setMusicCustomOnly(customOnly, shouldPersist = true) {
   if (isExtensionMusicClient()) {
     sendMusicCommand('set-custom-only', { customOnly, persist: shouldPersist });
+    return;
+  }
+  if (hasRemoteActiveMusicOwner()) {
+    sendPeerCommand('set-custom-only', { customOnly, persist: shouldPersist });
     return;
   }
   const customTracks = getCustomTracks();
@@ -993,6 +1618,7 @@ export function setMusicCustomOnly(customOnly, shouldPersist = true) {
   callRenderTrackList();
   if (keptIdx >= 0) {
     musicState.trackIndex = keptIdx;
+    broadcastPeerState();
     callSyncUi();
   } else {
     selectTrack(0, { autoplay: musicState.enabled && musicState.isPlaying, persistChoice: true });
@@ -1084,10 +1710,19 @@ export async function importCustomAudioFiles(fileList) {
     const tracks = getVisibleTracks();
     const firstAddedIdx = tracks.findIndex(t => t.id === added[0].id);
     if (firstAddedIdx >= 0) {
-      selectTrack(firstAddedIdx, { autoplay: true, persistChoice: true, forceReload: true });
+      if (isPeerMusicSyncEnabled() && !onboardingPreview) {
+        claimLocalPlaybackOwnership();
+      }
+      if (hasRemoteActiveMusicOwner()) {
+        sendPeerCommand('select', { index: firstAddedIdx, autoplay: true, persist: true, forceReload: true });
+      } else {
+        selectTrack(firstAddedIdx, { autoplay: true, persistChoice: true, forceReload: true });
+      }
     } else {
       callSyncUi();
     }
+    postPeerMessage('custom-changed', { trackId: added[0].id });
+    broadcastPeerState();
     const label = added.length === 1
       ? `Προστέθηκε: ${added[0].title}`
       : `Προστέθηκαν ${added.length} κομμάτια`;
@@ -1120,17 +1755,24 @@ export async function removeCustomTrackById(id) {
   callRenderTrackList();
   const tracks = getVisibleTracks();
   if (wasActive) {
-    selectTrack(0, { autoplay: musicState.enabled && musicState.isPlaying, persistChoice: true, forceReload: true });
+    if (hasRemoteActiveMusicOwner()) {
+      sendPeerCommand('select', { index: 0, autoplay: Boolean(musicState.enabled && musicState.isPlaying), persist: true, forceReload: true });
+    } else {
+      selectTrack(0, { autoplay: musicState.enabled && musicState.isPlaying, persistChoice: true, forceReload: true });
+    }
   } else {
     const keptIdx = tracks.findIndex(t => t.id === musicState.activeTrackId);
     musicState.trackIndex = keptIdx >= 0 ? keptIdx : 0;
+    broadcastPeerState();
     callSyncUi();
   }
+  postPeerMessage('custom-changed', { deletedId: id });
   callSetImportStatus('Το κομμάτι αφαιρέθηκε.', false);
   return true;
 }
 
 export function cleanupMusicAudio() {
+  handoffMusicAudio();
   savePlaybackPositionNow(false, { allowPaused: true });
   clearAbortRetryTimer();
   abortRetryCount = 0;
@@ -1143,6 +1785,18 @@ export function cleanupMusicAudio() {
     try { clientPort.disconnect(); } catch { }
     clientPort = null;
   }
+  if (peerChannel) {
+    try { peerChannel.close(); } catch { }
+    peerChannel = null;
+  }
+  peerSyncReady = false;
+  remoteOwnerId = null;
+  remoteOwnerPlaying = false;
+  isLocalOwner = false;
+  suppressPeerBroadcast = false;
+  peerHelloWaiters = [];
+  peerWelcomeReceived = false;
+  peerHandoffSent = false;
   if (audioEl) {
     try { audioEl.pause(); } catch { }
     audioEl.src = '';

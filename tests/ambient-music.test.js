@@ -1347,6 +1347,304 @@ test('MV3 offscreen document without chrome.storage persists track and timestamp
   assert.equal(s3.getAudio().currentTime, 64.25);
 });
 
+test('Bookmarklet inline and floating panels synchronize ambient music without overlapping audio and hand off cleanly on close', async () => {
+  const vm = await import('node:vm');
+  const esbuild = await import('esbuild');
+  const built = esbuild.buildSync({
+    entryPoints: [path.join(ROOT, 'js', 'popup', 'music', 'index.js')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'MathGlassMusicBundle',
+    platform: 'browser',
+  });
+  const bundleCode = built.outputFiles[0].text;
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'bridge.js'), 'utf8');
+  assert.ok(bridgeSrc.includes("case 'music-handoff':"));
+  assert.ok(bridgeSrc.includes('window.__handoffAmbientMusic?.()'));
+
+  const sharedLs = new Map();
+  const channelPeers = new Map();
+  const frameRegistry = new Map();
+
+  function createPeerPanel(mode) {
+    const winListeners = new Map();
+    const docListeners = new Map();
+    const createdAudios = [];
+    const elements = new Map();
+    const makeEl = id => {
+      const el = {
+        id,
+        value: '0',
+        max: '100',
+        disabled: false,
+        hidden: false,
+        textContent: '',
+        title: '',
+        innerHTML: '',
+        style: { setProperty() {}, removeProperty() {} },
+        classList: {
+          _set: new Set(),
+          add(...cls) { cls.forEach(c => this._set.add(c)); },
+          remove(...cls) { cls.forEach(c => this._set.delete(c)); },
+          toggle(c, force) {
+            const on = force === undefined ? !this._set.has(c) : Boolean(force);
+            if (on) this._set.add(c); else this._set.delete(c);
+            return on;
+          },
+          contains(c) { return this._set.has(c); },
+        },
+        setAttribute() {},
+        removeAttribute() {},
+        toggleAttribute() {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener() {},
+        removeEventListener() {},
+      };
+      elements.set(`#${id}`, el);
+      return el;
+    };
+    for (const id of [
+      'music-toggle', 'music-popup', 'music-play-btn', 'music-prev-btn', 'music-next-btn',
+      'music-shuffle-btn', 'music-loop-one-btn', 'music-mute-btn', 'music-vol-slider',
+      'music-vol-val', 'music-seek-slider', 'music-time-cur', 'music-time-dur',
+      'music-rewind-btn', 'music-forward-btn', 'music-track-list', 'music-add-btn',
+      'music-custom-only-btn', 'music-file-input', 'music-track-title', 'music-track-artist',
+      'music-import-status',
+    ]) makeEl(id);
+
+    class FakePeerAudio {
+      constructor() {
+        this.paused = true;
+        this.volume = 0.3;
+        this.muted = false;
+        this.currentTime = 0;
+        this.duration = 210;
+        this.readyState = 3;
+        this.seeking = false;
+        this.preload = 'metadata';
+        this.src = '';
+        this.listeners = new Map();
+        createdAudios.push(this);
+      }
+      addEventListener(ev, fn) {
+        if (!this.listeners.has(ev)) this.listeners.set(ev, []);
+        this.listeners.get(ev).push(fn);
+      }
+      removeEventListener(ev, fn) {
+        const list = this.listeners.get(ev);
+        if (list) this.listeners.set(ev, list.filter(f => f !== fn));
+      }
+      emit(ev) {
+        for (const fn of (this.listeners.get(ev) || []).slice()) fn();
+      }
+      load() {}
+      play() {
+        this.paused = false;
+        this.emit('playing');
+        return Promise.resolve();
+      }
+      pause() {
+        if (this.paused) return;
+        this.paused = true;
+        this.emit('pause');
+      }
+    }
+
+    class FakeBroadcastChannel {
+      constructor(name) {
+        this.name = name;
+        this.listeners = new Set();
+        if (!channelPeers.has(name)) channelPeers.set(name, new Set());
+        channelPeers.get(name).add(this);
+      }
+      addEventListener(ev, fn) {
+        if (ev === 'message') this.listeners.add(fn);
+      }
+      removeEventListener(ev, fn) {
+        if (ev === 'message') this.listeners.delete(fn);
+      }
+      postMessage(data) {
+        const peers = channelPeers.get(this.name) || new Set();
+        for (const peer of peers) {
+          if (peer === this) continue;
+          queueMicrotask(() => {
+            for (const fn of peer.listeners) fn({ data });
+          });
+        }
+      }
+      close() {
+        channelPeers.get(this.name)?.delete(this);
+        this.listeners.clear();
+      }
+    }
+
+    const parentProxy = {
+      postMessage(msg) {
+        for (const [otherMode, otherFrame] of frameRegistry.entries()) {
+          if (otherMode === mode) continue;
+          if (msg?.type === 'latex-music-sync') {
+            queueMicrotask(() => otherFrame.dispatchWin('message', { source: otherFrame.parentProxy, origin: 'https://www.mathematica.gr', data: msg }));
+          }
+        }
+      },
+    };
+
+    const win = {
+      location: new URL(`http://127.0.0.1:3000/popup.html?mode=${mode}`),
+      parent: parentProxy,
+      BroadcastChannel: FakeBroadcastChannel,
+      localStorage: {
+        getItem: k => (sharedLs.has(k) ? sharedLs.get(k) : null),
+        setItem: (k, v) => { sharedLs.set(k, String(v)); },
+        removeItem: k => { sharedLs.delete(k); },
+      },
+      addEventListener(ev, fn) {
+        if (!winListeners.has(ev)) winListeners.set(ev, []);
+        winListeners.get(ev).push(fn);
+      },
+      removeEventListener(ev, fn) {
+        const list = winListeners.get(ev);
+        if (list) winListeners.set(ev, list.filter(f => f !== fn));
+      },
+      requestAnimationFrame: cb => setTimeout(() => cb(Date.now()), 0),
+      cancelAnimationFrame: id => clearTimeout(id),
+      setTimeout,
+      clearTimeout,
+      URL,
+      AbortController,
+      Date,
+      Math,
+      Number,
+      String,
+      Boolean,
+      Array,
+      Object,
+      Map,
+      Set,
+      Promise,
+      JSON,
+      CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
+      Audio: FakePeerAudio,
+      indexedDB: undefined,
+      fetch: undefined,
+    };
+    win.window = win;
+    win.self = win;
+
+    const doc = {
+      hidden: false,
+      documentElement: {
+        getAttribute: k => {
+          if (k === 'data-inline' && mode === 'inline') return 'true';
+          if (k === 'data-floating-panel' && mode === 'floating') return 'true';
+          return null;
+        },
+        classList: { contains: () => false, toggle() {}, add() {}, remove() {} },
+      },
+      body: { classList: { contains: () => false, toggle() {}, add() {}, remove() {} } },
+      querySelector: sel => elements.get(sel) || null,
+      querySelectorAll: () => [],
+      addEventListener(ev, fn) {
+        if (!docListeners.has(ev)) docListeners.set(ev, []);
+        docListeners.get(ev).push(fn);
+      },
+      removeEventListener(ev, fn) {
+        const list = docListeners.get(ev);
+        if (list) docListeners.set(ev, list.filter(f => f !== fn));
+      },
+    };
+    win.document = doc;
+
+    const dispatchWin = (ev, eventObj = {}) => {
+      for (const fn of (winListeners.get(ev) || []).slice()) fn({ type: ev, ...eventObj });
+    };
+    frameRegistry.set(mode, { win, parentProxy, dispatchWin });
+
+    const ctx = vm.createContext(win);
+    vm.runInContext(bundleCode, ctx);
+    const ac = new AbortController();
+    return {
+      api: win.MathGlassMusicBundle,
+      win,
+      elements,
+      ac,
+      init: () => win.MathGlassMusicBundle.init(ac),
+      getAudios: () => createdAudios,
+      getActiveAudio: () => createdAudios.at(-1) || null,
+      dispatchWin,
+    };
+  }
+
+  // 1. Inline panel boots and starts playing Track 0 up to 42.5s
+  const inlinePanel = createPeerPanel('inline');
+  await inlinePanel.init();
+  inlinePanel.api.setMusicEnabled(true, true);
+  await new Promise(r => setTimeout(r, 25));
+  const inlineAudio = inlinePanel.getActiveAudio();
+  assert.ok(inlineAudio && inlineAudio.paused === false, 'Inline panel must actively play');
+  inlineAudio.currentTime = 42.5;
+  inlineAudio.emit('timeupdate');
+  await new Promise(r => setTimeout(r, 25));
+
+  // 2. Floating panel opens while inline is playing -> mirrors state/time and MUST NOT spawn playing audio
+  const floatingPanel = createPeerPanel('floating');
+  await floatingPanel.init();
+  await new Promise(r => setTimeout(r, 30));
+
+  const floatingAudio = floatingPanel.getActiveAudio();
+  assert.ok(!floatingAudio || floatingAudio.paused === true, 'Floating panel must NEVER play overlapping audio when inline owns playback');
+  assert.equal(floatingPanel.elements.get('#music-play-btn').classList.contains('is-playing'), true);
+  assert.equal(floatingPanel.elements.get('#music-seek-slider').value, '43');
+  assert.equal(floatingPanel.elements.get('#music-time-cur').textContent, '0:42');
+
+  // 3. Controls in floating panel (volume, shuffle, loop-one, seek, pause) update inline owner in real time
+  floatingPanel.api.setMusicVolume(0.65, true);
+  floatingPanel.api.toggleMusicShuffle();
+  floatingPanel.api.toggleMusicLoopOne();
+  floatingPanel.api.seekTrack(90);
+  await new Promise(r => setTimeout(r, 30));
+
+  assert.equal(inlineAudio.volume, 0.65);
+  assert.equal(inlineAudio.currentTime, 90);
+  assert.equal(inlinePanel.elements.get('#music-shuffle-btn').classList.contains('active'), true);
+  assert.equal(inlinePanel.elements.get('#music-loop-one-btn').classList.contains('active'), true);
+
+  // Pause from floating -> inline pauses; both stay synced
+  floatingPanel.api.toggleMusicPlayPause();
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(inlineAudio.paused, true);
+  assert.equal(inlinePanel.elements.get('#music-play-btn').classList.contains('is-playing'), false);
+  assert.equal(floatingPanel.elements.get('#music-play-btn').classList.contains('is-playing'), false);
+
+  // 4. Press Play in floating -> floating becomes owner & plays; inline stays paused and receives progress
+  floatingPanel.api.toggleMusicPlayPause();
+  await new Promise(r => setTimeout(r, 30));
+  const floatingAudioAfterPlay = floatingPanel.getActiveAudio();
+  assert.ok(floatingAudioAfterPlay && floatingAudioAfterPlay.paused === false, 'Floating panel must start playback on Play click');
+  assert.equal(inlineAudio.paused, true, 'Inline audio must remain paused while floating owns playback');
+  assert.equal(inlinePanel.elements.get('#music-play-btn').classList.contains('is-playing'), true);
+
+  floatingAudioAfterPlay.currentTime = 105.2;
+  await new Promise(r => setTimeout(r, 260));
+  floatingAudioAfterPlay.emit('timeupdate');
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(inlinePanel.elements.get('#music-seek-slider').value, '105');
+
+  // 5. Closing floating panel hands off playback ownership cleanly to surviving inline panel
+  floatingPanel.win.__handoffAmbientMusic();
+  floatingPanel.ac.abort();
+  await new Promise(r => setTimeout(r, 35));
+
+  assert.equal(floatingAudioAfterPlay.paused, true, 'Closed floating panel must pause its own audio');
+  assert.equal(inlineAudio.paused, false, 'Surviving inline panel must seamlessly take over playback on handoff');
+  assert.equal(inlineAudio.currentTime, 105.2, 'Handoff must resume at the exact current track timestamp');
+
+  inlinePanel.ac.abort();
+});
+
+
 
 
 

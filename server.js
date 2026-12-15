@@ -822,6 +822,13 @@ function buildBookmarkletScript(fallbackOrigin) {
     } catch (e) {}
   }
 
+  let floatingToggleInFlight = false;
+  let lastFloatingToggleAt = 0;
+  let currentShellTargetUrl = '';
+  let lastShellNavHref = '';
+  let lastShellNavAt = 0;
+  let lastShellLoadedHref = '';
+
   function ensureCornerPill() {
     if (pillBtn && window.document.body && window.document.body.contains(pillBtn)) return;
     const b = document.createElement('button');
@@ -830,7 +837,13 @@ function buildBookmarkletScript(fallbackOrigin) {
     b.title = 'Εναλλαγή αιωρούμενου πίνακα MathGlass';
     b.textContent = 'Σ MathGlass';
     b.style.cssText = 'position:fixed;bottom:16px;right:18px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(139,123,255,0.55);background:rgba(23,25,35,0.92);color:#fff;font:600 13px/1 system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.38);backdrop-filter:blur(8px);';
-    b.addEventListener('click', () => {
+    b.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+    });
+    b.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.detail > 1) return;
       void toggleFloatingPanel();
     });
     (document.body || document.documentElement).appendChild(b);
@@ -838,18 +851,60 @@ function buildBookmarkletScript(fallbackOrigin) {
   }
 
   async function toggleFloatingPanel() {
-    const win = window;
-    const doc = win.document;
-    if (!doc) return;
-    installRuntimeBridge(win);
-    await injectScript(doc, 'js/content/floating-panel.js');
+    const now = Date.now();
+    if (floatingToggleInFlight || now - lastFloatingToggleAt < 220) return;
+    floatingToggleInFlight = true;
+    lastFloatingToggleAt = now;
+    try {
+      const win = window;
+      const doc = win.document;
+      if (!doc) return;
+      installRuntimeBridge(win);
+      await injectScript(doc, 'js/content/floating-panel.js');
+    } finally {
+      floatingToggleInFlight = false;
+    }
+  }
+
+  function resolveShellBg() {
+    try {
+      const bg = getComputedStyle(document.body || document.documentElement).backgroundColor;
+      if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg;
+    } catch {}
+    return '#fff';
+  }
+
+  function isMathGlassUiTarget(node) {
+    return Boolean(node?.closest?.('#mg-bm-launcher, #latex-editor-floating-panel, #mathglass-inline-panel, #mg-source-popup, #mg-bm-toast'));
+  }
+
+  function isInteractiveLinkControl(el, eventTarget) {
+    if (!el) return false;
+    if (
+      el.hasAttribute('onclick') ||
+      el.hasAttribute('data-ajax') ||
+      el.hasAttribute('data-toggle') ||
+      el.hasAttribute('data-bs-toggle') ||
+      el.hasAttribute('data-dropdown') ||
+      el.hasAttribute('aria-controls') ||
+      el.hasAttribute('aria-expanded') ||
+      el.hasAttribute('aria-haspopup')
+    ) {
+      return true;
+    }
+    const role = (el.getAttribute('role') || '').trim().toLowerCase();
+    if (role === 'button') return true;
+    const innerInteractive = eventTarget?.closest?.('button, input, select, textarea, label');
+    if (innerInteractive && el.contains(innerInteractive)) return true;
+    return false;
   }
 
   function openInPersistentShell(targetUrl) {
+    currentShellTargetUrl = targetUrl;
     if (!shellFrame) {
       shellFrame = document.createElement('iframe');
       shellFrame.id = 'mg-bm-shell-frame';
-      shellFrame.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:#fff;z-index:2147483000;';
+      shellFrame.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:' + resolveShellBg() + ';z-index:2147483000;';
       shellFrame.addEventListener('load', () => {
         let fw = null;
         let fd = null;
@@ -858,14 +913,19 @@ function buildBookmarkletScript(fallbackOrigin) {
           fd = shellFrame.contentDocument;
         } catch (e) {}
         if (!fw || !fd || !fd.documentElement) {
-          window.location.href = targetUrl;
+          if (currentShellTargetUrl) window.location.href = currentShellTargetUrl;
           return;
         }
         activeTargetWin = fw;
         try {
           if (fd.title) document.title = fd.title;
-          if (fw.location?.href && fw.location.href !== 'about:blank') {
-            window.history.replaceState({ mgShell: fw.location.href }, '', fw.location.href);
+          const loadedHref = fw.location?.href;
+          if (loadedHref && loadedHref !== 'about:blank') {
+            lastShellLoadedHref = loadedHref;
+            currentShellTargetUrl = loadedHref;
+            if (window.location.href !== loadedHref || window.history.state?.mgShell !== loadedHref) {
+              window.history.replaceState({ mgShell: loadedHref }, '', loadedHref);
+            }
           }
         } catch (e) {}
         void enhanceWindow(fw);
@@ -880,7 +940,9 @@ function buildBookmarkletScript(fallbackOrigin) {
       ensureCornerPill();
     }
     try {
-      window.history.pushState({ mgShell: targetUrl }, '', targetUrl);
+      if (window.location.href !== targetUrl) {
+        window.history.pushState({ mgShell: targetUrl }, '', targetUrl);
+      }
     } catch (e) {}
     shellFrame.src = targetUrl;
   }
@@ -889,11 +951,17 @@ function buildBookmarkletScript(fallbackOrigin) {
     const doc = win.document;
     if (!doc || win.__mgBmNavHooked) return;
     win.__mgBmNavHooked = true;
-    doc.addEventListener('click', e => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    win.addEventListener('click', e => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.detail > 1) return;
+      if (isMathGlassUiTarget(e.target)) return;
+      try {
+        const sel = win.getSelection?.();
+        if (sel && !sel.isCollapsed && String(sel).trim()) return;
+      } catch {}
       let el = e.target;
       while (el && el.tagName !== 'A' && el.tagName !== 'AREA') el = el.parentElement;
       if (!el) return;
+      if (isInteractiveLinkControl(el, e.target)) return;
       const rawHref = el.getAttribute('href');
       if (!rawHref) return;
       const trimmed = rawHref.trim();
@@ -910,13 +978,21 @@ function buildBookmarkletScript(fallbackOrigin) {
       if (abs.origin !== window.location.origin) return;
       if (/mode=logout|\\/download\\/file\\.php/i.test(abs.href)) return;
       if (abs.href.split('#')[0] === win.location.href.split('#')[0] && abs.hash) return;
+      const now = Date.now();
+      if (abs.href === lastShellNavHref && now - lastShellNavAt < 500) {
+        e.preventDefault();
+        return;
+      }
+      lastShellNavHref = abs.href;
+      lastShellNavAt = now;
       e.preventDefault();
       if (shellFrame && win !== window) {
+        currentShellTargetUrl = abs.href;
         shellFrame.src = abs.href;
       } else {
         openInPersistentShell(abs.href);
       }
-    }, true);
+    }, false);
   }
 
   async function enhanceWindow(win) {
@@ -1015,6 +1091,10 @@ function buildBookmarkletScript(fallbackOrigin) {
 
   window.addEventListener('popstate', e => {
     if (shellFrame && e.state && typeof e.state.mgShell === 'string') {
+      let frameHref = '';
+      try { frameHref = shellFrame.contentWindow?.location?.href || ''; } catch {}
+      if (frameHref === e.state.mgShell || lastShellLoadedHref === e.state.mgShell) return;
+      currentShellTargetUrl = e.state.mgShell;
       shellFrame.src = e.state.mgShell;
     }
   });

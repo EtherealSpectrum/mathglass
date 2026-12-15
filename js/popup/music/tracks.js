@@ -1,5 +1,5 @@
 import { DEFAULTS } from '../../core/constants.js';
-import { clamp } from '../../core/dom.js';
+import { clamp, isFloatingPanelMode } from '../../core/dom.js';
 
 export const AMBIENT_TRACKS = [
   {
@@ -79,6 +79,11 @@ export function isExtensionMusicClient() {
   const rt = (typeof browser !== 'undefined' && browser.runtime) ? browser.runtime
     : (typeof chrome !== 'undefined' && chrome.runtime ? chrome.runtime : null);
   return Boolean(rt && typeof rt.connect === 'function');
+}
+
+export function isPeerMusicSyncEnabled() {
+  if (isExtensionMusicClient()) return false;
+  return isInlineEmbedded() || isFloatingPanelMode();
 }
 
 export function isHttpServerMode() {

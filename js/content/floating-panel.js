@@ -89,6 +89,7 @@
     existing.style.display = 'none';
     existing.style.pointerEvents = 'none';
     const f = existing.querySelector('iframe');
+    try { f?.contentWindow?.postMessage({ type: M_ACTION, action: 'music-handoff' }, '*'); } catch { }
     try { f?.contentWindow?.postMessage({ type: M_SAVE }, '*'); } catch { }
     if (typeof window.__latexPanelCleanup === 'function') {
       try { window.__latexPanelCleanup(); } catch { }
@@ -650,6 +651,7 @@
     if (!next) updateResponsiveBar();
   };
 
+  let initialFocusPending = true;
   let lastFocused = document.activeElement;
   add(document, 'focusin', e => {
     if (e.target === iframe || wrapper.contains(e.target)) return;
@@ -658,12 +660,22 @@
   add(document, 'pointerdown', e => {
     if (!wrapper.contains(e.target)) postToPanel({ type: M_ACTION, action: 'close-popups' });
   }, true);
+  try {
+    const targetDoc = getForumTargetWindow()?.document;
+    if (targetDoc && targetDoc !== document) {
+      add(targetDoc, 'pointerdown', () => {
+        initialFocusPending = false;
+        postToPanel({ type: M_ACTION, action: 'close-popups' });
+      }, true);
+    }
+  } catch { }
   window.__latexGetLastFocused = () => lastFocused;
 
   const postToPanel = msg => {
     try { iframe.contentWindow?.postMessage(msg, '*'); } catch { }
   };
   const closeFloatingPanelForToggle = () => {
+    try { iframe.contentWindow?.postMessage({ type: M_ACTION, action: 'music-handoff' }, '*'); } catch { }
     try { iframe.contentWindow?.postMessage({ type: M_SAVE }, '*'); } catch { }
     wrapper.id = '';
     wrapper.style.display = 'none';
@@ -765,7 +777,14 @@
   add(window, 'keydown', e => {
     const ae = document.activeElement;
     const inPanel = wrapper.contains(ae) || ae === iframe;
-    const onBarePage = !minimized && (!ae || ae === document.body || ae === document.documentElement);
+    const inExternalFrame = Boolean(ae && ae.tagName === 'IFRAME' && ae !== iframe);
+    let effectiveAe = ae;
+    if (inExternalFrame) {
+      try {
+        if (ae.contentDocument?.activeElement) effectiveAe = ae.contentDocument.activeElement;
+      } catch { }
+    }
+    const onBarePage = !minimized && !inExternalFrame && (!ae || ae === document.body || ae === document.documentElement);
     const isMod = e.ctrlKey || e.metaKey;
     const isAltGr = Boolean(e.getModifierState?.('AltGraph') || (e.ctrlKey && e.altKey));
     const keyLower = typeof e.key === 'string' ? e.key.toLowerCase() : '';
@@ -782,15 +801,15 @@
     const isPanelCtrl = inPanel && isMod && !e.altKey && (e.key === 'Enter' || /^(Key[BFIKU]|Backslash)$/.test(e.code) || (e.shiftKey && /^(Key[FX]|Digit[78])$/.test(e.code)));
     const isPanelEsc = inPanel && e.key === 'Escape';
     const isPanelF1 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F1';
-    const isHostEditable = Boolean(ae && (
-      ae.tagName === 'INPUT' ||
-      ae.tagName === 'TEXTAREA' ||
-      ae.tagName === 'SELECT' ||
-      ae.isContentEditable
+    const isHostEditable = Boolean(effectiveAe && (
+      effectiveAe.tagName === 'INPUT' ||
+      effectiveAe.tagName === 'TEXTAREA' ||
+      effectiveAe.tagName === 'SELECT' ||
+      effectiveAe.isContentEditable
     ));
     const isPanelF11 = inPanel && !isMod && !e.altKey && !e.shiftKey && e.code === 'F11';
     const isAltGrEnter = Boolean(e.getModifierState?.('AltGraph') || (e.altKey && e.ctrlKey && !e.metaKey));
-    const isPanelAltEnter = (inPanel || (!minimized && !isHostEditable)) &&
+    const isPanelAltEnter = (inPanel || (!minimized && !inExternalFrame && !isHostEditable)) &&
       !e.metaKey && !e.shiftKey &&
       ((e.altKey && !e.ctrlKey) || isAltGrEnter) &&
       (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter');
@@ -1304,8 +1323,8 @@
     initialStorageResolve?.();
   }
 
-  let initialFocusPending = true;
   setTimeout(() => { initialFocusPending = false; }, 900);
+  add(window, 'blur', () => { initialFocusPending = false; });
   add(document, 'pointerdown', e => {
     if (!wrapper.contains(e.target)) initialFocusPending = false;
   }, true);
@@ -1532,6 +1551,10 @@
         }
       } catch { }
       postToPanel({ type: 'latex-inline-insert-result', requestId: d.requestId, success: ok });
+      return;
+    }
+    if (d?.type === 'latex-music-sync') {
+      forwardToInlineIframe(d);
       return;
     }
     if (d?.type === 'latex-panel-sync-engine' && typeof d.engine === 'string') {
@@ -1885,6 +1908,7 @@
 
   btnClose.addEventListener('click', e => {
     e.stopPropagation();
+    try { iframe.contentWindow.postMessage({ type: M_ACTION, action: 'music-handoff' }, '*'); } catch { }
     try { iframe.contentWindow.postMessage({ type: M_CLOSE }, '*'); } catch { }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       teardown();

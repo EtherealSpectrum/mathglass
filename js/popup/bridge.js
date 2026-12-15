@@ -208,6 +208,7 @@ export function init(ac) {
     const d = e.data;
     if (!d) return;
     if (d.type === MSG.PANEL_WILL_CLOSE) {
+      window.__handoffAmbientMusic?.();
       skipSave = true;
       remove(KEYS.draft);
       return;
@@ -276,6 +277,9 @@ export function init(ac) {
           break;
         case 'set-forum-override':
           if (typeof d.enabled === 'boolean') applyForumOverrideEnabled(d.enabled, false);
+          break;
+        case 'music-handoff':
+          window.__handoffAmbientMusic?.();
           break;
       }
     }
