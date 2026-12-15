@@ -850,21 +850,24 @@ test('Web App disables window transparency & Blur button, keeps wallpaper blur u
     globalThis.location = prevLoc;
   }
 
-  // Web App tutorial slides 7, 10, 11 (1-based: indices 6, 9, 10)
+  // Web App tutorial includes Web Mode slide (header-web-globe), hides glass/blur controls in header-modes-view, and describes wallpaper blur directly
   const webSteps = getAllStepDefinitions({ isDesktop: false, isMobile: false, isExtension: false, isInline: false, isWebApp: true });
-  assert.equal(webSteps[6]?.id, 'header-settings-recent');
-  assert.equal(webSteps[6].body.includes('θόλωμα'), false, 'Web App slide 7 must not mention blur slider in Settings');
-  assert.equal(webSteps[9]?.id, 'header-modes-view');
-  assert.equal(webSteps[9].title, 'Σημειωματάριο & Προβολή');
-  assert.equal(webSteps[9].targets.includes('#transparency-toggle'), false);
-  assert.equal(webSteps[9].targets.includes('#blur-toggle'), false);
-  assert.equal(webSteps[9].shortcuts.some(s => s.includes('Alt+O') || s.includes('Alt+B')), false);
-  assert.equal(webSteps[10]?.id, 'wallpaper-background');
-  assert.ok(webSteps[10].body.includes('βαθμό θολώματος απευθείας από εδώ'), 'Web App slide 11 must mention wallpaper blur control');
+  const webSettingsStep = webSteps.find(s => s.id === 'header-settings-recent');
+  const webGlobeStep = webSteps.find(s => s.id === 'header-web-globe');
+  const webViewStep = webSteps.find(s => s.id === 'header-modes-view');
+  const webWpStep = webSteps.find(s => s.id === 'wallpaper-background');
+  assert.ok(webSettingsStep);
+  assert.equal(webSettingsStep.body.includes('θόλωμα'), false, 'Web App settings slide must not mention blur slider in Settings');
+  assert.ok(webGlobeStep, 'Web App tutorial must include header-web-globe');
+  assert.equal(webViewStep?.title, 'Σημειωματάριο & Προβολή');
+  assert.equal(webViewStep.targets.includes('#transparency-toggle'), false);
+  assert.equal(webViewStep.targets.includes('#blur-toggle'), false);
+  assert.equal(webViewStep.shortcuts.some(s => s.includes('Alt+O') || s.includes('Alt+B')), false);
+  assert.ok(webWpStep?.body.includes('βαθμό θολώματος απευθείας από εδώ'), 'Web App wallpaper slide must mention wallpaper blur control');
 
-  // Web App viewed on a touch device still keeps Web App slide 11 / no window glass controls
+  // Web App viewed on a touch device still keeps Web App wallpaper blur / no window glass controls
   const webTouchSteps = getAllStepDefinitions({ isDesktop: false, isMobile: true, isExtension: false, isInline: false, isWebApp: true });
-  assert.equal(webTouchSteps.some(s => s.id === 'header-web-globe'), false);
+  assert.ok(webTouchSteps.some(s => s.id === 'header-web-globe'));
   const webTouchWp = webTouchSteps.find(s => s.id === 'wallpaper-background');
   assert.ok(webTouchWp?.body.includes('βαθμό θολώματος απευθείας από εδώ'));
 });

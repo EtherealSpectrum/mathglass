@@ -33,26 +33,9 @@ function copyRecursive(src, dest, shouldSkip) {
   return 1;
 }
 
-function writePreparedPopupHtml(srcPath, destPath) {
-  let html = fs.readFileSync(srcPath, 'utf8');
-  if (!/<meta\s+name="mg-ai-ocr"/i.test(html)) {
-    html = html.replace('</head>', '    <meta name="mg-ai-ocr" content="disabled">\n</head>');
-  }
-  for (const tag of [
-    'MG_EDITOR_AI_OCR_BTNS',
-    'MG_NOTEPAD_AI_OCR_BTNS',
-    'MG_AI_OCR_SETTINGS',
-    'MG_AI_OCR_MODALS',
-  ]) {
-    html = html.replace(new RegExp(`\\s*<!-- ${tag}_START -->[\\s\\S]*?<!-- ${tag}_END -->`, 'g'), '');
-  }
-  fs.mkdirSync(path.dirname(destPath), { recursive: true });
-  fs.writeFileSync(destPath, html, 'utf8');
-  return 1;
-}
-
 let copied = 0;
-copied += writePreparedPopupHtml(path.join(rootDir, 'popup.html'), path.join(outDir, 'popup.html'));
+copied += copyRecursive(path.join(rootDir, 'popup.html'), path.join(outDir, 'popup.html'));
+copied += copyRecursive(path.join(rootDir, 'ai-ocr-guide.html'), path.join(outDir, 'ai-ocr-guide.html'));
 copied += copyRecursive(path.join(rootDir, 'busytex-runner.html'), path.join(outDir, 'busytex-runner.html'));
 copied += copyRecursive(path.join(rootDir, 'THIRD-PARTY-LICENSES.txt'), path.join(outDir, 'THIRD-PARTY-LICENSES.txt'));
 copied += copyRecursive(path.join(rootDir, 'css'), path.join(outDir, 'css'));
@@ -70,10 +53,7 @@ if (libCount === 0) {
 
 copied += copyRecursive(path.join(rootDir, 'js'), path.join(outDir, 'js'), srcPath => {
   const rel = path.relative(path.join(rootDir, 'js'), srcPath).replace(/\\/g, '/');
-  return rel === 'background.js'
-    || rel === 'offscreen-music.js'
-    || rel === 'popup/ai-ocr'
-    || rel.startsWith('popup/ai-ocr/');
+  return rel === 'background.js' || rel === 'offscreen-music.js';
 });
 
 function convertIndexedPngToRgba(srcBuf) {

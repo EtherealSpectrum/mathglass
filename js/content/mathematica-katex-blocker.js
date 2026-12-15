@@ -25,12 +25,18 @@
   }
 
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  if (!isTargetOverrideUrl(window.location.href)) return;
+  const effectiveUrl = (typeof window.__mathglassVirtualUrl === 'string' && window.__mathglassVirtualUrl)
+    ? window.__mathglassVirtualUrl
+    : window.location.href;
+  if (!isTargetOverrideUrl(effectiveUrl)) return;
   let forumOverrideEnabled = true;
   try {
     if (typeof window.__mathglassOverrideEnabled === 'boolean') {
       forumOverrideEnabled = window.__mathglassOverrideEnabled;
-    } else if (window.localStorage?.getItem?.('mg_forum_override_enabled') === '0') {
+    } else if (
+      window.localStorage?.getItem?.('latex_forum_override_enabled') === 'false' ||
+      window.localStorage?.getItem?.('mg_forum_override_enabled') === '0'
+    ) {
       forumOverrideEnabled = false;
     }
   } catch { }
@@ -64,11 +70,24 @@
   }
 
   function isOwnMathGlassAssetUrl(url) {
-    return (
+    if (
       url.startsWith('chrome-extension://') ||
       url.startsWith('moz-extension://') ||
       url.startsWith('https://appassets.mathglass.local/')
-    );
+    ) {
+      return true;
+    }
+    try {
+      const origin = (typeof window !== 'undefined' && window.location?.origin) || '';
+      if (url.startsWith('/lib/katex/')) return true;
+      if (origin) {
+        const parsed = new URL(url, origin);
+        if (parsed.origin === origin && parsed.pathname.startsWith('/lib/katex/')) {
+          return true;
+        }
+      }
+    } catch { }
+    return false;
   }
 
   function isKatexElement(node) {

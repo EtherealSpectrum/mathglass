@@ -38,7 +38,7 @@ The codebase avoids monolithic files in favor of small, single-responsibility mo
 | `css/style.css` | Base theme variables, window chrome, editor/notepad layout, toolbars, modals. |
 | `css/v350-additions.css` | Core visual enhancements, font picker, auto-updater banner, math engines, BusyTeX & TikZ hosts. |
 | `css/mobile-keyboard.css` | In-app touch keyboard, clipboard panel, key-press popups, mobile autocomplete. |
-| `css/web-browser.css` | Built-in Web Mode overlay browser (`mg-chrome-*`). |
+| `css/web-browser.css` | Bookmarklet setup modal in the Web App (`mg-bm-*`). |
 | `css/export-preview.css` | Export preview & scale customization modal. |
 | `css/ambient-music.css` | Ambient playlist header toggle, transport controls, and track list. |
 | `css/wallpaper.css` | Wallpaper canvas/image layer and gallery popover. |
@@ -47,7 +47,7 @@ The codebase avoids monolithic files in favor of small, single-responsibility mo
 
 ### Platform Wrappers (`desktop/`, `mobile/`, `server.js`)
 
-- **`server.js`**: Local Express development/web host on port `3000` with user-uploaded custom audio/wallpaper endpoints under `/api/assets/*`.
+- **`server.js`**: Local Express development/web host on port `3000` with `/api/bookmarklet.js`, `/api/ai/*`, and custom audio/wallpaper endpoints under `/api/assets/*`.
 - **`desktop/`**: Electron shell (`main.js`, `preload.js`), Snap/edge flyout (`snap-controller.js`), forum browser (`forum-window.js`, `forum-injector.js`, `forum-utils.js`), and in-place GitHub Releases auto-updater (`updater.js`, `updater-download.js`, `updater-scripts.js`).
 - **`mobile/`**: Capacitor Android wrapper (`prepare-web.js` + native `MainActivity.java`).
 

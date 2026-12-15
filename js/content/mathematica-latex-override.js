@@ -61,6 +61,7 @@
     ? window.__mathglassOverrideEnabled
     : (() => {
         try {
+          if (window?.localStorage?.getItem?.(FORUM_OVERRIDE_STORAGE_KEY) === 'false') return false;
           return window?.localStorage?.getItem?.(FORUM_OVERRIDE_LS_KEY) !== '0';
         } catch {
           return true;
@@ -2186,9 +2187,16 @@
 
   function isLatexrenderImage(el) {
     if (!el || el.nodeType !== 1 || el.tagName !== 'IMG') return false;
-    const src = String(el.getAttribute?.('src') || el.src || '').trim();
+    const src = String(el.getAttribute?.('data-mg-bridge-src') || el.getAttribute?.('src') || el.src || '').trim();
     if (!src) return false;
-    return /latexrender\/pictures\//i.test(src);
+    let candidate = src;
+    try {
+      const u = new URL(src, 'https://www.mathematica.gr');
+      if (u.pathname === '/api/web-proxy' && u.searchParams.has('url')) {
+        candidate = u.searchParams.get('url') || src;
+      }
+    } catch { }
+    return /latexrender\/pictures\//i.test(candidate);
   }
 
   function extractLatexrenderFormula(imgEl) {
@@ -2726,7 +2734,10 @@
   }
 
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  if (!isTargetOverrideUrl(window.location.href)) return;
+  const effectiveUrl = (typeof window.__mathglassVirtualUrl === 'string' && window.__mathglassVirtualUrl)
+    ? window.__mathglassVirtualUrl
+    : window.location.href;
+  if (!isTargetOverrideUrl(effectiveUrl)) return;
   if (window.__mathglassOverrideMounted) return;
   window.__mathglassOverrideMounted = true;
 
@@ -3118,8 +3129,31 @@
 
   let overrideStarted = false;
   let overrideObserver = null;
+  let externalEngineApplied = false;
+  let externalFallbackApplied = false;
+  let externalOverrideApplied = false;
+
+  function scheduleScanWhenEngineReady(targetEng) {
+    const mjPending = window.MathJax?.startup?.promise;
+    if (!mjPending || typeof mjPending.then !== 'function') return;
+    const expectedGen = engineGeneration;
+    mjPending.then(() => {
+      if (!overrideEnabled || !overrideStarted || engineGeneration !== expectedGen) return;
+      if (!isEngineApiReady(targetEng)) return;
+      batchKeys.clear();
+      batchTotal = 0;
+      batchDone = 0;
+      isRendering = true;
+      try {
+        scanAndRender(document.body || document.documentElement, document, targetEng);
+      } finally {
+        isRendering = false;
+      }
+    }).catch(() => { });
+  }
 
   function applyForumEngine(nextEngine) {
+    externalEngineApplied = true;
     const prev = activeEngine;
     const next = setEngine(nextEngine);
     if (prev !== next) {
@@ -3127,7 +3161,10 @@
       drainStaleCompileQueue();
     }
     if (!overrideEnabled || !overrideStarted || prev === next) return;
-    if (!isEngineApiReady(next)) return;
+    if (!isEngineApiReady(next)) {
+      scheduleScanWhenEngineReady(next);
+      return;
+    }
     batchKeys.clear();
     batchTotal = 0;
     batchDone = 0;
@@ -3140,6 +3177,7 @@
   }
 
   function applyForumBusyTexFallback(nextFallback) {
+    externalFallbackApplied = true;
     const prev = busytexFallbackEngine;
     const next = setBusyTexFallbackEngine(nextFallback);
     if (!overrideEnabled || !overrideStarted || activeEngine !== ENGINE_BUSYTEX || prev === next) return;
@@ -3165,6 +3203,7 @@
   }
 
   function applyForumOverrideEnabled(nextEnabled) {
+    externalOverrideApplied = true;
     const next = nextEnabled !== false;
     const prev = overrideEnabled;
     overrideEnabled = next;
@@ -3205,12 +3244,16 @@
         overrideObserver.observe(target, { childList: true, subtree: true });
       }
     } catch { }
-    if (!prev && isEngineApiReady(activeEngine)) {
-      isRendering = true;
-      try {
-        scanAndRender(document.body || document.documentElement, document, activeEngine);
-      } finally {
-        isRendering = false;
+    if (!prev) {
+      if (isEngineApiReady(activeEngine)) {
+        isRendering = true;
+        try {
+          scanAndRender(document.body || document.documentElement, document, activeEngine);
+        } finally {
+          isRendering = false;
+        }
+      } else {
+        scheduleScanWhenEngineReady(activeEngine);
       }
     }
   }
@@ -3241,6 +3284,22 @@
         });
       } catch { }
     }
+    if (typeof window.addEventListener === 'function') {
+      try {
+        window.addEventListener('storage', e => {
+          if (!e || typeof e.key !== 'string') return;
+          if (e.key === ENGINE_STORAGE_KEY && e.newValue) {
+            applyForumEngine(e.newValue);
+          } else if (e.key === BUSYTEX_FALLBACK_STORAGE_KEY && e.newValue) {
+            applyForumBusyTexFallback(e.newValue);
+          } else if (e.key === FORUM_OVERRIDE_STORAGE_KEY && e.newValue !== null) {
+            applyForumOverrideEnabled(e.newValue !== 'false');
+          } else if (e.key === FORUM_OVERRIDE_LS_KEY && e.newValue !== null) {
+            applyForumOverrideEnabled(e.newValue !== '0');
+          }
+        });
+      } catch { }
+    }
   }
 
   function resolveInitialStoredPrefs(done) {
@@ -3254,11 +3313,11 @@
         if (settled) return;
         settled = true;
         const val = res?.[ENGINE_STORAGE_KEY];
-        if (val !== undefined) setEngine(val);
+        if (!externalEngineApplied && val !== undefined) setEngine(val);
         const fb = res?.[BUSYTEX_FALLBACK_STORAGE_KEY];
-        if (fb !== undefined) setBusyTexFallbackEngine(fb);
+        if (!externalFallbackApplied && fb !== undefined) setBusyTexFallbackEngine(fb);
         const ov = res?.[FORUM_OVERRIDE_STORAGE_KEY];
-        if (ov !== undefined) overrideEnabled = ov !== false;
+        if (!externalOverrideApplied && ov !== undefined) overrideEnabled = ov !== false;
         syncOverrideLocalStorageMirror(overrideEnabled);
         syncOverrideDomFlag(overrideEnabled);
         done({ engine: activeEngine, busytexFallbackEngine, overrideEnabled });
@@ -3277,13 +3336,13 @@
     if (typeof window.__mathglassInlineRuntime?.storageGet === 'function') {
       Promise.resolve(window.__mathglassInlineRuntime.storageGet([ENGINE_STORAGE_KEY, BUSYTEX_FALLBACK_STORAGE_KEY, FORUM_OVERRIDE_STORAGE_KEY]))
         .then(res => {
-          if (res && res[ENGINE_STORAGE_KEY] !== undefined) {
+          if (!externalEngineApplied && res && res[ENGINE_STORAGE_KEY] !== undefined) {
             setEngine(res[ENGINE_STORAGE_KEY]);
           }
-          if (res && res[BUSYTEX_FALLBACK_STORAGE_KEY] !== undefined) {
+          if (!externalFallbackApplied && res && res[BUSYTEX_FALLBACK_STORAGE_KEY] !== undefined) {
             setBusyTexFallbackEngine(res[BUSYTEX_FALLBACK_STORAGE_KEY]);
           }
-          if (res && res[FORUM_OVERRIDE_STORAGE_KEY] !== undefined) {
+          if (!externalOverrideApplied && res && res[FORUM_OVERRIDE_STORAGE_KEY] !== undefined) {
             overrideEnabled = res[FORUM_OVERRIDE_STORAGE_KEY] !== false;
           }
           syncOverrideLocalStorageMirror(overrideEnabled);

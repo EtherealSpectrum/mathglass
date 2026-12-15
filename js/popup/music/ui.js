@@ -473,6 +473,7 @@ export function bindPopupDomEvents(sig) {
   }
 
   on(document, 'click', e => {
+    if (window.__isTutorialOpen?.() || e.target?.closest?.('#mg-tutorial-overlay')) return;
     if (!e.target?.closest?.('#music-toggle') && !e.target?.closest?.('#music-popup')) {
       closeMusicPopup();
     }
@@ -480,6 +481,7 @@ export function bindPopupDomEvents(sig) {
 
   let resizeRaf = 0;
   const repositionMusic = () => {
+    if (window.__isTutorialOpen?.()) return;
     const p = $('#music-popup');
     if (!p?.classList.contains('active')) return;
     const anchors = getPanelAnchors();

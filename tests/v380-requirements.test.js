@@ -191,26 +191,31 @@ test('P2-FUNC-01: Desktop Web Mode wires Ctrl+R reload with non-blocking loading
   assert.ok(forumChromeSrc.includes('btn-reload'));
 });
 
-test('P2-FUNC-02: Web Mode removed from Extension while preserved for Desktop & Android', async () => {
+test('P2-FUNC-02: Web Mode removed from Extension while supported for Desktop, Android & Web App', async () => {
   const floatingSrc = fs.readFileSync(path.join(ROOT, 'js', 'content', 'floating-panel.js'), 'utf8');
   assert.equal(floatingSrc.includes('btnForum'), false);
   assert.equal(floatingSrc.includes('#forum-open-btn'), false);
 
   const mainSrc = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'main.js'), 'utf8');
+  assert.ok(mainSrc.includes('isWebApp && !isInline && !isExtensionContext'));
   assert.ok(mainSrc.includes('(isDesktop || isMobile) && !isInline && !isExtensionContext'));
-  assert.ok(mainSrc.includes('window.mathglassDesktop?.isDesktop || isMobileAppContext()'));
+  assert.ok(mainSrc.includes('window.mathglassDesktop?.isDesktop || isMobileAppContext() || isWebAppMode()'));
 
   const dispatchSrc = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'shortcuts', 'dispatch.js'), 'utf8');
-  assert.ok(dispatchSrc.includes('if (!isDesktopWin && !isMobileApp)'));
+  assert.ok(dispatchSrc.includes('if (!isDesktopWin && !isMobileApp && !isWebApp)'));
 
   const { getAllStepDefinitions } = await import('../js/popup/tutorial/steps.js');
   const extSteps = getAllStepDefinitions({ isDesktop: false, isMobile: false, isExtension: true });
   assert.equal(extSteps.some(s => s.id === 'header-web-globe'), false);
   assert.equal(extSteps.find(s => s.id === 'welcome')?.body.includes('Λειτουργία Web'), false);
 
+  const inlineSteps = getAllStepDefinitions({ isDesktop: false, isMobile: false, isExtension: false, isInline: true });
+  assert.equal(inlineSteps.some(s => s.id === 'header-web-globe'), false);
+
   const webSteps = getAllStepDefinitions({ isDesktop: false, isMobile: false, isExtension: false });
-  assert.equal(webSteps.some(s => s.id === 'header-web-globe'), false);
-  assert.equal(webSteps.find(s => s.id === 'welcome')?.body.includes('Λειτουργία Web'), false);
+  const webAppStep = webSteps.find(s => s.id === 'header-web-globe');
+  assert.ok(webAppStep, 'Web App tutorial must include header-web-globe');
+  assert.ok(webAppStep.shortcuts.some(s => s.includes('Alt+W')));
 
   const desktopSteps = getAllStepDefinitions({ isDesktop: true, isMobile: false, isExtension: false });
   const webStep = desktopSteps.find(s => s.id === 'header-web-globe');
@@ -298,11 +303,11 @@ test('P3-UX-02: Inline panel defaults to 560px, adapts to small viewports, reset
 
 test('P4-DOC-01: README.md documents current release artifacts, startup methods, platform availability columns, and shortcuts', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes('v4.0.2'));
-  assert.ok(readme.includes('MathGlass-Web-Extension-4.0.2.zip'));
-  assert.ok(readme.includes('MathGlass-Desktop-4.0.2-win-x64.exe'));
-  assert.ok(readme.includes('MathGlass-Desktop-4.0.2-win-x64.zip'));
-  assert.ok(readme.includes('MathGlass-Android-4.0.2-universal.apk'));
+  assert.ok(readme.includes('v4.0.4'));
+  assert.ok(readme.includes('MathGlass-Web-Extension-4.0.4.zip'));
+  assert.ok(readme.includes('MathGlass-Desktop-4.0.4-win-x64.exe'));
+  assert.ok(readme.includes('MathGlass-Desktop-4.0.4-win-x64.zip'));
+  assert.ok(readme.includes('MathGlass-Android-4.0.4-universal.apk'));
   assert.ok(readme.includes('$env:GEMINI_API_KEY="my_api_key"; npm start'));
   assert.ok(readme.includes('node --env-file=.env server.js'));
   assert.ok(readme.includes('| Συντόμευση | Ενέργεια | Πλατφόρμα |'));

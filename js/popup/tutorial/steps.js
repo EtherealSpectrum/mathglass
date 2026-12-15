@@ -16,7 +16,7 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
     ? Boolean(opts.isWebApp)
     : (!isDesktop && !isMobile && !isExtension && !isInline);
 
-  const hasWebMode = (isDesktop || (isMobile && !isWebApp)) && !isExtension && !isInline;
+  const hasWebMode = (isDesktop || isMobile || isWebApp) && !isExtension && !isInline;
   const hideWindowGlass = isMobile || isInline || isWebApp;
   const viewTargets = hideWindowGlass
     ? ['#notepad-toggle', '#preview-toggle', '#toolbar-toggle', '#actions-toggle', '#theme-toggle']
@@ -27,9 +27,11 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
       id: 'welcome',
       mode: 'editor',
       title: 'Καλώς ήρθατε στο MathGlass',
-      body: hasWebMode
-        ? 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με 5 μηχανές απόδοσης (Computer Modern, MathJax, Classic TeX, KaTeX, BusyTeX pdfLaTeX), ενσωματωμένο Σημειωματάριο phpBB, ταπετσαρία, μουσική περιβάλλοντος και Λειτουργία Web (Desktop & Android). Ας δούμε γρήγορα τι κάνει κάθε λειτουργία.'
-        : 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με 5 μηχανές απόδοσης (Computer Modern, MathJax, Classic TeX, KaTeX, BusyTeX pdfLaTeX), ενσωματωμένο Σημειωματάριο phpBB, ταπετσαρία παρασκηνίου και μουσική περιβάλλοντος. Ας δούμε γρήγορα τι κάνει κάθε λειτουργία.',
+      body: isWebApp
+        ? 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με 5 μηχανές απόδοσης (Computer Modern, MathJax, Classic TeX, KaTeX, BusyTeX pdfLaTeX), ενσωματωμένο Σημειωματάριο phpBB, ταπετσαρία, μουσική περιβάλλοντος και Μαγικό Σελιδοδείκτη για το mathematica.gr. Ας δούμε γρήγορα τι κάνει κάθε λειτουργία.'
+        : hasWebMode
+          ? 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με 5 μηχανές απόδοσης (Computer Modern, MathJax, Classic TeX, KaTeX, BusyTeX pdfLaTeX), ενσωματωμένο Σημειωματάριο phpBB, ταπετσαρία, μουσική περιβάλλοντος και Λειτουργία Web. Ας δούμε γρήγορα τι κάνει κάθε λειτουργία.'
+          : 'Ο σύγχρονος επεξεργαστής μαθηματικών LaTeX με 5 μηχανές απόδοσης (Computer Modern, MathJax, Classic TeX, KaTeX, BusyTeX pdfLaTeX), ενσωματωμένο Σημειωματάριο phpBB, ταπετσαρία παρασκηνίου και μουσική περιβάλλοντος. Ας δούμε γρήγορα τι κάνει κάθε λειτουργία.',
       shortcuts: ['→ Επόμενο', '← Προηγούμενο', 'Esc Παράλειψη'],
       targets: null,
     },
@@ -137,13 +139,17 @@ export function getAllStepDefinitions(isDesktopOrOpts = false, isMobileArg = fal
           {
             id: 'header-web-globe',
             mode: 'editor',
-            title: 'Λειτουργία Web — mathematica.gr (Desktop & Android)',
-            body: isDesktop
-              ? 'Το εικονίδιο της υδρογείου ανοίγει τον ενσωματωμένο περιηγητή τύπου Chrome για το mathematica.gr με καρτέλες, γραμμή URL, πλοήγηση, αυτόματη επαναφορά και ανανέωση ενεργής καρτέλας με Ctrl+R.'
-              : 'Το εικονίδιο της υδρογείου ανοίγει τον ενσωματωμένο περιηγητή για το mathematica.gr με καρτέλες, γραμμή URL, πλοήγηση και αυτόματη επαναφορά της τελευταίας σελίδας.',
-            shortcuts: isDesktop
-              ? ['Alt+W Λειτουργία Web', 'Ctrl+R Ανανέωση σελίδας Web', 'Καρτέλες · Ιστορικό']
-              : ['Alt+W Λειτουργία Web (Desktop & Android)', 'Καρτέλες · Ιστορικό'],
+            title: isWebApp ? 'Μαγικός Σελιδοδείκτης — mathematica.gr' : 'Λειτουργία Web — mathematica.gr',
+            body: isWebApp
+              ? 'Το κουμπί του σελιδοδείκτη ανοίγει τον γρήγορο οδηγό προσθήκης του Μαγικού Σελιδοδείκτη MathGlass: σύρετέ τον μία φορά στη γραμμή σελιδοδεικτών (ή αντιγράψτε τον με 1 κλικ) και ενεργοποιήστε το αιωρούμενο MathGlass (με διαφάνεια & θόλωμα), την απόδοση εξισώσεων και το πλαίσιο απάντησης μέσα στο mathematica.gr.'
+              : isDesktop
+                ? 'Το εικονίδιο της υδρογείου ανοίγει τον ενσωματωμένο περιηγητή τύπου Chrome για το mathematica.gr με καρτέλες, γραμμή URL, πλοήγηση, αυτόματη επαναφορά και ανανέωση ενεργής καρτέλας με Ctrl+R.'
+                : 'Το εικονίδιο της υδρογείου ανοίγει τον ενσωματωμένο περιηγητή για το mathematica.gr με καρτέλες, γραμμή URL, πλοήγηση και αυτόματη επαναφορά της τελευταίας σελίδας.',
+            shortcuts: isWebApp
+              ? ['Alt+W Μαγικός Σελιδοδείκτης', 'Σύρσιμο · Αντιγραφή 1 κλικ']
+              : isDesktop
+                ? ['Alt+W Λειτουργία Web', 'Ctrl+R Ανανέωση σελίδας Web', 'Καρτέλες · Ιστορικό']
+                : ['Alt+W Λειτουργία Web', 'Καρτέλες · Ιστορικό'],
             targets: ['#forum-open-btn'],
             optionalTargets: true,
           },

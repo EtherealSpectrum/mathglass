@@ -1,5 +1,5 @@
 import { KEYS, LIMITS, DEFAULTS, FONT_PRESETS, WINDOW_PRESETS } from '../../core/constants.js';
-import { $, clamp, isAiOcrSupported, isWebAppMode, isMobileAppMode } from '../../core/dom.js';
+import { $, clamp, isAiOcrSupported, isWebAppMode, isMobileAppMode, isFloatingPanelMode } from '../../core/dom.js';
 import { normalizeEngine, setEngine, normalizeBusyTexFallbackEngine, setBusyTexFallbackEngine, ENGINE_BUSYTEX } from '../../core/math-engine.js';
 import { ensureBusyTexReady, subscribeBusyTexProgress, getBusyTexProgress } from '../../core/busytex/index.js';
 import { loadBusyTexToolbarAtlas, isBusyTexToolbarAtlasLoaded } from '../../core/busytex-toolbar-atlas.js';
@@ -31,6 +31,11 @@ export function isInlineMode() {
   return document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
 }
 
+function postToFloatingHost(payload) {
+  if (typeof window === 'undefined' || window.parent === window || isInlineMode() || !isFloatingPanelMode()) return;
+  try { window.parent.postMessage(payload, '*'); } catch { }
+}
+
 export function applyTheme(theme, shouldPersist = true, { fromAuto = false } = {}) {
   const inlineMode = isInlineMode();
   const t = theme === 'light' ? 'light' : 'dark';
@@ -42,8 +47,12 @@ export function applyTheme(theme, shouldPersist = true, { fromAuto = false } = {
   applyDomTheme(t);
   if (!fromAuto) {
     const themeKey = inlineMode ? KEYS.inlineTheme : KEYS.theme;
-    if (shouldPersist) persist(themeKey, t);
-    else mirrorSet(themeKey, t);
+    if (shouldPersist) {
+      persist(themeKey, t);
+      postToFloatingHost({ type: 'latex-panel-theme', theme: t, persist: true });
+    } else {
+      mirrorSet(themeKey, t);
+    }
   }
 }
 
@@ -77,8 +86,12 @@ export function applyTransparency(lvl, shouldPersist = true) {
   if (trV) { trV.textContent = `${level}%`; trV.classList.toggle('at-magnet', level === 90); }
   syncDesktopVisualState();
   if (!noWindowTransparency) {
-    if (shouldPersist) persist(KEYS.transparency, level);
-    else mirrorSet(KEYS.transparency, level);
+    if (shouldPersist) {
+      persist(KEYS.transparency, level);
+      postToFloatingHost({ type: 'latex-panel-transparency', level, persist: true });
+    } else {
+      mirrorSet(KEYS.transparency, level);
+    }
   }
 }
 
@@ -150,7 +163,7 @@ export function applyBlurLevel(lvl, shouldPersist = true) {
     lastCommittedBlurKey = commitKey;
     if (wpActive) window.__onBlurChangedForWallpaper?.(true);
     if (!noGlobalBlur && window.parent !== window) {
-      try { window.parent.postMessage({ type: 'latex-panel-blur-level', level: state.blurLevel }, '*'); } catch { }
+      try { window.parent.postMessage({ type: 'latex-panel-blur-level', level: state.blurLevel, persist: shouldPersist }, '*'); } catch { }
     }
     syncDesktopVisualState();
   };
@@ -178,7 +191,7 @@ export function applyBlur(enabled, shouldPersist = true) {
   const btn = $('#blur-toggle');
   if (btn) { btn.classList.toggle('active', b); btn.title = (b ? 'Θόλωμα (Τζαμαρία): ΕΝΕΡΓΟ' : 'Θόλωμα (Τζαμαρία): ΑΝΕΝΕΡΓΟ') + ' (Alt+B)'; }
   if (!noGlobalBlur && window.parent !== window) {
-    try { window.parent.postMessage({ type: 'latex-panel-blur-enabled', enabled: b }, '*'); } catch { }
+    try { window.parent.postMessage({ type: 'latex-panel-blur-enabled', enabled: b, persist: shouldPersist }, '*'); } catch { }
   }
   if (!noGlobalBlur) {
     if (shouldPersist) persist(KEYS.blurEnabled, b);
@@ -192,8 +205,12 @@ export function applyToolbarHidden(hidden, shouldPersist = true) {
   $('#toolbars-container')?.classList.toggle('hidden', h);
   const btn = $('#toolbar-toggle');
   if (btn) { btn.classList.toggle('active', h); btn.title = (h ? 'Εμφάνιση εργαλειοθήκης' : 'Απόκρυψη εργαλειοθήκης') + ' (Alt+K)'; }
-  if (shouldPersist) persist(KEYS.toolbarHidden, h);
-  else mirrorSet(KEYS.toolbarHidden, h);
+  if (shouldPersist) {
+    persist(KEYS.toolbarHidden, h);
+    postToFloatingHost({ type: 'latex-panel-toolbar-hidden', hidden: h, persist: true });
+  } else {
+    mirrorSet(KEYS.toolbarHidden, h);
+  }
 }
 
 export function applyNotepadToolbarHidden(hidden, shouldPersist = true) {
@@ -217,8 +234,12 @@ export function applyPreviewHidden(hidden, shouldPersist = true) {
   const btn = $('#preview-toggle');
   if (btn) { btn.classList.toggle('active', h); btn.title = (h ? 'Εμφάνιση ζωντανής προεπισκόπησης' : 'Απόκρυψη ζωντανής προεπισκόπησης') + ' (Alt+P)'; }
   if (!h) requestAnimationFrame(() => { window.__renderPreview?.(false); window.__renderHybridPreview?.(true, false); });
-  if (shouldPersist) persist(KEYS.previewHidden, h);
-  else mirrorSet(KEYS.previewHidden, h);
+  if (shouldPersist) {
+    persist(KEYS.previewHidden, h);
+    postToFloatingHost({ type: 'latex-panel-preview-hidden', hidden: h, persist: true });
+  } else {
+    mirrorSet(KEYS.previewHidden, h);
+  }
 }
 
 export function applyActionsHidden(hidden, shouldPersist = true) {
@@ -232,8 +253,12 @@ export function applyActionsHidden(hidden, shouldPersist = true) {
     btn.title = (h ? 'Εμφάνιση μπάρας ενεργειών' : 'Απόκρυψη μπάρας ενεργειών') + ' (Alt+Shift+A)';
   }
   window.__reportNaturalSize?.(60);
-  if (shouldPersist) persist(KEYS.actionsHidden, h);
-  else mirrorSet(KEYS.actionsHidden, h);
+  if (shouldPersist) {
+    persist(KEYS.actionsHidden, h);
+    postToFloatingHost({ type: 'latex-panel-actions-hidden', hidden: h, persist: true });
+  } else {
+    mirrorSet(KEYS.actionsHidden, h);
+  }
 }
 
 export function applySettingsCollapsed(collapsed, shouldPersist = true) {
@@ -405,8 +430,12 @@ export function applyMathEngine(engine, shouldPersist = true) {
     window.__refreshMonotonicityPreview?.();
   }
 
-  if (shouldPersist) persist(KEYS.mathEngine, eng);
-  else mirrorSet(KEYS.mathEngine, eng);
+  if (shouldPersist) {
+    persist(KEYS.mathEngine, eng);
+    if (!isInlineMode()) window.__syncWebBrowserPrefs?.({ [KEYS.mathEngine]: eng });
+  } else {
+    mirrorSet(KEYS.mathEngine, eng);
+  }
 }
 
 export function applyBusyTexFallbackEngine(fallbackEngine, shouldPersist = true) {
@@ -425,8 +454,12 @@ export function applyBusyTexFallbackEngine(fallbackEngine, shouldPersist = true)
     }
   }
 
-  if (shouldPersist) persist(KEYS.busytexFallbackEngine, fb);
-  else mirrorSet(KEYS.busytexFallbackEngine, fb);
+  if (shouldPersist) {
+    persist(KEYS.busytexFallbackEngine, fb);
+    if (!isInlineMode()) window.__syncWebBrowserPrefs?.({ [KEYS.busytexFallbackEngine]: fb });
+  } else {
+    mirrorSet(KEYS.busytexFallbackEngine, fb);
+  }
 }
 
 export function applyForumOverrideEnabled(enabled, shouldPersist = true) {
@@ -440,8 +473,13 @@ export function applyForumOverrideEnabled(enabled, shouldPersist = true) {
       ? 'Απόδοση στο φόρουμ (mathematica.gr): ΕΝΕΡΓΗ'
       : 'Απόδοση στο φόρουμ (mathematica.gr): ΑΝΕΝΕΡΓΗ';
   }
-  if (shouldPersist) persist(KEYS.forumOverrideEnabled, on);
-  else mirrorSet(KEYS.forumOverrideEnabled, on);
+  mirrorSet('mg_forum_override_enabled', on ? '1' : '0');
+  if (shouldPersist) {
+    persist(KEYS.forumOverrideEnabled, on);
+    if (!isInlineMode()) window.__syncWebBrowserPrefs?.({ [KEYS.forumOverrideEnabled]: on });
+  } else {
+    mirrorSet(KEYS.forumOverrideEnabled, on);
+  }
 }
 
 export function applySansFont(preset, shouldPersist = true) {
@@ -452,8 +490,12 @@ export function applySansFont(preset, shouldPersist = true) {
   if (sel && sel.value !== key) sel.value = key;
   window.__invalidateNotepadMetricsCache?.();
   requestAnimationFrame(() => { window.__renderPreview?.(false); window.__renderHybridPreview?.(true, false); window.__refreshNotepadCaret?.(false); window.__refreshLatexCaret?.(false); });
-  if (shouldPersist || preset === 'jetbrains') persist(KEYS.sansFont, key);
-  else mirrorSet(KEYS.sansFont, key);
+  if (shouldPersist || preset === 'jetbrains') {
+    persist(KEYS.sansFont, key);
+    if (shouldPersist) postToFloatingHost({ type: 'latex-panel-fonts', sansFont: state.sansFont, monoFont: state.monoFont, persist: true });
+  } else {
+    mirrorSet(KEYS.sansFont, key);
+  }
 }
 
 export function applyMonoFont(preset, shouldPersist = true) {
@@ -467,8 +509,12 @@ export function applyMonoFont(preset, shouldPersist = true) {
   window.__syncHighlightFont?.('latex-input');
   window.__syncHighlightFont?.('notepad-input');
   requestAnimationFrame(() => { window.__refreshNotepadCaret?.(false); window.__refreshLatexCaret?.(false); });
-  if (shouldPersist || preset === 'jetbrains' || preset === 'consolas') persist(KEYS.monoFont, key);
-  else mirrorSet(KEYS.monoFont, key);
+  if (shouldPersist || preset === 'jetbrains' || preset === 'consolas') {
+    persist(KEYS.monoFont, key);
+    if (shouldPersist) postToFloatingHost({ type: 'latex-panel-fonts', sansFont: state.sansFont, monoFont: state.monoFont, persist: true });
+  } else {
+    mirrorSet(KEYS.monoFont, key);
+  }
 }
 
 export function applyWindowPreset(preset, shouldPersist = true, triggerResize = true) {

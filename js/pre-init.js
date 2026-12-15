@@ -17,6 +17,7 @@
     var root = document.documentElement;
     var isDesktop = Boolean((window.mathglassDesktop && window.mathglassDesktop.isDesktop) || /[?&]mode=desktop\b/.test(location.search));
     var isInline = /[?&]mode=inline\b/.test(location.search);
+    var isFloating = /[?&]mode=floating\b/.test(location.search);
     var isExtension = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
     var isCapacitorNative = Boolean(
       (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
@@ -30,19 +31,19 @@
       (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
     );
     var isHttpWeb = location.protocol === 'http:' || location.protocol === 'https:';
-    var isWebApp = Boolean(isHttpWeb && !isDesktop && !isExtension && !isInline && !isCapacitorNative);
+    var isWebApp = Boolean(isHttpWeb && !isDesktop && !isExtension && !isInline && !isFloating && !isCapacitorNative);
     if (isInline) {
       root.setAttribute('data-inline', 'true');
     }
     if (isDesktop) {
       root.setAttribute('data-desktop', 'true');
+    } else if (isFloating || (isExtension && window.parent !== window && !isInline)) {
+      root.setAttribute('data-floating-panel', 'true');
     } else if (!isExtension) {
       root.setAttribute('data-web-standalone', 'true');
       if (isWebApp) {
         root.setAttribute('data-web-app', 'true');
       }
-    } else if (window.parent !== window && !isInline) {
-      root.setAttribute('data-floating-panel', 'true');
     }
     if (isExtension) {
       root.setAttribute('data-extension', 'true');
@@ -55,10 +56,6 @@
     }
     var aiOcrMeta = document.querySelector && document.querySelector('meta[name="mg-ai-ocr"]');
     var aiOcrSupported = Boolean(
-      isHttpWeb &&
-      !isDesktop &&
-      !isCapacitorNative &&
-      !isExtension &&
       !isInline &&
       (!aiOcrMeta || aiOcrMeta.getAttribute('content') !== 'disabled')
     );

@@ -494,9 +494,15 @@
                 aria-pressed="false" title="Εμφάνιση ή απόκρυψη των κουμπιών Βοηθού AI στον Editor LaTeX και στο Σημειωματάριο phpBB">Βοηθός AI (LaTeX &amp; Επίλυση): ΚΡΥΦΟΣ</button>
             <button class="syntax-toggle-btn" id="ocr-feature-toggle" type="button"
                 aria-pressed="false" title="Εμφάνιση ή απόκρυψη των κουμπιών Σάρωσης OCR στον Editor LaTeX και στο Σημειωματάριο phpBB">Σάρωση OCR (Εικόνα → LaTeX): ΚΡΥΦΗ</button>
+            <div class="settings-section-label settings-section-label--spaced" style="margin-top:10px;">Προσωπικό Κλειδί (BYOK API Key)</div>
+            <div class="mobile-kbd-height-row" style="gap:8px;">
+                <input type="password" id="byok-api-key-input" class="mg-chrome-url-input" placeholder="Εισάγετε το κλειδί σας εδώ..." autocomplete="off" spellcheck="false" title="Προσωπικό κλειδί API (αποθηκεύεται τοπικά στον browser σας)">
+                <button type="button" id="byok-save-btn" class="action primary" style="padding:6px 12px;font-size:12px;flex-shrink:0;">Αποθήκευση</button>
+            </div>
+            <div class="updater-status-text" id="byok-status-text" aria-live="polite" style="margin-top:4px;"></div>
             <div class="settings-info-panel" id="ai-ocr-info-panel" hidden>
                 <p class="settings-info-lead">
-                    Οι λειτουργίες <strong>AI</strong> και <strong>OCR</strong> διατίθενται <strong>αποκλειστικά στην εφαρμογή Web</strong> (και ξεκινούν σε απόκρυψη).
+                    Οι λειτουργίες <strong>AI</strong> και <strong>OCR</strong> διατίθενται σε <strong>Web App, Desktop, Web Extension &amp; Android</strong> (και ξεκινούν σε απόκρυψη).
                     Ενεργοποιήστε ξεχωριστά τους διακόπτες επάνω για να εμφανιστούν:
                     <br>• Στην κάτω μπάρα του <strong>Editor LaTeX</strong> (δίπλα στο <em>Εκκαθάριση</em>)
                     <br>• Στην κάτω αριστερή μπάρα του <strong>Σημειωματάριου phpBB</strong> (<code>Alt+N</code>, δίπλα στο <em>+ Έκφραση</em>)
@@ -505,21 +511,21 @@
                     aria-expanded="false" aria-controls="ai-ocr-more-details">Δείτε πιο αναλυτικά ▾</button>
                 <div class="settings-info-details" id="ai-ocr-more-details" hidden>
                     <p>
-                        <strong>1. Πώς λειτουργούν στο MathGlass Web:</strong>
-                        Ο <em>Βοηθός AI</em> διαβάζει αν θέλετε το ενεργό LaTeX (ή κείμενο phpBB), εκτελεί
-                        <em>Μετατροπή</em>, <em>Επίλυση</em>, <em>Διόρθωση</em> ή <em>Επεξήγηση</em> με ζωντανή
+                        <strong>1. Πώς λειτουργούν στο MathGlass:</strong>
+                        Ο <em>Βοηθός AI</em> διαβάζει αν θέλετε το ενεργό LaTeX (ή κείμενο phpBB) καθώς και
+                        προαιρετικά έως 4 συνημμένες εικόνες (Drag &amp; Drop, <code>Ctrl+V</code>, αρχείο ή κάμερα),
+                        εκτελεί <em>Μετατροπή</em>, <em>Επίλυση</em>, <em>Διόρθωση</em> ή <em>Επεξήγηση</em> με ζωντανή
                         προεπισκόπηση KaTeX/MathJax και εισάγει στον κέρσορα διατηρώντας το <code>Ctrl+Z</code>.
-                        Η <em>Σάρωση OCR</em> αναγνωρίζει εικόνες, screenshots ή χειρόγραφα (Drag &amp; Drop,
-                        <code>Ctrl+V</code>, αρχείο ή κάμερα) σε καθαρό LaTeX στον Editor ή σε <code>[tex]</code>
-                        για το <code>mathematica.gr</code> στο Σημειωματάριο.
+                        Η <em>Σάρωση OCR</em> αναγνωρίζει εικόνες, screenshots ή χειρόγραφα σε καθαρό LaTeX στον Editor
+                        ή σε κείμενο με <code>$...$</code> στο Σημειωματάριο.
                     </p>
                     <p>
-                        <strong>2. Εκτέλεση τοπικά στον υπολογιστή σας:</strong>
-                        Απαιτείται τοπικός διακομιστής <code>npm start</code> (<code>server.js</code>) με ένα
-                        δωρεάν κλειδί από το Google AI Studio μέσα στο αρχείο <code>.env</code>
-                        (<code>GEMINI_API_KEY=...</code>) στον κεντρικό φάκελο του έργου, και άνοιγμα στο
-                        <code>http://localhost:3000</code>. Το κλειδί διαβάζεται μόνο από τον διακομιστή.
-                        (Στις εκδόσεις Extension, Desktop &amp; Android οι λειτουργίες AI/OCR έχουν αφαιρεθεί.)
+                        <strong>2. Κλειδί Gemini API (BYOK &amp; Web Server):</strong>
+                        Σε <strong>Desktop</strong>, <strong>Web Extension</strong> και <strong>Android</strong> (ή όταν
+                        δεν υπάρχει κλειδί στον server), επικολλήστε το προσωπικό σας κλειδί από το Google AI Studio στο
+                        πεδίο <em>Προσωπικό Κλειδί (BYOK API Key)</em> επάνω — αποθηκεύεται αποκλειστικά τοπικά στη
+                        συσκευή σας. Στην <strong>Εφαρμογή Web</strong> (<code>server.js</code>) μπορείτε εναλλακτικά να
+                        ορίσετε το <code>GEMINI_API_KEY</code> στο <code>.env</code> του διακομιστή.
                     </p>
                     <div class="settings-info-links">
                         <a class="settings-info-link" href="ai-ocr-guide.html" target="_blank" rel="noopener noreferrer">
@@ -1139,11 +1145,25 @@
                 </div>
                 <label class="mg-ai-field-label" for="ai-prompt-input">Περιγράψτε τι θέλετε (Ctrl+Enter για εκτέλεση)</label>
                 <textarea id="ai-prompt-input" class="mg-ai-textarea" rows="3"
-                    placeholder="π.χ. Γράψε τον τύπο της ολοκλήρωσης κατά μέρη ή λύσε την εξίσωση βήμα-βήμα…"></textarea>
+                    placeholder="π.χ. Γράψε τον τύπο της ολοκλήρωσης κατά μέρη, λύσε την άσκηση από τη συνημμένη εικόνα…"></textarea>
                 <label class="mg-ai-check-row" for="ai-include-current">
                     <input type="checkbox" id="ai-include-current" checked>
                     <span>Συμπερίληψη του τρέχοντος κειμένου από το ενεργό πεδίο</span>
                 </label>
+                <div class="mg-ai-attach-dropzone" id="ai-image-dropzone" tabindex="0"
+                    aria-label="Προαιρετική επισύναψη εικόνων για τον Βοηθό AI (σύρσιμο, επικόλληση Ctrl+V ή επιλογή)">
+                    <div class="mg-ai-attach-bar">
+                        <span class="mg-ai-attach-hint">Εικόνες (προαιρετικό, έως 4): σύρετε, <strong>Ctrl+V</strong> ή</span>
+                        <div class="mg-ai-attach-actions">
+                            <button type="button" class="mg-ai-attach-btn" id="ai-pick-img-btn">Επιλογή…</button>
+                            <button type="button" class="mg-ai-attach-btn" id="ai-camera-img-btn">Κάμερα</button>
+                            <button type="button" class="mg-ai-attach-btn mg-ai-attach-clear" id="ai-clear-imgs-btn" hidden>Εκκαθάριση</button>
+                        </div>
+                    </div>
+                    <div class="mg-ai-attachments-list" id="ai-attachments-list" hidden aria-live="polite"></div>
+                    <input type="file" id="ai-file-input" accept="image/*" multiple hidden>
+                    <input type="file" id="ai-camera-input" accept="image/*" capture="environment" hidden>
+                </div>
                 <div class="mg-ai-action-row">
                     <button type="button" class="btn-apply" id="ai-run-btn">Εκτέλεση AI</button>
                 </div>

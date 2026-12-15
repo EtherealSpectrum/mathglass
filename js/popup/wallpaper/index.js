@@ -374,6 +374,7 @@ function bindWallpaperEvents(sig) {
   }
 
   on(document, 'click', e => {
+    if (window.__isTutorialOpen?.() || e.target?.closest?.('#mg-tutorial-overlay')) return;
     if (!e.target?.closest?.('#wallpaper-toggle') && !e.target?.closest?.('#wallpaper-popup')) {
       closeWallpaperPopup();
     }
@@ -381,6 +382,7 @@ function bindWallpaperEvents(sig) {
 
   let resizeRaf = 0;
   const repositionWallpaper = () => {
+    if (window.__isTutorialOpen?.()) return;
     const p = $('#wallpaper-popup');
     if (!p?.classList.contains('active')) return;
     const anchors = getPanelAnchors();

@@ -1,4 +1,4 @@
-import { $, on, clamp } from '../../core/dom.js';
+import { $, on, clamp, isFloatingPanelMode } from '../../core/dom.js';
 import * as toolbar from '../toolbar/index.js';
 import { clampOpenPopup } from '../toolbar/position.js';
 import { getAllStepDefinitions } from './steps.js';
@@ -28,7 +28,7 @@ const isExtIframe =
   typeof window !== 'undefined' &&
   window.parent !== window &&
   !window.mathglassDesktop?.isDesktop &&
-  (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:');
+  (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:' || isFloatingPanelMode());
 
 let els = null;
 let tutorialOpen = false;
@@ -90,6 +90,11 @@ function restoreTempRevealed() {
 function scrollHeaderToggleIntoView(toggleSel) {
   const btn = toggleSel ? $(toggleSel) : null;
   if (!btn) return;
+  const headerBar = btn.closest?.('.standalone-header');
+  if (headerBar && headerBar.scrollWidth > headerBar.clientWidth) {
+    const targetLeft = btn.offsetLeft - Math.max(0, (headerBar.clientWidth - btn.offsetWidth) / 2);
+    headerBar.scrollLeft = clamp(Math.round(targetLeft), 0, Math.max(0, headerBar.scrollWidth - headerBar.clientWidth));
+  }
   try {
     btn.scrollIntoView({ block: 'nearest', inline: 'center' });
   } catch { }
@@ -170,6 +175,13 @@ function scrollPopupToStepTargets(popup, selectors) {
   popup.scrollTop = clamp(Math.round(desired), 0, maxScroll);
 }
 
+function getStepPopupMeta(kind) {
+  if (kind === 'settings') return { popup: $('#settings-popup'), anchorSel: '#settings-toggle' };
+  if (kind === 'wallpaper') return { popup: $('#wallpaper-popup'), anchorSel: '#wallpaper-toggle' };
+  if (kind === 'music') return { popup: $('#music-popup'), anchorSel: '#music-toggle' };
+  return { popup: null, anchorSel: null };
+}
+
 function openStepPopupAndScroll(step) {
   const kind = step?.openPopup;
   if (!kind) return;
@@ -214,6 +226,22 @@ function openStepPopupAndScroll(step) {
   };
   popup.addEventListener('scroll', onPopupScroll, { passive: true });
   tempPopupScrollCleanup = () => popup.removeEventListener('scroll', onPopupScroll);
+}
+
+function syncActivePopupAndSpotlight(step) {
+  if (!tutorialOpen || !els || !step) return;
+  if (step.openPopup) {
+    const { popup, anchorSel } = getStepPopupMeta(step.openPopup);
+    if (popup && !popup.classList.contains('active')) {
+      openStepPopupAndScroll(step);
+    } else if (popup) {
+      constrainPopupForTutorial(popup, step, anchorSel);
+      if (step.openPopup === 'settings') {
+        scrollPopupToStepTargets(popup, step.targets);
+      }
+    }
+  }
+  positionCardAndSpotlight(els, step, currentHostRect);
 }
 
 export function revealTargetsForStep(step) {
@@ -290,20 +318,7 @@ function goToStep(idx) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       if (!tutorialOpen || token !== stepPrepToken || !els) return;
-      if (step.openPopup === 'settings') {
-        const sp = $('#settings-popup');
-        if (sp) {
-          constrainPopupForTutorial(sp, step, '#settings-toggle');
-          scrollPopupToStepTargets(sp, step.targets);
-        }
-      } else if (step.openPopup === 'wallpaper') {
-        const wp = $('#wallpaper-popup');
-        if (wp) constrainPopupForTutorial(wp, step, '#wallpaper-toggle');
-      } else if (step.openPopup === 'music') {
-        const mp = $('#music-popup');
-        if (mp) constrainPopupForTutorial(mp, step, '#music-toggle');
-      }
-      positionCardAndSpotlight(els, step, currentHostRect);
+      syncActivePopupAndSpotlight(step);
     });
   });
 }
@@ -347,9 +362,10 @@ export function openTutorial(force = true, options = {}) {
     document.documentElement.getAttribute('data-touch') === 'true' ||
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
   );
+  const isFloating = isFloatingPanelMode();
   const isExtension = !isDesktop && !isCapacitorNative &&
-    (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:');
-  const isWebApp = !isDesktop && !isCapacitorNative && !isExtension && !isInline;
+    (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:' || isFloating);
+  const isWebApp = !isDesktop && !isCapacitorNative && !isExtension && !isInline && !isFloating;
   activeSteps = getAllStepDefinitions({ isDesktop, isMobile, isExtension, isInline, isWebApp });
   currentStepIdx = 0;
   tutorialOpen = true;
@@ -475,11 +491,13 @@ export function init(ac) {
       const step = activeSteps[currentStepIdx];
       if (step && els) {
         if (isExtIframe) syncHostTutorialState(true, step.targets || null, stepPrepToken);
-        positionCardAndSpotlight(els, step, currentHostRect);
+        syncActivePopupAndSpotlight(step);
       }
     });
   };
+  window.__repositionTutorial = reposition;
   on(window, 'resize', reposition, false, sig);
+  on(window, 'orientationchange', reposition, false, sig);
 
   on(window, 'message', e => {
     const d = e.data;
@@ -499,6 +517,7 @@ export function init(ac) {
     cleanupDatasetChooser();
     restoreTempRevealed();
     if (posRaf) cancelAnimationFrame(posRaf);
+    if (window.__repositionTutorial === reposition) delete window.__repositionTutorial;
     tutorialOpen = false;
     currentHostRect = null;
     syncHostTutorialState(false, null, stepPrepToken);

@@ -580,9 +580,16 @@ export function bindKeyboardTouchHandlers({ sig, onToggleClipboard }) {
     }, true, sig);
 
     on(document, 'focusin', e => {
-      const editable = e.target;
-      if (!isManagedEditable(editable)) return;
-      kbdState.lastEditableTarget = editable;
+      const target = e.target;
+      const managed = target?.closest?.(getManagedInputSelectors());
+      if (!managed || !isManagedEditable(managed)) {
+        if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') && isMobileMode()) {
+          if (kbdState.open) closeMobileKeyboard();
+          try { window.MathGlassAndroid?.setSoftKeyboardSuppressed?.(false); } catch { }
+        }
+        return;
+      }
+      kbdState.lastEditableTarget = managed;
       kbdState.historyBridge?.sync?.();
       if (!isMobileMode() || state.mobileKbdEnabled === false || isMobileWebModeActive()) return;
       syncSoftKeyboardSuppression();

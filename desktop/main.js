@@ -294,7 +294,35 @@ function createWindow() {
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    try {
+      const { fileURLToPath } = require('url');
+      if (/^file:\/\//i.test(url)) {
+        const requested = path.resolve(fileURLToPath(url));
+        const guidePath = path.resolve(resolveWebAsset('ai-ocr-guide.html'));
+        if (requested === guidePath && fs.existsSync(guidePath)) {
+          const guideWin = new BrowserWindow({
+            width: 900,
+            height: 740,
+            minWidth: 540,
+            minHeight: 420,
+            autoHideMenuBar: true,
+            backgroundColor: '#111319',
+            title: 'Αναλυτικός Οδηγός AI & OCR — MathGlass',
+            icon: iconPath,
+            webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+          });
+          guideWin.webContents.setWindowOpenHandler(({ url: extUrl }) => {
+            if (/^https?:\/\//i.test(extUrl)) shell.openExternal(extUrl);
+            return { action: 'deny' };
+          });
+          guideWin.loadFile(guidePath);
+        }
+      }
+    } catch { }
     return { action: 'deny' };
   });
 

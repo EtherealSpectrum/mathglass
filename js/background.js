@@ -343,8 +343,230 @@
     }
   }
 
+  const BRIDGE_ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST']);
+  const cookiesApi = (typeof browser !== 'undefined' && browser.cookies)
+    ? browser.cookies
+    : ((typeof chrome !== 'undefined' && chrome.cookies) ? chrome.cookies : null);
+
+  function isBridgeBlockedHost(hostname) {
+    const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+    if (!h) return true;
+    if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+    if (h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+      const parts = h.split('.').map(Number);
+      if (parts[0] === 127 || parts[0] === 10 || parts[0] === 0) return true;
+      if (parts[0] === 169 && parts[1] === 254) return true;
+      if (parts[0] === 192 && parts[1] === 168) return true;
+      if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+      if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+    }
+    return false;
+  }
+
+  function getCookieValueExt(urlStr, name) {
+    if (!cookiesApi?.get) return Promise.resolve('');
+    return new Promise(resolve => {
+      try {
+        const res = cookiesApi.get({ url: urlStr, name }, cookie => {
+          resolve(cookie?.value || '');
+        });
+        if (res && typeof res.then === 'function') {
+          res.then(c => resolve(c?.value || ''), () => resolve(''));
+        }
+      } catch {
+        resolve('');
+      }
+    });
+  }
+
+  function hasLeadingZeroBitsUint8(bytes, diff) {
+    let bits = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b === 0) {
+        bits += 8;
+      } else {
+        let mask = 0x80;
+        while (mask && !(b & mask)) {
+          bits++;
+          mask >>= 1;
+        }
+        break;
+      }
+      if (bits >= diff) return true;
+    }
+    return bits >= diff;
+  }
+
+  async function solveCfmPowWebCrypto(powTok, cfmChal, ua, difficulty = 16) {
+    try {
+      let b64 = String(powTok || '').replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      if (bin.length !== 58) return null;
+      const nonce = new Uint8Array(16);
+      for (let i = 0; i < 16; i++) nonce[i] = bin.charCodeAt(10 + i);
+      const enc = new TextEncoder();
+      const bindBytes = enc.encode(`${(ua || '').trim()}|${(cfmChal || '').trim()}`);
+      const prefix = new Uint8Array(nonce.length + 1 + bindBytes.length + 1);
+      prefix.set(nonce, 0);
+      prefix[nonce.length] = 0;
+      prefix.set(bindBytes, nonce.length + 1);
+      prefix[prefix.length - 1] = 0;
+
+      for (let i = 0; i < 600000; i++) {
+        const sBytes = enc.encode(String(i));
+        const msg = new Uint8Array(prefix.length + sBytes.length);
+        msg.set(prefix, 0);
+        msg.set(sBytes, prefix.length);
+        const digest = await crypto.subtle.digest('SHA-256', msg);
+        if (hasLeadingZeroBitsUint8(new Uint8Array(digest), difficulty)) {
+          return String(i);
+        }
+      }
+    } catch { }
+    return null;
+  }
+
+  function decodeBufferWithHeader(buf, contentType) {
+    const rawCt = String(contentType || '').toLowerCase();
+    const ctMatch = rawCt.match(/charset\s*=\s*["']?([a-z0-9._-]+)/i);
+    let charset = ctMatch ? ctMatch[1] : '';
+    if (!charset) {
+      try {
+        const head = new TextDecoder('latin1').decode(buf.slice(0, 2048));
+        const metaMatch = head.match(/<meta[^>]+charset\s*=\s*["']?([a-z0-9._-]+)/i);
+        if (metaMatch) charset = metaMatch[1];
+      } catch { }
+    }
+    const candidates = [charset, 'utf-8', 'windows-1253', 'iso-8859-7'].filter(Boolean);
+    for (const c of candidates) {
+      try {
+        return new TextDecoder(c).decode(buf);
+      } catch { }
+    }
+    return new TextDecoder().decode(buf);
+  }
+
+  function arrayBufferToBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  async function handleBridgeFetch(msg) {
+    try {
+      const rawUrl = String(msg?.url || '').trim();
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { ok: false, status: 400, error: 'Unsupported URL protocol' };
+      }
+      if (isBridgeBlockedHost(parsed.hostname)) {
+        return { ok: false, status: 403, error: 'Blocked private host' };
+      }
+      const method = BRIDGE_ALLOWED_METHODS.has(String(msg?.method || 'GET').toUpperCase())
+        ? String(msg.method || 'GET').toUpperCase()
+        : 'GET';
+
+      const fetchOpts = {
+        method,
+        credentials: 'include',
+        redirect: 'follow',
+      };
+      if (method === 'POST' && typeof msg?.body === 'string') {
+        fetchOpts.body = msg.body;
+        if (msg.contentType) {
+          fetchOpts.headers = { 'Content-Type': String(msg.contentType) };
+        }
+      }
+
+      let res = await fetch(parsed.href, fetchOpts);
+      let finalUrl = res.url || parsed.href;
+      let ct = String(res.headers.get('content-type') || '');
+      let mime = ct.split(';')[0].trim().toLowerCase();
+      let buf = await res.arrayBuffer();
+
+      const isHtmlLike = mime === 'text/html' || mime === 'application/xhtml+xml' || !mime;
+      if (isHtmlLike && finalUrl.includes('mathematica.gr')) {
+        const previewText = decodeBufferWithHeader(buf, ct);
+        if (previewText.includes('Just a moment…') && previewText.includes('var powTok =')) {
+          const tokenMatch = previewText.match(/var token\s*=\s*"([^"]+)"/);
+          const powTokMatch = previewText.match(/var powTok\s*=\s*"([^"]+)"/);
+          const nextMatch = previewText.match(/var next\s*=\s*"([^"]+)"/);
+          const diffMatch = previewText.match(/var difficulty\s*=\s*(\d+)/);
+          if (tokenMatch && powTokMatch) {
+            const cfmChal = await getCookieValueExt(finalUrl, 'cfm_chal');
+            const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+            const diff = diffMatch ? parseInt(diffMatch[1], 10) : 16;
+            const sol = await solveCfmPowWebCrypto(powTokMatch[1], cfmChal, ua, diff);
+            if (sol) {
+              const targetObj = new URL(finalUrl);
+              const nextPath = nextMatch ? nextMatch[1] : (targetObj.pathname + targetObj.search);
+              const verifyUrl = new URL('/__cfm_verify?next=' + encodeURIComponent(nextPath), targetObj.origin);
+              const verifyRes = await fetch(verifyUrl.href, {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  'X-CFM-Token': tokenMatch[1],
+                  'X-CFM-Pow': powTokMatch[1],
+                  'X-CFM-Sol': sol,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ v: 1, mv: 10, ptr: 5, tch: 0, key: 2 }),
+                redirect: 'follow',
+              });
+              if (verifyRes.headers.get('X-CFM-Confirm')) {
+                return { ok: true, status: 200, finalUrl, contentType: ct, challengeConfirmRequired: true };
+              }
+              res = await fetch(new URL(nextPath, targetObj.origin).href, fetchOpts);
+              finalUrl = res.url || finalUrl;
+              ct = String(res.headers.get('content-type') || '');
+              mime = ct.split(';')[0].trim().toLowerCase();
+              buf = await res.arrayBuffer();
+            }
+          }
+        }
+      }
+
+      const isText = /^(?:text\/|application\/(?:xhtml\+xml|json|javascript|xml|x-javascript)|image\/svg\+xml)/i.test(mime);
+      if (isText) {
+        const bodyText = decodeBufferWithHeader(buf, ct);
+        if (finalUrl.includes('mathematica.gr') && bodyText.includes('Just a moment…') && bodyText.includes('var powTok =')) {
+          return { ok: true, status: res.status, finalUrl, contentType: ct, challengeConfirmRequired: true };
+        }
+        return {
+          ok: true,
+          status: res.status,
+          finalUrl,
+          contentType: ct || 'text/html; charset=utf-8',
+          isBinary: false,
+          bodyText,
+        };
+      }
+
+      return {
+        ok: true,
+        status: res.status,
+        finalUrl,
+        contentType: ct || 'application/octet-stream',
+        isBinary: true,
+        dataUrl: `data:${mime || 'application/octet-stream'};base64,${arrayBufferToBase64(buf)}`,
+      };
+    } catch (err) {
+      return { ok: false, status: 502, error: String(err?.message || err || 'Bridge fetch error') };
+    }
+  }
+
   if (ffRuntime) {
     ffRuntime.onMessage.addListener((msg, sender) => {
+      if (msg?.type === 'mg-bridge-fetch') {
+        return handleBridgeFetch(msg);
+      }
       if (msg?.type === 'mathglass-music-storage-get') {
         return extStorageGet(msg.keys).then(data => ({ ok: true, data }));
       }
@@ -1389,6 +1611,12 @@
   }
   if (!ffRuntime && typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg?.type === 'mg-bridge-fetch') {
+        handleBridgeFetch(msg)
+          .then(sendResponse)
+          .catch(err => sendResponse({ ok: false, status: 502, error: String(err?.message || err) }));
+        return true;
+      }
       if (msg?.type === 'mathglass-music-storage-get') {
         extStorageGet(msg.keys)
           .then(data => sendResponse({ ok: true, data }))

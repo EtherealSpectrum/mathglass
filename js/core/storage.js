@@ -62,11 +62,14 @@ export function set(key, value) {
           window.MathGlassAndroid.inlineStorageSet(JSON.stringify({ [key]: value }));
         }
         const isInline = document.documentElement?.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
-        if (isInline && window.parent && window.parent !== window) {
+        const isFloating = document.documentElement?.getAttribute('data-floating-panel') === 'true' || /[?&]mode=floating\b/.test(location.search);
+        if ((isInline || isFloating) && window.parent && window.parent !== window) {
           if (key === KEYS.mathEngine) {
             window.parent.postMessage({ type: 'latex-panel-sync-engine', engine: value }, '*');
           } else if (key === KEYS.busytexFallbackEngine) {
             window.parent.postMessage({ type: 'latex-panel-sync-busytex-fallback', fallbackEngine: value }, '*');
+          } else if (key === KEYS.forumOverrideEnabled) {
+            window.parent.postMessage({ type: 'latex-panel-sync-forum-override', enabled: value !== false }, '*');
           }
         }
       }

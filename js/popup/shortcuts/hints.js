@@ -18,7 +18,7 @@ export const SHORTCUT_HINTS = [
   ['#theme-toggle', 'Alt+T', 'Εναλλαγή θέματος'],
   ['#wallpaper-toggle', 'Alt+Shift+W', 'Ταπετσαρία παρασκηνίου'],
   ['#music-toggle', 'Alt+J', 'Μουσική περιβάλλοντος (Παύση/Συνέχεια)'],
-  ['#forum-open-btn', 'Alt+W', 'Λειτουργία Web — mathematica.gr (Desktop & Android)'],
+  ['#forum-open-btn', 'Alt+W', 'Λειτουργία Web — mathematica.gr'],
   ['#tutorial-toggle', 'F1', 'Οδηγός χρήσης'],
   ['#transparency-toggle', 'Alt+O', 'Διαφάνεια / Αδιαφάνεια'],
   ['#blur-toggle', 'Alt+B', 'Θόλωμα (Τζαμαρία)'],

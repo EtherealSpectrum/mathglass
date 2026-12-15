@@ -70,11 +70,11 @@ test('Shortcuts and floating-panel host integrate Editor Reader Mode', () => {
 });
 
 test('Desktop and mobile bundles stay synced with root popup.html and view-mode.js', () => {
-  const rootHtml = fs.readFileSync(path.join(ROOT, 'popup.html'), 'utf8');
+  const expectedBundledHtml = fs.readFileSync(path.join(ROOT, 'popup.html'), 'utf8');
   const desktopHtml = fs.readFileSync(path.join(ROOT, 'desktop', '.bundle', 'web', 'popup.html'), 'utf8');
   const mobileHtml = fs.readFileSync(path.join(ROOT, 'mobile', 'www', 'popup.html'), 'utf8');
-  assert.equal(desktopHtml, rootHtml);
-  assert.equal(mobileHtml, rootHtml);
+  assert.equal(desktopHtml, expectedBundledHtml);
+  assert.equal(mobileHtml, expectedBundledHtml);
 
   const rootVm = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'preview', 'view-mode.js'), 'utf8');
   const desktopVm = fs.readFileSync(path.join(ROOT, 'desktop', '.bundle', 'web', 'js', 'popup', 'preview', 'view-mode.js'), 'utf8');

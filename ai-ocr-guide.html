@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Αναλυτικός Οδηγός AI &amp; OCR — MathGlass v4.0.2</title>
+  <title>Αναλυτικός Οδηγός AI &amp; OCR — MathGlass v4.0.4</title>
   <link rel="icon" type="image/png" href="icons/icon48.png">
   <style>
     :root {
@@ -205,15 +205,19 @@
 <body>
   <div class="wrap">
     <header class="hero">
-      <div class="badge">MathGlass v4.0.2 · Εφαρμογή Web · Αναλυτικός Οδηγός</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+        <div class="badge" style="margin-bottom:0;">MathGlass v4.0.4 · Web, Desktop, Extension &amp; Android · Οδηγός AI &amp; OCR</div>
+        <a id="guide-back-link" href="popup.html" class="btn-link" hidden style="padding:5px 11px;font-size:12.5px;">← Επιστροφή στο MathGlass</a>
+      </div>
       <h1>Βοηθός AI &amp; Σάρωση OCR στο MathGlass</h1>
       <p>
         Πλήρης, πρακτικός οδηγός βήμα-βήμα για να στήσετε και να χρησιμοποιήσετε τον <strong>Βοηθό AI</strong>
-        και το <strong>OCR Μαθηματικών</strong> στο MathGlass Web — χωρίς τεχνικές γνώσεις.
+        και το <strong>OCR Μαθηματικών</strong> σε <strong>Εφαρμογή Web</strong>, <strong>Desktop</strong>,
+        <strong>Web Extension</strong> και <strong>Android</strong>.
       </p>
       <div class="toc" aria-label="Περιεχόμενα οδηγού">
         <a href="#where">1. Πού διατίθενται</a>
-        <a href="#setup">2. Τοπική εγκατάσταση (Βήμα-βήμα)</a>
+        <a href="#setup">2. Ρύθμιση κλειδιού (BYOK &amp; Server)</a>
         <a href="#enable">3. Ενεργοποίηση &amp; Κουμπιά</a>
         <a href="#ai-usage">4. Χρήση Βοηθού AI</a>
         <a href="#ocr-usage">5. Χρήση OCR</a>
@@ -225,63 +229,53 @@
       <h2>1. Πού διατίθενται το AI και το OCR;</h2>
       <p>
         Οι λειτουργίες <strong>AI</strong> και <strong>OCR</strong> επικοινωνούν με το <strong>Google Gemini API</strong>
-        μέσω του τοπικού διακομιστή Node.js (<code>server.js</code>), ώστε το προσωπικό σας κλειδί API να
-        παραμένει ασφαλές στον υπολογιστή σας και να μην εκτίθεται ποτέ στον browser.
+        είτε απευθείας από τη συσκευή σας με το προσωπικό σας κλειδί (<strong>BYOK — Bring Your Own Key</strong>),
+        είτε μέσω του τοπικού διακομιστή Node.js (<code>server.js</code>) στην Εφαρμογή Web.
       </p>
-      <div class="note-warn">
-        <strong>Διαθεσιμότητα ανά πλατφόρμα:</strong> Ο Βοηθός AI και το OCR διατίθενται
-        <strong>αποκλειστικά στην Εφαρμογή Web</strong> (όταν ανοίγετε το MathGlass από τον διακομιστή,
-        π.χ. <code>http://localhost:3000</code>). Από τις εκδόσεις <strong>Web Extension</strong>,
-        <strong>Desktop (.exe)</strong> και <strong>Android (.apk)</strong> έχουν αφαιρεθεί πλήρως.
+      <div class="note-ok">
+        <strong>Διαθεσιμότητα σε όλες τις πλατφόρμες:</strong> Ο Βοηθός AI και το OCR είναι διαθέσιμα σε
+        <strong>Εφαρμογή Web</strong>, <strong>Desktop (.exe)</strong>, <strong>Web Extension (Chrome / Firefox)</strong>
+        και <strong>Android (.apk)</strong>. Σε Desktop, Web Extension και Android αρκεί να βάλετε το προσωπικό σας
+        κλειδί Gemini API στις <strong>Ρυθμίσεις</strong>.
       </div>
     </section>
 
     <section class="card" id="setup">
-      <h2>2. Πώς να τα βάλετε σε λειτουργία τοπικά (Βήμα-βήμα)</h2>
-      <p>Θα χρειαστείτε μόνο δύο πράγματα: το <strong>Node.js</strong> (τρέχει τον διακομιστή του MathGlass) και ένα προσωπικό <strong>κλειδί Gemini API</strong> από τη Google.</p>
+      <h2>2. Πώς να τα βάλετε σε λειτουργία (Βήμα-βήμα)</h2>
+      <p>Το μόνο που χρειάζεστε είναι ένα δωρεάν προσωπικό <strong>κλειδί Gemini API</strong> από τη Google.</p>
 
-      <h3>Βήμα Α: Εγκατάσταση Node.js (μόνο την πρώτη φορά)</h3>
-      <ol>
-        <li>Κατεβάστε και εγκαταστήστε την έκδοση <strong>LTS</strong> από τη σελίδα <a class="btn-link" href="https://nodejs.org/" target="_blank" rel="noopener noreferrer" style="padding:2px 8px;font-size:12.5px;">nodejs.org ↗</a> (σε Windows 11, macOS ή Linux).</li>
-        <li>Κατεβάστε ή αποσυμπιέστε τον φάκελο του πηγαίου κώδικα του MathGlass σε ένα μόνιμο σημείο (π.χ. στα <em>Έγγραφα</em>).</li>
-      </ol>
-
-      <h3>Βήμα Β: Απόκτηση προσωπικού Gemini API Key</h3>
+      <h3>Βήμα Α: Απόκτηση προσωπικού Gemini API Key</h3>
       <ol>
         <li>Ανοίξτε το <a class="btn-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="padding:2px 8px;font-size:12.5px;">Google AI Studio ↗</a> και συνδεθείτε με τον λογαριασμό σας Google.</li>
         <li>Πατήστε <strong>Create API key</strong> (Δημιουργία κλειδιού API) και αντιγράψτε τη συμβολοσειρά που θα εμφανιστεί. <em>Φυλάξτε την ιδιωτική και μην τη μοιράζεστε δημόσια.</em></li>
       </ol>
 
-      <h3>Βήμα Γ: Ρύθμιση κλειδιού <code>GEMINI_API_KEY</code> &amp; εκκίνηση (Windows 11 / macOS / Linux)</h3>
+      <h3>Βήμα Β1: Χρήση σε Desktop, Web Extension &amp; Android (ή BYOK στο Web App)</h3>
       <ol>
-        <li>Ανοίξτε ένα παράθυρο τερματικού (<strong>PowerShell</strong> στα Windows 11, ή Terminal σε macOS/Linux) μέσα στον κύριο φάκελο του MathGlass (εκεί που βρίσκεται το αρχείο <code>server.js</code>).</li>
-        <li>Την πρώτη φορά, εγκαταστήστε τις βιβλιοθήκες του διακομιστή:
-          <pre>npm install</pre>
-        </li>
-        <li>Εκκινήστε τον διακομιστή με έναν από τους παρακάτω δύο τρόπους <em>(το σκέτο <code>npm start</code> δεν φορτώνει αυτόματα το <code>.env</code> στα Windows 11)</em>:
-          <br><strong>1ος τρόπος (Windows PowerShell — άμεση εκκίνηση):</strong>
+        <li>Ανοίξτε τις <strong>Ρυθμίσεις</strong> (γρανάζι ή <code>Alt + S</code>) → ενότητα <strong>«Λειτουργίες AI &amp; OCR»</strong>.</li>
+        <li>Επικολλήστε το κλειδί σας στο πεδίο <strong>Προσωπικό Κλειδί (BYOK API Key)</strong> και πατήστε <strong>Αποθήκευση</strong>.</li>
+        <li>Το κλειδί αποθηκεύεται <strong>αποκλειστικά τοπικά</strong> στη συσκευή/browser σας (και δεν περιλαμβάνεται στις εξαγωγές JSON).</li>
+      </ol>
+
+      <h3>Βήμα Β2 (Προαιρετικό — μόνο Εφαρμογή Web): Κλειδί <code>GEMINI_API_KEY</code> στον server (<code>server.js</code>)</h3>
+      <ol>
+        <li>Αν φιλοξενείτε την Εφαρμογή Web τοπικά με Node.js (<code>npm install</code> την πρώτη φορά), μπορείτε να δώσετε το κλειδί από το περιβάλλον εκτέλεσης:
           <pre>$env:GEMINI_API_KEY="my_api_key"; npm start</pre>
-          <strong>2ος τρόπος (με χειροκίνητο αρχείο <code>.env</code> από το <code>.env.example</code>):</strong>
-          Φτιάξτε χειροκίνητα το <code>.env</code> από το <code>.env.example</code> (ώστε να περιέχει <code>GEMINI_API_KEY=my_api_key</code>) και εκτελέστε:
+          ή με αρχείο <code>.env</code> (από το <code>.env.example</code>):
           <pre>node --env-file=.env server.js</pre>
-          <em>Συμβουλή PowerShell:</em> <code>Set-Content -Path .env -Value "GEMINI_API_KEY=my_api_key"</code> ώστε να μη δημιουργηθεί κατά λάθος <code>.env.txt</code>.
         </li>
-        <li>Αφήστε αυτό το παράθυρο τερματικού <strong>ανοιχτό</strong> όσο εργάζεστε στο MathGlass και ανοίξτε τον browser σας στη διεύθυνση:
-          <pre>http://localhost:3000</pre>
-        </li>
+        <li>Ανοίξτε <code>http://localhost:3000</code> — όλοι οι χρήστες του τοπικού server μπορούν να χρησιμοποιούν AI/OCR χωρίς να εισάγουν κλειδί στον browser (ή να το παρακάμπτουν με δικό τους BYOK).</li>
       </ol>
 
       <div class="note-ok">
-        <strong>Χρήση από κινητό ή tablet στο ίδιο Wi-Fi (προαιρετικό):</strong>
-        Εφόσον τρέχει ο διακομιστής (<code>node --env-file=.env server.js</code> ή <code>npm start</code>) στον υπολογιστή σας, μπορείτε να ανοίξετε το MathGlass Web
-        και από τον browser του κινητού στο ίδιο οικιακό δίκτυο πληκτρολογώντας <code>http://&lt;ΤΟΠΙΚΗ_IP_ΥΠΟΛΟΓΙΣΤΗ&gt;:3000</code>
-        (στα Windows βρίσκετε την τοπική IPv4 διεύθυνση με την εντολή <code>ipconfig</code> στο τερματικό).
-        Επιτρέψτε την πρόσβαση στο Windows Defender Firewall για ιδιωτικά δίκτυα αν ζητηθεί.
+        <strong>Χρήση από κινητό ή tablet στο ίδιο Wi-Fi (προαιρετικό Web App):</strong>
+        Εφόσον τρέχει ο διακομιστής (<code>node --env-file=.env server.js</code>) στον υπολογιστή σας, μπορείτε να ανοίξετε το MathGlass Web
+        και από τον browser του κινητού στο ίδιο οικιακό δίκτυο πληκτρολογώντας <code>http://&lt;ΤΟΠΙΚΗ_IP_ΥΠΟΛΟΓΙΣΤΗ&gt;:3000</code>.
       </div>
     </section>
 
     <section class="card" id="enable">
-      <h2>3. Ενεργοποίηση &amp; Θέση Κουμπιών στο MathGlass Web</h2>
+      <h2>3. Ενεργοποίηση &amp; Θέση Κουμπιών στο MathGlass</h2>
       <p>
         Για να παραμένει καθαρή η διεπαφή για όσους δεν χρησιμοποιούν AI, τα κουμπιά ξεκινούν <strong>κρυμμένα</strong>:
       </p>
@@ -294,7 +288,7 @@
             <li><strong>Σάρωση OCR (Εικόνα → LaTeX):</strong> Εμφανίζει το κουμπί <strong><code>OCR</code></strong> στην κάτω μπάρα του <em>Editor LaTeX</em> και στο <em>Σημειωματάριο phpBB</em>.</li>
           </ul>
         </li>
-        <li>Η επιλογή σας αποθηκεύεται αυτόματα, συμπεριλαμβάνεται στην <em>Εξαγωγή / Εισαγωγή JSON</em> και επανέρχεται με την <em>Επαναφορά Προεπιλογών</em>.</li>
+        <li>Η επιλογή εμφάνισης αποθηκεύεται αυτόματα, συμπεριλαμβάνεται στην <em>Εξαγωγή / Εισαγωγή JSON</em> και επανέρχεται με την <em>Επαναφορά Προεπιλογών</em>.</li>
       </ol>
     </section>
 
@@ -312,6 +306,7 @@
                 <li><em>Επεξήγηση:</em> Αναλύει στα ελληνικά τι εκφράζει ένας μαθηματικός τύπος.</li>
               </ul>
             </li>
+            <li><strong>Προαιρετικές εικόνες (έως 4):</strong> Μπορείτε να επισυνάψετε φωτογραφίες ασκήσεων, σχημάτων ή σημειώσεων με <em>Drag &amp; Drop</em>, επικόλληση (<code>Ctrl + V</code>), <em>Επιλογή…</em> ή <em>Κάμερα</em> (PNG, JPEG, WebP, GIF) ώστε το AI να τις αναλύσει μαζί με την οδηγία σας.</li>
             <li><strong>Συμπερίληψη τρέχοντος κειμένου:</strong> Όταν είναι τσεκαρισμένο, στέλνει αυτόματα την τρέχουσα εξίσωση του Editor ή το κείμενο του Σημειωματάριου μαζί με την εντολή σας.</li>
             <li><strong>Γρήγορη εκτέλεση:</strong> Πατήστε <code>Ctrl + Enter</code> μέσα στο πλαίσιο κειμένου ή το κουμπί <em>Εκτέλεση AI</em>.</li>
             <li><strong>Επεξεργασία &amp; προεπισκόπηση:</strong> Το αποτέλεσμα εμφανίζεται σε επεξεργάσιμο πλαίσιο μαζί με ζωντανή απόδοση KaTeX/MathJax.</li>
@@ -325,12 +320,12 @@
               <ul>
                 <li><strong>Σύρσιμο &amp; απόθεση</strong> (Drag &amp; Drop) πάνω στο πλαίσιο.</li>
                 <li><strong>Επικόλληση με <code>Ctrl + V</code>:</strong> Πάρτε στιγμιότυπο οθόνης (π.χ. στα Windows με <code>Win + Shift + S</code>) και πατήστε <code>Ctrl + V</code> μέσα στο παράθυρο OCR.</li>
-                <li><strong>Επιλογή αρχείου…</strong> από τον υπολογιστή.</li>
+                <li><strong>Επιλογή αρχείου…</strong> από τη συσκευή.</li>
                 <li><strong>Κάμερα / Σάρωση</strong> (ιδανικό από κινητό/tablet για χειρόγραφες σημειώσεις ή βιβλία).</li>
               </ul>
             </li>
             <li><strong>Προαιρετική υπόδειξη:</strong> Π.χ. <em>«Κράτησε τα ελληνικά κείμενα»</em> ή <em>«Μόνο το τελικό σύστημα»</em>.</li>
-            <li><strong>Αυτόματη προσαρμογή εξόδου:</strong> Στον <em>Editor LaTeX</em> παράγει καθαρό κώδικα LaTeX· στο <em>Σημειωματάριο phpBB</em> αποδίδει πεζό + <code>[tex]...[/tex]</code> έτοιμο για το <code>mathematica.gr</code>.</li>
+            <li><strong>Αυτόματη προσαρμογή εξόδου:</strong> Στον <em>Editor LaTeX</em> παράγει καθαρό κώδικα LaTeX· στο <em>Σημειωματάριο phpBB</em> αποδίδει πεζό + μαθηματικά σε <code>$...$</code> / <code>$$...$$</code>.</li>
           </ul>
         </div>
       </div>
@@ -347,20 +342,20 @@
         </thead>
         <tbody>
           <tr>
-            <td><strong>Μήνυμα ότι λείπει το <code>GEMINI_API_KEY</code></strong></td>
-            <td>Ελέγξτε ότι το αρχείο ονομάζεται ακριβώς <code>.env</code> (όχι <code>.env.txt</code>) στον φάκελο του <code>server.js</code> και περιέχει <code>GEMINI_API_KEY=το_κλειδί_σας</code> χωρίς επιπλέον κενά. Κλείστε το τερματικό με <code>Ctrl + C</code> και εκκινήστε ξανά με <code>node --env-file=.env server.js</code> (ή <code>$env:GEMINI_API_KEY="my_api_key"; npm start</code> στο PowerShell).</td>
+            <td><strong>Μήνυμα ότι λείπει το κλειδί Gemini API</strong></td>
+            <td>Σε Desktop, Web Extension ή Android εισάγετε το κλειδί σας στις <strong>Ρυθμίσεις → Προσωπικό Κλειδί (BYOK API Key)</strong> και πατήστε <em>Αποθήκευση</em>. Στην Εφαρμογή Web μπορείτε εναλλακτικά να ορίσετε <code>GEMINI_API_KEY=...</code> στο <code>.env</code> του διακομιστή (<code>node --env-file=.env server.js</code>).</td>
           </tr>
           <tr>
-            <td><strong>Η σελίδα <code>http://localhost:3000</code> δεν ανοίγει</strong></td>
-            <td>Ο τοπικός διακομιστής πρέπει να τρέχει σε ανοιχτό παράθυρο τερματικού. Αν κλείσατε το παράθυρο, ανοίξτε το ξανά και εκτελέστε <code>node --env-file=.env server.js</code> ή <code>npm start</code>.</td>
+            <td><strong>Σφάλμα ελέγχου ταυτότητας (401 / 403)</strong></td>
+            <td>Ελέγξτε ότι αντιγράψατε ολόκληρο το Gemini API Key χωρίς επιπλέον κενά και ότι το κλειδί είναι ενεργό στο Google AI Studio.</td>
           </tr>
           <tr>
             <td><strong>Σφάλμα ορίου αιτημάτων (429 / Quota exceeded)</strong></td>
             <td>Το δωρεάν επίπεδο του Google AI Studio έχει όριο αιτημάτων ανά λεπτό. Περιμένετε 20–30 δευτερόλεπτα και δοκιμάστε ξανά.</td>
           </tr>
           <tr>
-            <td><strong>Γιατί δεν εμφανίζονται στην Επέκταση, στο Desktop (.exe) ή στο Android (.apk);</strong></td>
-            <td>Για μέγιστη ασφάλεια κλειδιού API και απλότητα, οι λειτουργίες AI &amp; OCR έχουν αφαιρεθεί από αυτές τις εκδόσεις και προσφέρονται αποκλειστικά μέσω της Εφαρμογής Web (<code>server.js</code>).</td>
+            <td><strong>Πού αποθηκεύεται το κλειδί μου σε Desktop / Extension / Android;</strong></td>
+            <td>Αποθηκεύεται αποκλειστικά τοπικά στον χώρο αποθήκευσης της συσκευής/επέκτασής σας και αποστέλλεται μόνο απευθείας στο επίσημο endpoint της Google (<code>generativelanguage.googleapis.com</code>) όταν πατάτε <em>Εκτέλεση AI</em> ή <em>Αναγνώριση OCR</em>.</td>
           </tr>
         </tbody>
       </table>
@@ -372,5 +367,6 @@
       </div>
     </section>
   </div>
+  <script src="js/ai-ocr-guide.js"></script>
 </body>
 </html>

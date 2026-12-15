@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -347,7 +348,9 @@ app.use('/api/assets', (err, _req, res, next) => {
 const AI_MODEL = 'gemini-4-hydrogen';
 const ALLOWED_OCR_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_OCR_IMAGE_BYTES = 10 * 1024 * 1024;
-const aiJsonParser = express.json({ limit: '15mb' });
+const MAX_AI_IMAGES = 4;
+const MAX_AI_TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
+const aiJsonParser = express.json({ limit: '25mb' });
 
 let cachedGenAiPkg = null;
 function getGenAiPkg() {
@@ -357,10 +360,12 @@ function getGenAiPkg() {
   return cachedGenAiPkg;
 }
 
-function createGeminiClient() {
-  const apiKey = typeof process.env.GEMINI_API_KEY === 'string' ? process.env.GEMINI_API_KEY.trim() : '';
-  if (!apiKey || apiKey === 'your_gemini_api_key') {
-    const err = new Error('Η υπηρεσία AI / OCR δεν είναι ρυθμισμένη στον server (λείπει το GEMINI_API_KEY). Πατήστε το κουμπί «i» στις Ρυθμίσεις για οδηγίες.');
+function createGeminiClient(req = null) {
+  const headerKey = req && typeof req.get === 'function' ? String(req.get('x-mathglass-api-key') || '').trim() : '';
+  const envKey = typeof process.env.GEMINI_API_KEY === 'string' ? process.env.GEMINI_API_KEY.trim() : '';
+  const apiKey = headerKey || (envKey !== 'your_gemini_api_key' ? envKey : '');
+  if (!apiKey) {
+    const err = new Error('Δεν βρέθηκε κλειδί API (ορίστε το στις Ρυθμίσεις ή στον server). Πατήστε το κουμπί «i» στις Ρυθμίσεις για οδηγίες.');
     err.statusCode = 503;
     throw err;
   }
@@ -383,6 +388,46 @@ function parseJsonResponseText(rawText) {
   }
 }
 
+function parseAndValidateImagePayload(rawItem, contextLabel = 'OCR') {
+  const item = rawItem && typeof rawItem === 'object' ? rawItem : {};
+  let mimeType = typeof item.mimeType === 'string' ? item.mimeType.split(';')[0].trim().toLowerCase() : '';
+  let base64Raw = typeof item.imageBase64 === 'string'
+    ? item.imageBase64.trim()
+    : (typeof item.data === 'string' ? item.data.trim() : '');
+
+  const dataUrlMatch = base64Raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+  if (dataUrlMatch) {
+    if (!mimeType) mimeType = dataUrlMatch[1].toLowerCase();
+    base64Raw = dataUrlMatch[2].trim();
+  }
+
+  if (!ALLOWED_OCR_MIMES.has(mimeType)) {
+    return {
+      ok: false,
+      status: 415,
+      error: `Μη υποστηριζόμενος τύπος εικόνας για ${contextLabel} (επιτρέπονται PNG, JPEG, WebP, GIF).`,
+    };
+  }
+  const cleanBase64 = base64Raw.replace(/\s+/g, '');
+  if (!cleanBase64 || !/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Δεν ελήφθη έγκυρο αρχείο εικόνας για ${contextLabel}.`,
+    };
+  }
+
+  const decodedBytes = Buffer.byteLength(cleanBase64, 'base64');
+  if (decodedBytes <= 0) {
+    return { ok: false, status: 400, error: 'Η εικόνα είναι κενή.' };
+  }
+  if (decodedBytes > MAX_OCR_IMAGE_BYTES) {
+    return { ok: false, status: 413, error: `Η εικόνα υπερβαίνει το όριο των 10 MB για ${contextLabel}.` };
+  }
+
+  return { ok: true, mimeType, data: cleanBase64, bytes: decodedBytes };
+}
+
 function mapAiErrorResponse(err) {
   const statusRaw = Number(err?.statusCode || err?.status || 0);
   if (statusRaw === 503) {
@@ -400,7 +445,7 @@ function mapAiErrorResponse(err) {
   return { status: 502, error: 'Σφάλμα επικοινωνίας με την υπηρεσία AI. Προσπαθήστε ξανά.' };
 }
 
-function buildAiAssistPrompts({ prompt, currentTex, mode, task }) {
+function buildAiAssistPrompts({ prompt, currentTex, mode, task, imageCount = 0 }) {
   const isNotepad = mode === 'notepad';
   const taskLabel = {
     convert: 'Μετατροπή περιγραφής σε έγκυρο κώδικα',
@@ -427,6 +472,9 @@ function buildAiAssistPrompts({ prompt, currentTex, mode, task }) {
   const parts = [`Ενέργεια: ${taskLabel}`];
   if (prompt) parts.push(`Οδηγία χρήστη:\n${prompt}`);
   if (currentTex) parts.push(`Τρέχων κώδικας στον επεξεργαστή:\n${currentTex}`);
+  if (imageCount > 0) {
+    parts.push(`Συνημμένες εικόνες: ${imageCount}. Ανάλυσε προσεκτικά το περιεχόμενο των εικόνων σε συνδυασμό με την ενέργεια και την οδηγία χρήστη.`);
+  }
   return { systemInstruction, userPrompt: parts.join('\n\n') };
 }
 
@@ -461,17 +509,56 @@ app.post('/api/ai/assist', aiJsonParser, async (req, res) => {
     const mode = body.mode === 'notepad' ? 'notepad' : 'editor';
     const task = ['convert', 'solve', 'fix', 'explain', 'custom'].includes(body.task) ? body.task : 'convert';
 
-    if (!prompt && !currentTex) {
-      return res.status(400).json({ error: 'Συμπληρώστε ένα αίτημα ή γράψτε πρώτα μια έκφραση στον επεξεργαστή.' });
+    const rawImages = Array.isArray(body.images)
+      ? body.images
+      : (typeof body.imageBase64 === 'string' && body.imageBase64.trim()
+          ? [{ imageBase64: body.imageBase64, mimeType: body.mimeType }]
+          : []);
+
+    if (rawImages.length > MAX_AI_IMAGES) {
+      return res.status(400).json({ error: `Επιτρέπονται έως ${MAX_AI_IMAGES} εικόνες ανά αίτημα AI.` });
     }
 
-    const ai = createGeminiClient();
+    const validImages = [];
+    let totalImageBytes = 0;
+    for (const rawImg of rawImages) {
+      const checked = parseAndValidateImagePayload(rawImg, 'Βοηθό AI');
+      if (!checked.ok) {
+        return res.status(checked.status).json({ error: checked.error });
+      }
+      totalImageBytes += checked.bytes;
+      if (totalImageBytes > MAX_AI_TOTAL_IMAGE_BYTES) {
+        return res.status(413).json({ error: 'Το συνολικό μέγεθος των συνημμένων εικόνων υπερβαίνει το όριο των 16 MB.' });
+      }
+      validImages.push(checked);
+    }
+
+    if (!prompt && !currentTex && validImages.length === 0) {
+      return res.status(400).json({ error: 'Συμπληρώστε ένα αίτημα, επισυνάψτε εικόνα ή γράψτε πρώτα μια έκφραση στον επεξεργαστή.' });
+    }
+
+    const ai = createGeminiClient(req);
     const { Type } = getGenAiPkg();
-    const { systemInstruction, userPrompt } = buildAiAssistPrompts({ prompt, currentTex, mode, task });
+    const { systemInstruction, userPrompt } = buildAiAssistPrompts({
+      prompt,
+      currentTex,
+      mode,
+      task,
+      imageCount: validImages.length,
+    });
+
+    const contents = validImages.length > 0
+      ? {
+          parts: [
+            ...validImages.map(img => ({ inlineData: { mimeType: img.mimeType, data: img.data } })),
+            { text: userPrompt },
+          ],
+        }
+      : userPrompt;
 
     const response = await ai.models.generateContent({
       model: AI_MODEL,
-      contents: userPrompt,
+      contents,
       config: {
         systemInstruction,
         responseMimeType: 'application/json',
@@ -513,32 +600,15 @@ app.post('/api/ai/ocr', aiJsonParser, async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const mode = body.mode === 'notepad' ? 'notepad' : 'editor';
     const hint = typeof body.hint === 'string' ? body.hint.trim().slice(0, 500) : '';
-    let mimeType = typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : '';
-    let base64Raw = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
-
-    const dataUrlMatch = base64Raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
-    if (dataUrlMatch) {
-      if (!mimeType) mimeType = dataUrlMatch[1].toLowerCase();
-      base64Raw = dataUrlMatch[2].trim();
+    const checked = parseAndValidateImagePayload({
+      imageBase64: body.imageBase64,
+      mimeType: body.mimeType,
+    }, 'OCR');
+    if (!checked.ok) {
+      return res.status(checked.status).json({ error: checked.error });
     }
 
-    if (!ALLOWED_OCR_MIMES.has(mimeType)) {
-      return res.status(415).json({ error: 'Μη υποστηριζόμενος τύπος εικόνας για OCR (επιτρέπονται PNG, JPEG, WebP, GIF).' });
-    }
-    if (!base64Raw || !/^[A-Za-z0-9+/=]+$/.test(base64Raw.replace(/\s+/g, ''))) {
-      return res.status(400).json({ error: 'Δεν ελήφθη έγκυρο αρχείο εικόνας για σάρωση OCR.' });
-    }
-
-    const cleanBase64 = base64Raw.replace(/\s+/g, '');
-    const decodedBytes = Buffer.byteLength(cleanBase64, 'base64');
-    if (decodedBytes <= 0) {
-      return res.status(400).json({ error: 'Η εικόνα είναι κενή.' });
-    }
-    if (decodedBytes > MAX_OCR_IMAGE_BYTES) {
-      return res.status(413).json({ error: 'Η εικόνα υπερβαίνει το όριο των 10 MB για OCR.' });
-    }
-
-    const ai = createGeminiClient();
+    const ai = createGeminiClient(req);
     const { Type } = getGenAiPkg();
     const { systemInstruction, userPrompt } = buildOcrPrompts({ mode, hint });
 
@@ -546,7 +616,7 @@ app.post('/api/ai/ocr', aiJsonParser, async (req, res) => {
       model: AI_MODEL,
       contents: {
         parts: [
-          { inlineData: { mimeType, data: cleanBase64 } },
+          { inlineData: { mimeType: checked.mimeType, data: checked.data } },
           { text: userPrompt },
         ],
       },
@@ -587,9 +657,384 @@ app.post('/api/ai/ocr', aiJsonParser, async (req, res) => {
 
 app.use('/api/ai', (err, _req, res, next) => {
   if (err && err.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Το αίτημα υπερβαίνει το όριο μεγέθους (15 MB).' });
+    return res.status(413).json({ error: 'Το αίτημα υπερβαίνει το όριο μεγέθους (25 MB).' });
   }
   return next(err);
+});
+
+
+function serializeInlineJson(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+
+function setCrossOriginAssetHeaders(_req, res, next) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+}
+
+function buildBookmarkletScript(fallbackOrigin) {
+  const safeOrigin = serializeInlineJson(fallbackOrigin || '');
+  return `(() => {
+  'use strict';
+  const scriptEl = document.currentScript;
+  let BASE_ORIGIN = ${safeOrigin};
+  try {
+    if (scriptEl && scriptEl.src) {
+      BASE_ORIGIN = new URL(scriptEl.src, window.location.href).origin;
+    }
+  } catch (e) {}
+  if (!BASE_ORIGIN) return;
+
+  if (typeof window.__mgBmTogglePanel === 'function') {
+    window.__mgBmTogglePanel();
+    return;
+  }
+
+  let shellFrame = null;
+  let activeTargetWin = window;
+  let pillBtn = null;
+
+  function parseLsVal(raw) {
+    if (raw === null || raw === undefined) return undefined;
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    if (/^-?\\d+(?:\\.\\d+)?$/.test(raw)) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+    if ((raw.startsWith('{') && raw.endsWith('}')) || (raw.startsWith('[') && raw.endsWith(']')) || (raw.startsWith('"') && raw.endsWith('"'))) {
+      try { return JSON.parse(raw); } catch (e) {}
+    }
+    return raw;
+  }
+
+  function installRuntimeBridge(win) {
+    if (!win) return;
+    win.__mathglassVirtualUrl = win.location.href;
+    win.__mathglassInlineRuntime = {
+      getURL(relPath) {
+        return BASE_ORIGIN + '/' + String(relPath || '').replace(/^\\/+/, '');
+      },
+      storageGet(keys) {
+        const list = Array.isArray(keys) ? keys : (typeof keys === 'string' ? [keys] : []);
+        const out = {};
+        for (let i = 0; i < list.length; i++) {
+          const k = list[i];
+          try {
+            const v = win.localStorage.getItem(k);
+            if (v !== null) out[k] = parseLsVal(v);
+          } catch (e) {}
+        }
+        return Promise.resolve(out);
+      },
+      storageSet(obj) {
+        if (obj && typeof obj === 'object') {
+          for (const [k, val] of Object.entries(obj)) {
+            try {
+              if (val === null || val === undefined) win.localStorage.removeItem(k);
+              else win.localStorage.setItem(k, typeof val === 'object' ? JSON.stringify(val) : String(val));
+            } catch (e) {}
+          }
+        }
+        return Promise.resolve(true);
+      },
+    };
+  }
+
+  function isTargetOverrideUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl, 'https://www.mathematica.gr');
+      if (u.protocol !== 'https:' || u.hostname !== 'www.mathematica.gr') return false;
+      if (u.pathname === '/forum/' && u.search === '') return true;
+      if (u.pathname === '/forum/viewtopic.php') {
+        return ['p', 't', 'f'].some(k => u.searchParams.has(k) && String(u.searchParams.get(k) || '').trim().length > 0);
+      }
+      if (u.pathname === '/forum/posting.php') {
+        return u.searchParams.has('mode') && String(u.searchParams.get('mode') || '').trim().length > 0;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function isTargetReplyUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl, 'https://www.mathematica.gr');
+      return (
+        u.protocol === 'https:' &&
+        u.hostname === 'www.mathematica.gr' &&
+        u.pathname === '/forum/posting.php' &&
+        u.searchParams.has('mode') &&
+        String(u.searchParams.get('mode') || '').trim().length > 0
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function injectCss(doc, relPath, id, extraAttr) {
+    if (!doc || !doc.createElement) return;
+    if (id && doc.getElementById(id)) return;
+    const link = doc.createElement('link');
+    if (id) link.id = id;
+    if (extraAttr) link.setAttribute(extraAttr, '1');
+    link.rel = 'stylesheet';
+    link.crossOrigin = 'anonymous';
+    link.href = BASE_ORIGIN + '/' + relPath;
+    (doc.head || doc.documentElement).appendChild(link);
+  }
+
+  function injectScript(doc, relPath, extraAttr) {
+    return new Promise(resolve => {
+      if (!doc || !doc.createElement) return resolve(false);
+      const s = doc.createElement('script');
+      if (extraAttr) s.setAttribute(extraAttr, '1');
+      s.src = BASE_ORIGIN + '/' + relPath;
+      s.async = false;
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      (doc.head || doc.documentElement).appendChild(s);
+    });
+  }
+
+  function showToast(msg) {
+    try {
+      const topDoc = window.top.document;
+      const old = topDoc.getElementById('mg-bm-toast');
+      if (old) old.remove();
+      const t = topDoc.createElement('div');
+      t.id = 'mg-bm-toast';
+      t.style.cssText = 'position:fixed;bottom:64px;right:18px;z-index:2147483647;padding:10px 15px;border-radius:12px;background:#1f222a;color:#f1f4f9;border:1px solid #8b7bff;font:600 12.5px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,0.42);transition:opacity 0.25s ease;';
+      t.textContent = msg;
+      (topDoc.body || topDoc.documentElement).appendChild(t);
+      setTimeout(() => {
+        t.style.opacity = '0';
+        setTimeout(() => t.remove(), 300);
+      }, 3600);
+    } catch (e) {}
+  }
+
+  function ensureCornerPill() {
+    if (pillBtn && window.document.body && window.document.body.contains(pillBtn)) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'mg-bm-launcher';
+    b.title = 'Εναλλαγή αιωρούμενου πίνακα MathGlass';
+    b.textContent = 'Σ MathGlass';
+    b.style.cssText = 'position:fixed;bottom:16px;right:18px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(139,123,255,0.55);background:rgba(23,25,35,0.92);color:#fff;font:600 13px/1 system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.38);backdrop-filter:blur(8px);';
+    b.addEventListener('click', () => {
+      void toggleFloatingPanel();
+    });
+    (document.body || document.documentElement).appendChild(b);
+    pillBtn = b;
+  }
+
+  async function toggleFloatingPanel() {
+    const win = window;
+    const doc = win.document;
+    if (!doc) return;
+    installRuntimeBridge(win);
+    await injectScript(doc, 'js/content/floating-panel.js');
+  }
+
+  function openInPersistentShell(targetUrl) {
+    if (!shellFrame) {
+      shellFrame = document.createElement('iframe');
+      shellFrame.id = 'mg-bm-shell-frame';
+      shellFrame.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:#fff;z-index:2147483000;';
+      shellFrame.addEventListener('load', () => {
+        let fw = null;
+        let fd = null;
+        try {
+          fw = shellFrame.contentWindow;
+          fd = shellFrame.contentDocument;
+        } catch (e) {}
+        if (!fw || !fd || !fd.documentElement) {
+          window.location.href = targetUrl;
+          return;
+        }
+        activeTargetWin = fw;
+        try {
+          if (fd.title) document.title = fd.title;
+          if (fw.location?.href && fw.location.href !== 'about:blank') {
+            window.history.replaceState({ mgShell: fw.location.href }, '', fw.location.href);
+          }
+        } catch (e) {}
+        void enhanceWindow(fw);
+      });
+      document.documentElement.style.overflow = 'hidden';
+      if (document.body) {
+        document.body.style.overflow = 'hidden';
+        document.body.appendChild(shellFrame);
+      } else {
+        document.documentElement.appendChild(shellFrame);
+      }
+      ensureCornerPill();
+    }
+    try {
+      window.history.pushState({ mgShell: targetUrl }, '', targetUrl);
+    } catch (e) {}
+    shellFrame.src = targetUrl;
+  }
+
+  function hookShellNavigation(win) {
+    const doc = win.document;
+    if (!doc || win.__mgBmNavHooked) return;
+    win.__mgBmNavHooked = true;
+    doc.addEventListener('click', e => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      let el = e.target;
+      while (el && el.tagName !== 'A' && el.tagName !== 'AREA') el = el.parentElement;
+      if (!el) return;
+      const rawHref = el.getAttribute('href');
+      if (!rawHref) return;
+      const trimmed = rawHref.trim();
+      if (!trimmed || trimmed.startsWith('#') || /^(?:javascript:|mailto:|tel:)/i.test(trimmed)) return;
+      const targetAttr = (el.getAttribute('target') || '').trim().toLowerCase();
+      if (targetAttr && targetAttr !== '_self') return;
+      if (el.hasAttribute('download')) return;
+      let abs;
+      try {
+        abs = new URL(trimmed, win.location.href);
+      } catch {
+        return;
+      }
+      if (abs.origin !== window.location.origin) return;
+      if (/mode=logout|\\/download\\/file\\.php/i.test(abs.href)) return;
+      if (abs.href.split('#')[0] === win.location.href.split('#')[0] && abs.hash) return;
+      e.preventDefault();
+      if (shellFrame && win !== window) {
+        shellFrame.src = abs.href;
+      } else {
+        openInPersistentShell(abs.href);
+      }
+    }, true);
+  }
+
+  async function enhanceWindow(win) {
+    if (!win) return;
+    let doc;
+    try {
+      doc = win.document;
+    } catch {
+      return;
+    }
+    if (!doc || !doc.documentElement) return;
+    if (win.__mgBmEnhancedDoc === doc) return;
+    win.__mgBmEnhancedDoc = doc;
+
+    installRuntimeBridge(win);
+    hookShellNavigation(win);
+
+    if (win !== window && !win.__mgBmKeyHooked) {
+      win.__mgBmKeyHooked = true;
+      win.addEventListener('keydown', e => {
+        if (!e.altKey && (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyY') {
+          e.preventDefault();
+          e.stopPropagation();
+          void toggleFloatingPanel();
+        }
+      }, true);
+    }
+
+    const url = win.location.href;
+    const isOverride = isTargetOverrideUrl(url);
+    const isReply = isTargetReplyUrl(url);
+
+    if (isOverride) {
+      let ovEnabled = true;
+      let eng = 'cm';
+      let fb = 'none';
+      try {
+        if (win.localStorage.getItem('latex_forum_override_enabled') === 'false' || win.localStorage.getItem('mg_forum_override_enabled') === '0') {
+          ovEnabled = false;
+        }
+        const savedEng = win.localStorage.getItem('latex_math_engine');
+        if (savedEng === 'latex' || savedEng === 'classic' || savedEng === 'katex' || savedEng === 'cm' || savedEng === 'busytex') {
+          eng = savedEng;
+        }
+        const savedFb = win.localStorage.getItem('latex_busytex_fallback_engine');
+        if (savedFb === 'none' || savedFb === 'latex' || savedFb === 'classic' || savedFb === 'katex' || savedFb === 'cm') {
+          fb = savedFb;
+        }
+      } catch (e) {}
+
+      win.__mathglassOverrideEnabled = ovEnabled;
+      win.__mathglassOverrideEngine = eng;
+      win.__mathglassOverrideBusytexFallback = fb;
+
+      win.__mgEnsureForumOverride = () => {
+        if (win.__mgForumOverrideLoadPromise) return win.__mgForumOverrideLoadPromise;
+        win.__mgForumOverrideLoadPromise = (async () => {
+          if (!win.__mathglassKatex) {
+            const prevKatex = win.katex;
+            await injectScript(doc, 'lib/katex/katex.min.js', 'data-mg-katex');
+            if (win.katex && !win.katex.__mathglassBlocked && typeof win.katex.renderToString === 'function') {
+              win.__mathglassKatex = win.katex;
+            } else if (prevKatex && !prevKatex.__mathglassBlocked && typeof prevKatex.renderToString === 'function') {
+              win.__mathglassKatex = prevKatex;
+            }
+          }
+          await injectScript(doc, 'js/content/mathematica-katex-blocker.js');
+          injectCss(doc, 'css/mathematica-latex-override.css', 'mg-override-css');
+          injectCss(doc, 'lib/katex/katex.min.css', 'mg-katex-css', 'data-mg-katex');
+          await injectScript(doc, 'js/content/mathematica-mathjax-config.js');
+          await injectScript(doc, 'lib/mathjax/tex-svg-full.js');
+          await injectScript(doc, 'lib/mathjax-cm/tex-svg-cm.js');
+          await injectScript(doc, 'js/content/mathematica-latex-override.js');
+          return true;
+        })();
+        return win.__mgForumOverrideLoadPromise;
+      };
+
+      if (ovEnabled) {
+        await win.__mgEnsureForumOverride();
+      }
+    }
+
+    if (isReply) {
+      injectCss(doc, 'css/inline-mathematica.css', 'mg-bm-inline-css');
+      await injectScript(doc, 'js/content/mathematica-inline.js');
+    }
+
+    ensureCornerPill();
+    if (win === window) {
+      showToast(isReply
+        ? '✓ MathGlass Inline + Μαθηματικοί τύποι ενεργοποιήθηκαν!'
+        : '✓ Το MathGlass ενεργοποιήθηκε στο φόρουμ (μένει ενεργό όσο πλοηγείστε)!');
+    }
+  }
+
+  window.addEventListener('popstate', e => {
+    if (shellFrame && e.state && typeof e.state.mgShell === 'string') {
+      shellFrame.src = e.state.mgShell;
+    }
+  });
+
+  window.__mgBmGetTargetWindow = () => activeTargetWin || window;
+  window.__mgBmTogglePanel = toggleFloatingPanel;
+  window.__mgBmBoot = toggleFloatingPanel;
+  void enhanceWindow(window);
+})();`;
+}
+
+app.get('/api/bookmarklet.js', (req, res) => {
+  const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+  const fallbackOrigin = host ? `${proto}://${host}` : '';
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(buildBookmarkletScript(fallbackOrigin));
 });
 
 app.use('/api', (_req, res) => {
@@ -601,11 +1046,12 @@ app.get(['/', '/index.html'], (_req, res) => {
 });
 
 for (const [routePath, fileName] of PUBLIC_ROOT_FILES.entries()) {
-  app.get(routePath, (_req, res) => {
+  app.get(routePath, setCrossOriginAssetHeaders, (_req, res) => {
     res.sendFile(path.join(ROOT_DIR, fileName));
   });
 }
 
+app.use('/assets', setCrossOriginAssetHeaders);
 app.use('/assets', express.static(ASSETS_DIR, {
   index: false,
   etag: true,
@@ -617,7 +1063,7 @@ app.use('/assets', (_req, res) => {
 });
 
 for (const dirName of PUBLIC_STATIC_DIRS) {
-  app.use(`/${dirName}`, express.static(path.join(ROOT_DIR, dirName), {
+  app.use(`/${dirName}`, setCrossOriginAssetHeaders, express.static(path.join(ROOT_DIR, dirName), {
     index: false,
     etag: false,
     lastModified: false,
@@ -631,7 +1077,8 @@ app.use((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return res.status(405).json({ error: 'Method not allowed.' });
   }
-  const ext = path.extname(req.path || '').toLowerCase();
+  const reqPath = req.path || '/';
+  const ext = path.extname(reqPath).toLowerCase();
   if (ext && ext !== '.html') {
     return res.status(404).end();
   }
@@ -671,4 +1118,6 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app };
+module.exports = {
+  app,
+};

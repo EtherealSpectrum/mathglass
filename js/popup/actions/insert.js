@@ -79,7 +79,16 @@ export async function insertTextToPage(code, btn) {
   }
 
   try {
-    if (!api?.runtime?.sendMessage) throw new Error('no-runtime');
+    if (!api?.runtime?.sendMessage) {
+      if (typeof window !== 'undefined' && window.parent !== window) {
+        const hostResult = await insertViaInlineParent(code);
+        if (hostResult?.success) {
+          feedback(btn, 'Εισήχθη!', '#4caf50');
+          return;
+        }
+      }
+      throw new Error('no-runtime');
+    }
     const r = await api.runtime.sendMessage({ action: MSG.INSERT_INTO_PAGE, code });
     r?.success
       ? feedback(btn, 'Εισήχθη!', '#4caf50')

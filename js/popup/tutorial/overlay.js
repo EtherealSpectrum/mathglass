@@ -50,6 +50,7 @@ export function createTutorialOverlay() {
   cardEl.className = 'mg-tut-card';
 
   overlayEl.append(backdropEl, spotlightEl, cardEl);
+  overlayEl.addEventListener('click', e => e?.stopPropagation?.());
   document.body.appendChild(overlayEl);
   return { overlayEl, backdropEl, spotlightEl, cardEl };
 }
@@ -188,8 +189,12 @@ export function renderStepCardHtml(cardEl, step, idx, total, { isOnboardingStep 
     </div>
   `;
 
-  $('#mg-tut-close-x')?.addEventListener('click', () => onClose(true));
-  $('#mg-tut-skip')?.addEventListener('click', () => onClose(true));
-  $('#mg-tut-prev')?.addEventListener('click', onPrev);
-  $('#mg-tut-next')?.addEventListener('click', () => onNext(isLast));
+  const stopAnd = fn => e => {
+    e?.stopPropagation?.();
+    fn();
+  };
+  $('#mg-tut-close-x')?.addEventListener('click', stopAnd(() => onClose(true)));
+  $('#mg-tut-skip')?.addEventListener('click', stopAnd(() => onClose(true)));
+  $('#mg-tut-prev')?.addEventListener('click', stopAnd(onPrev));
+  $('#mg-tut-next')?.addEventListener('click', stopAnd(() => onNext(isLast)));
 }

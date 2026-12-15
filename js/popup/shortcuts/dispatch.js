@@ -1,4 +1,4 @@
-import { $, isWebAppMode, isMobileAppMode } from '../../core/dom.js';
+import { $, isWebAppMode, isMobileAppMode, isFloatingPanelMode } from '../../core/dom.js';
 import {
   state,
   isThemeLocked,
@@ -70,7 +70,7 @@ export function handleCtrlShortcuts(e, isFromHost, inNotepad, isNpFocused, sched
   const keyLower = typeof e.key === 'string' ? e.key.toLowerCase() : '';
   if (e.shiftKey && !e.repeat && (e.code === 'KeyY' || keyLower === 'y' || keyLower === 'υ')) {
     const isInline = document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
-    const isExt = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
+    const isExt = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:' || isFloatingPanelMode();
     if (isExt) {
       if (!isFromHost) e.preventDefault?.();
       if (!isInline && window.parent !== window) {
@@ -354,7 +354,8 @@ export function handleAltShortcuts(e, isFromHost, inNotepad, scheduleEditorFocus
         (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform())) ||
         (typeof location !== 'undefined' && (location.protocol === 'capacitor:' || /[?&]mode=mobile\b/.test(location.search)))
       );
-      if (!isDesktopWin && !isMobileApp) {
+      const isWebApp = isWebAppMode();
+      if (!isDesktopWin && !isMobileApp && !isWebApp) {
         return false;
       }
       if (!isFromHost) e.preventDefault?.();

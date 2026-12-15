@@ -154,6 +154,7 @@ test('Alt+Enter and AltGr+Enter fullscreen detection works cleanly and excludes 
 test('Desktop and mobile bundles stay synced with root web files and built-in music assets', () => {
   for (const rel of [
     'popup.html',
+    'ai-ocr-guide.html',
     'busytex-runner.html',
     'THIRD-PARTY-LICENSES.txt',
     'assets/music/leberch-ambient-music.mp3',
@@ -167,9 +168,11 @@ test('Desktop and mobile bundles stay synced with root web files and built-in mu
     'css/export-preview.css',
     'css/ambient-music.css',
     'css/wallpaper.css',
+    'js/ai-ocr-guide.js',
     'js/core/constants.js',
     'js/core/media-store.js',
     'js/content/floating-panel.js',
+    'js/popup/ai-ocr/index.js',
     'js/popup/main.js',
     'js/popup/bridge.js',
     'js/popup/music/index.js',

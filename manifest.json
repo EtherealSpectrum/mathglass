@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MathGlass — Επεξεργαστής LaTeX & phpBB",
-  "version": "4.0.2",
-  "version_name": "4.0.2",
+  "version": "4.0.4",
+  "version_name": "4.0.4",
   "description": "Σύνταξη εξισώσεων LaTeX & σημειωματάριο phpBB με ζωντανή προεπισκόπηση, εφέ θολώματος, αυτόματο $, αυτόματα άγκιστρα & εξαγωγή PNG/PDF.",
   "action": {
     "default_title": "Άνοιγμα/Κλείσιμο MathGlass",
@@ -31,7 +31,8 @@
     "sidePanel",
     "storage",
     "clipboardWrite",
-    "offscreen"
+    "offscreen",
+    "cookies"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -67,6 +68,18 @@
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.run.app/*",
+        "https://*.ai.studio/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "js/content/web-mode-bridge.js"
+      ],
+      "run_at": "document_start"
     },
     {
       "matches": [

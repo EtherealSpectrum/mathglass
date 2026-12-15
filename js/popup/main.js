@@ -1,4 +1,4 @@
-import { $, isAiOcrSupported, isWebAppMode } from '../core/dom.js';
+import { $, isAiOcrSupported, isWebAppMode, isFloatingPanelMode } from '../core/dom.js';
 import { KEYS } from '../core/constants.js';
 import { mirrorGet } from '../core/storage.js';
 import { bindDesktopBridge } from '../desktop/index.js';
@@ -62,6 +62,10 @@ function mountStandaloneHeaderIfNeeded() {
   if (isExtensionContext) {
     document.documentElement.setAttribute('data-extension', 'true');
   }
+  const isFloatingPanel = isFloatingPanelMode();
+  if (isFloatingPanel) {
+    document.documentElement.setAttribute('data-floating-panel', 'true');
+  }
   const isWebApp = isWebAppMode();
   if (isWebApp) {
     document.documentElement.setAttribute('data-web-app', 'true');
@@ -93,16 +97,20 @@ function mountStandaloneHeaderIfNeeded() {
 
   if (isInline && window.parent !== window) return;
 
-  if (window.parent !== window && !isDesktop && isExtensionContext) return;
+  if (window.parent !== window && !isDesktop && (isExtensionContext || isFloatingPanel)) return;
   if (document.querySelector('.standalone-header')) return;
   const bar = document.createElement('div');
   bar.className = 'standalone-header';
 
-  const forumBtnHtml = ((isDesktop || isMobile) && !isInline && !isExtensionContext)
-    ? `<button class="preview-toggle" id="forum-open-btn" type="button" aria-label="Λειτουργία Web (mathematica.gr)" title="Λειτουργία Web — mathematica.gr (Alt+W)">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+  const forumBtnHtml = (isWebApp && !isInline && !isExtensionContext)
+    ? `<button class="preview-toggle" id="forum-open-btn" type="button" aria-label="Μαγικός Σελιδοδείκτης — mathematica.gr" title="Μαγικός Σελιδοδείκτης — MathGlass στο mathematica.gr (Alt+W)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path><path d="M12 7v4"></path><path d="M10 9h4"></path></svg>
       </button>`
-    : '';
+    : (((isDesktop || isMobile) && !isInline && !isExtensionContext)
+      ? `<button class="preview-toggle" id="forum-open-btn" type="button" aria-label="Λειτουργία Web (mathematica.gr)" title="Λειτουργία Web — mathematica.gr (Alt+W)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+        </button>`
+      : '');
 
   const desktopBtnsHtml = isDesktop
     ? `<span class="standalone-win-sep" aria-hidden="true"></span>
@@ -288,7 +296,7 @@ function mountStandaloneHeaderIfNeeded() {
     updater.init(ac);
     ambientMusic.init(ac);
     wallpaper.init(ac);
-    if (window.mathglassDesktop?.isDesktop || isMobileAppContext()) {
+    if (window.mathglassDesktop?.isDesktop || isMobileAppContext() || isWebAppMode()) {
       initWebBrowser(ac);
     }
     await onboarding.init(ac, () => window.__focusActiveEditor?.());

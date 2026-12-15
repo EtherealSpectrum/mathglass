@@ -1,4 +1,4 @@
-import { $, on } from '../../core/dom.js';
+import { $, on, isFloatingPanelMode } from '../../core/dom.js';
 import { LIMITS } from '../../core/constants.js';
 import { state, setSize } from '../settings/index.js';
 import * as toolbar from '../toolbar/index.js';
@@ -185,7 +185,7 @@ function handleShortcutEvent(e, isFromHost = false) {
   const isAltEnterFullscreen = isAltEnterShortcut(e, altGrHeld);
   const isF11Fullscreen = e.key === 'F11' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   if (isF11Fullscreen || isAltEnterFullscreen) {
-    const isExtCtx = typeof location !== 'undefined' && (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:');
+    const isExtCtx = (typeof location !== 'undefined' && (location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:')) || isFloatingPanelMode();
     if (window.mathglassDesktop?.isDesktop) {
       if (!isFromHost) e.preventDefault?.();
       window.mathglassDesktop.winAction('fullscreen');
@@ -246,7 +246,14 @@ export function init(ac) {
   try { window.focus(); } catch { }
   scheduleEditorFocus(false);
   if (window.parent !== window) {
-    try { window.parent.postMessage({ type: 'latex-panel-ready' }, '*'); } catch { }
+    try {
+      window.parent.postMessage({
+        type: 'latex-panel-ready',
+        mathEngine: state.mathEngine,
+        busytexFallbackEngine: state.busytexFallbackEngine,
+        forumOverrideEnabled: state.forumOverrideEnabled,
+      }, '*');
+    } catch { }
   }
 
   on(window, 'keydown', e => {

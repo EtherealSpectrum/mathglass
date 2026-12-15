@@ -702,14 +702,16 @@ test('v3.8.0 requirements: dual engine harmony, source code popup, Chrome web mo
   assert.ok(overrideCode.includes('mg-source-popup'));
 
   const webBrowserSrc = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'web-browser.js'), 'utf8');
-  assert.ok(webBrowserSrc.includes('KEYS.forumLastUrl') && webBrowserSrc.includes('mg-web-new-tab'));
+  assert.ok(webBrowserSrc.includes('buildBookmarkletHref') && webBrowserSrc.includes('mg-bm-drag-btn'));
 
   const dispatchSrc = fs.readFileSync(path.join(ROOT, 'js', 'popup', 'shortcuts', 'dispatch.js'), 'utf8');
   assert.ok(dispatchSrc.includes("case 'KeyW':"));
 
   const { getAllStepDefinitions } = await import('../js/popup/tutorial/steps.js');
   const webSteps = getAllStepDefinitions({ isDesktop: false, isMobile: false });
-  assert.equal(webSteps.some(s => s.id === 'header-web-globe'), false);
+  assert.ok(webSteps.some(s => s.id === 'header-web-globe' && s.targets?.includes('#forum-open-btn')));
+  const extSteps = getAllStepDefinitions({ isDesktop: false, isMobile: false, isExtension: true });
+  assert.equal(extSteps.some(s => s.id === 'header-web-globe'), false);
   const desktopSteps = getAllStepDefinitions({ isDesktop: true, isMobile: false });
   assert.ok(desktopSteps.some(s => s.id === 'header-web-globe' && s.targets?.includes('#forum-open-btn')));
   const mobileSteps = getAllStepDefinitions({ isDesktop: false, isMobile: true });

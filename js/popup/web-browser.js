@@ -1,30 +1,17 @@
-import { KEYS, DEFAULTS } from '../core/constants.js';
+import { DEFAULTS } from '../core/constants.js';
 import { $, on } from '../core/dom.js';
-import { get, set, mirrorGet } from '../core/storage.js';
 
 const DEFAULT_FORUM_URL = DEFAULTS.forumLastUrl || 'https://www.mathematica.gr/forum/';
 
 let overlayEl = null;
-let tabsEl = null;
-let viewportEl = null;
-let urlInputEl = null;
-let secIconEl = null;
-let backBtnEl = null;
-let fwdBtnEl = null;
-let reloadBtnEl = null;
-let menuEl = null;
-let newTabViewEl = null;
-let externalBannerEl = null;
-
+let cardEl = null;
+let dragBtnEl = null;
+let copyBtnEl = null;
+let codeInputEl = null;
+let statusNoteEl = null;
+let forumLinkEl = null;
 let webOpen = false;
-let tabs = [];
-let activeTabId = null;
-let nextTabSeq = 1;
-
-function isBlankUrl(url) {
-  const s = String(url || '').trim().toLowerCase();
-  return !s || s === 'about:blank';
-}
+let statusTimer = null;
 
 export function normalizeWebUrl(rawUrl, fallback = 'about:blank') {
   const s = String(rawUrl || '').trim();
@@ -40,365 +27,233 @@ export function normalizeWebUrl(rawUrl, fallback = 'about:blank') {
   return fallback;
 }
 
-function getTabTitleFromUrl(url) {
-  if (isBlankUrl(url)) return 'Νέα καρτέλα';
+export function isTargetForumOverrideUrl(rawUrl) {
   try {
-    const u = new URL(url);
-    return u.hostname.replace(/^www\./, '') + (u.pathname !== '/' ? u.pathname : '');
+    const u = new URL(rawUrl, 'https://www.mathematica.gr');
+    if (u.protocol !== 'https:' || u.hostname !== 'www.mathematica.gr') return false;
+    if (u.pathname === '/forum/' && u.search === '') return true;
+    if (u.pathname === '/forum/viewtopic.php') {
+      return ['p', 't', 'f'].some(
+        k => u.searchParams.has(k) && String(u.searchParams.get(k) || '').trim().length > 0
+      );
+    }
+    if (u.pathname === '/forum/posting.php') {
+      return u.searchParams.has('mode') && String(u.searchParams.get('mode') || '').trim().length > 0;
+    }
+    return false;
   } catch {
-    return url;
+    return false;
   }
 }
 
-async function readSavedLastUrl() {
-  const cached = mirrorGet(KEYS.forumLastUrl);
-  if (typeof cached === 'string' && /^https?:\/\//i.test(cached)) return cached;
+export function isTargetForumReplyUrl(rawUrl) {
   try {
-    const stored = await get([KEYS.forumLastUrl]);
-    const val = stored?.[KEYS.forumLastUrl];
-    if (typeof val === 'string' && /^https?:\/\//i.test(val)) return val;
-  } catch { }
-  return DEFAULT_FORUM_URL;
-}
-
-function persistLastUrl(url) {
-  if (isBlankUrl(url) || !/^https?:\/\//i.test(url)) return;
-  set(KEYS.forumLastUrl, url);
-}
-
-function openExternalTab(url) {
-  const target = isBlankUrl(url) ? DEFAULT_FORUM_URL : url;
-  const tabsApi = (typeof browser !== 'undefined' && browser.tabs?.create)
-    ? browser.tabs
-    : (typeof chrome !== 'undefined' && chrome.tabs?.create ? chrome.tabs : null);
-  if (tabsApi) {
-    try { tabsApi.create({ url: target }); return; } catch { }
-  }
-  const link = document.createElement('a');
-  link.href = target;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.click();
-}
-
-function getActiveTab() {
-  return tabs.find(t => t.id === activeTabId) || null;
-}
-
-function renderTabsUi() {
-  if (!tabsEl) return;
-  const frag = document.createDocumentFragment();
-  for (const tab of tabs) {
-    const btn = document.createElement('div');
-    btn.className = 'mg-chrome-tab' + (tab.id === activeTabId ? ' active' : '');
-    btn.setAttribute('role', 'tab');
-    btn.setAttribute('aria-selected', String(tab.id === activeTabId));
-    btn.title = tab.title || getTabTitleFromUrl(tab.url);
-
-    const label = document.createElement('span');
-    label.className = 'mg-chrome-tab-title';
-    label.textContent = tab.title || getTabTitleFromUrl(tab.url);
-
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'mg-chrome-tab-close';
-    closeBtn.title = 'Κλείσιμο καρτέλας';
-    closeBtn.setAttribute('aria-label', 'Κλείσιμο καρτέλας');
-    closeBtn.innerHTML = '&times;';
-    closeBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      closeTab(tab.id);
-    });
-
-    btn.addEventListener('click', () => activateTab(tab.id));
-    btn.append(label, closeBtn);
-    frag.appendChild(btn);
-  }
-  tabsEl.replaceChildren(frag);
-}
-
-function syncNavControls() {
-  const tab = getActiveTab();
-  const curUrl = tab ? tab.url : 'about:blank';
-  const blank = isBlankUrl(curUrl);
-  if (backBtnEl) backBtnEl.disabled = !tab || tab.historyIndex <= 0;
-  if (fwdBtnEl) fwdBtnEl.disabled = !tab || tab.historyIndex >= tab.history.length - 1;
-  if (reloadBtnEl) reloadBtnEl.disabled = !tab;
-  if (urlInputEl && document.activeElement !== urlInputEl) {
-    urlInputEl.value = blank ? '' : curUrl;
-  }
-  if (secIconEl) {
-    const isHttps = /^https:\/\//i.test(curUrl);
-    secIconEl.classList.toggle('is-https', isHttps);
-    secIconEl.title = isHttps ? 'Ασφαλής σύνδεση HTTPS' : (blank ? 'Νέα καρτέλα' : 'Σύνδεση Web');
-  }
-  if (newTabViewEl) {
-    newTabViewEl.classList.toggle('active', blank);
-  }
-  if (externalBannerEl) {
-    externalBannerEl.style.display = blank ? 'none' : 'flex';
-  }
-  for (const t of tabs) {
-    t.iframe?.classList.toggle('active', t.id === activeTabId && !isBlankUrl(t.url));
+    const u = new URL(rawUrl, 'https://www.mathematica.gr');
+    return (
+      u.protocol === 'https:' &&
+      u.hostname === 'www.mathematica.gr' &&
+      u.pathname === '/forum/posting.php' &&
+      u.searchParams.has('mode') &&
+      String(u.searchParams.get('mode') || '').trim().length > 0
+    );
+  } catch {
+    return false;
   }
 }
 
-function navigateTab(tab, rawUrl, { pushHistory = true } = {}) {
-  if (!tab) return;
-  const nextUrl = normalizeWebUrl(rawUrl, DEFAULT_FORUM_URL);
-  if (pushHistory) {
-    if (tab.historyIndex < tab.history.length - 1) {
-      tab.history = tab.history.slice(0, tab.historyIndex + 1);
-    }
-    if (tab.history[tab.history.length - 1] !== nextUrl) {
-      tab.history.push(nextUrl);
-      tab.historyIndex = tab.history.length - 1;
-    }
-  }
-  tab.url = nextUrl;
-  tab.title = getTabTitleFromUrl(nextUrl);
-
-  if (tab.iframe) {
-    if (isBlankUrl(nextUrl)) {
-      tab.iframe.src = 'about:blank';
-    } else {
-      tab.iframe.src = nextUrl;
-      persistLastUrl(nextUrl);
-    }
-  }
-  renderTabsUi();
-  syncNavControls();
+export function buildBookmarkletHref() {
+  const origin = (typeof location !== 'undefined' && location.origin) ? location.origin : '';
+  const loaderUrl = JSON.stringify(`${origin}/api/bookmarklet.js`);
+  return `javascript:(()=>{if(window.__mgBmBoot)return window.__mgBmBoot();var d=document,s=d.createElement('script');s.src=${loaderUrl};s.onerror=function(){var b=d.getElementById('mg-bm-err');if(b)b.remove();b=d.createElement('div');b.id='mg-bm-err';b.style.cssText='position:fixed;bottom:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 16px;border-radius:12px;background:#1f222a;color:#fff;border:1px solid #8b7bff;font:13px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45)';b.textContent='MathGlass: Αδυναμία φόρτωσης. Χρησιμοποιήστε τη δημοσιευμένη διεύθυνση (Shared URL) της εφαρμογής.';setTimeout(function(){b.remove()},7500);(d.body||d.documentElement).appendChild(b);};(d.head||d.documentElement).appendChild(s);})();`;
 }
 
-function createTab(initialUrl = 'about:blank', activate = true) {
-  ensureMounted();
-  const id = `mg-web-tab-${nextTabSeq++}`;
-  const cleanUrl = normalizeWebUrl(initialUrl, 'about:blank');
-
-  const iframe = document.createElement('iframe');
-  iframe.className = 'mg-chrome-frame';
-  iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
-  iframe.setAttribute('allow', 'clipboard-write; fullscreen');
-  iframe.src = isBlankUrl(cleanUrl) ? 'about:blank' : cleanUrl;
-
-  const tab = {
-    id,
-    url: cleanUrl,
-    title: getTabTitleFromUrl(cleanUrl),
-    history: [cleanUrl],
-    historyIndex: 0,
-    iframe,
-  };
-
-  iframe.addEventListener('load', () => {
+async function copyTextSafe(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
     try {
-      const href = iframe.contentWindow?.location?.href;
-      if (href && /^https?:\/\//i.test(href) && href !== tab.url) {
-        if (tab.historyIndex < tab.history.length - 1) {
-          tab.history = tab.history.slice(0, tab.historyIndex + 1);
-        }
-        tab.history.push(href);
-        tab.historyIndex = tab.history.length - 1;
-        tab.url = href;
-        persistLastUrl(href);
-      }
-      const docTitle = iframe.contentDocument?.title;
-      if (docTitle && docTitle.trim()) tab.title = docTitle.trim();
-      else tab.title = getTabTitleFromUrl(tab.url);
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
     } catch {
-      tab.title = getTabTitleFromUrl(tab.url);
+      return false;
     }
-    renderTabsUi();
-    if (tab.id === activeTabId) syncNavControls();
-  });
-
-  tabs.push(tab);
-  viewportEl.appendChild(iframe);
-  if (!isBlankUrl(cleanUrl)) persistLastUrl(cleanUrl);
-  if (activate) activateTab(id);
-  else renderTabsUi();
-  return tab;
+  }
 }
 
-function activateTab(tabId) {
-  const tab = tabs.find(t => t.id === tabId);
-  if (!tab) return;
-  activeTabId = tab.id;
-  if (!isBlankUrl(tab.url)) persistLastUrl(tab.url);
-  renderTabsUi();
-  syncNavControls();
+function showStatusMessage(msg, isOk = false) {
+  if (!statusNoteEl) return;
+  if (statusTimer) {
+    clearTimeout(statusTimer);
+    statusTimer = null;
+  }
+  statusNoteEl.textContent = msg;
+  statusNoteEl.classList.toggle('is-ok', Boolean(isOk));
+  statusNoteEl.classList.toggle('is-visible', Boolean(msg));
+  if (msg) {
+    statusTimer = setTimeout(() => {
+      if (statusNoteEl) {
+        statusNoteEl.textContent = '';
+        statusNoteEl.classList.remove('is-visible', 'is-ok');
+      }
+      statusTimer = null;
+    }, 4500);
+  }
 }
 
-function closeTab(tabId) {
-  const idx = tabs.findIndex(t => t.id === tabId);
-  if (idx === -1) return;
-  const [removed] = tabs.splice(idx, 1);
-  if (removed?.iframe) {
-    try { removed.iframe.src = 'about:blank'; } catch { }
-    removed.iframe.remove();
-    removed.iframe = null;
+function refreshBookmarkletPayload(targetUrl = '') {
+  const code = buildBookmarkletHref();
+  if (dragBtnEl) {
+    dragBtnEl.setAttribute('href', code);
+    dragBtnEl.setAttribute('title', 'Σ MathGlass στο Φόρουμ');
+    dragBtnEl.textContent = 'Σ MathGlass στο Φόρουμ';
   }
-  if (!tabs.length) {
-    closeWebBrowser();
-    return;
+  if (codeInputEl) codeInputEl.value = code;
+  if (forumLinkEl) {
+    const cleanDest = normalizeWebUrl(targetUrl, DEFAULT_FORUM_URL);
+    forumLinkEl.setAttribute('href', cleanDest === 'about:blank' ? DEFAULT_FORUM_URL : cleanDest);
   }
-  if (activeTabId === tabId) {
-    const nextTab = tabs[Math.min(idx, tabs.length - 1)];
-    activeTabId = nextTab.id;
-  }
-  renderTabsUi();
-  syncNavControls();
 }
 
 function ensureMounted() {
   if (overlayEl && document.body.contains(overlayEl)) return;
+
   overlayEl = document.createElement('section');
   overlayEl.id = 'mg-web-browser';
-  overlayEl.className = 'mg-chrome-browser';
-  overlayEl.setAttribute('aria-label', 'Λειτουργία Web MathGlass');
+  overlayEl.className = 'mg-bm-backdrop';
+  overlayEl.setAttribute('role', 'dialog');
+  overlayEl.setAttribute('aria-modal', 'true');
+  overlayEl.setAttribute('aria-labelledby', 'mg-bm-modal-title');
   overlayEl.setAttribute('aria-hidden', 'true');
 
   overlayEl.innerHTML = `
-    <div class="mg-chrome-topbar">
-      <div class="mg-chrome-tabstrip">
-        <button type="button" class="mg-chrome-back-app" id="mg-web-back-to-app" title="Επιστροφή στο MathGlass (Alt+W)">
-          ← MathGlass
-        </button>
-        <div class="mg-chrome-tabs" id="mg-web-tabs" role="tablist" aria-label="Καρτέλες περιήγησης"></div>
-        <button type="button" class="mg-chrome-newtab-btn" id="mg-web-new-tab" title="Νέα καρτέλα" aria-label="Νέα καρτέλα">+</button>
-      </div>
-      <div class="mg-chrome-navrow">
-        <button type="button" class="mg-chrome-nav-btn" id="mg-web-nav-back" title="Πίσω" aria-label="Πίσω">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        </button>
-        <button type="button" class="mg-chrome-nav-btn" id="mg-web-nav-fwd" title="Μπροστά" aria-label="Μπροστά">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
-        <button type="button" class="mg-chrome-nav-btn" id="mg-web-nav-reload" title="Ανανέωση" aria-label="Ανανέωση">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        </button>
-        <button type="button" class="mg-chrome-nav-btn" id="mg-web-nav-home" title="Αρχική mathematica.gr" aria-label="Αρχική">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        </button>
-        <form class="mg-chrome-omnibox" id="mg-web-omnibox-form" autocomplete="off">
-          <span class="mg-chrome-sec-icon" id="mg-web-sec-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    <div class="mg-bm-card" id="mg-bm-modal">
+      <div class="mg-bm-header">
+        <div class="mg-bm-title-wrap">
+          <span class="mg-bm-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
           </span>
-          <input type="text" class="mg-chrome-url-input" id="mg-web-url-input" placeholder="Πληκτρολογήστε διεύθυνση URL..." aria-label="Γραμμή διεύθυνσης">
-        </form>
-        <button type="button" class="mg-chrome-nav-btn" id="mg-web-more-btn" title="Περισσότερες επιλογές" aria-label="Μενού επιλογών" aria-expanded="false">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
-        </button>
-        <div class="mg-chrome-menu" id="mg-web-more-menu" role="menu">
-          <button type="button" id="mg-web-menu-newtab">Νέα καρτέλα</button>
-          <button type="button" id="mg-web-menu-ext">Άνοιγμα σε εξωτερική καρτέλα</button>
-          <button type="button" id="mg-web-menu-closetab">Κλείσιμο τρέχουσας καρτέλας</button>
-          <button type="button" id="mg-web-menu-exit">Επιστροφή στο MathGlass (Alt+W)</button>
-        </div>
-      </div>
-    </div>
-    <div class="mg-chrome-viewport" id="mg-web-viewport">
-      <div class="mg-chrome-newtab" id="mg-web-newtab-view">
-        <div class="mg-chrome-newtab-card">
-          <h3>Νέα Καρτέλα · MathGlass Web</h3>
-          <p>Πληκτρολογήστε οποιαδήποτε διεύθυνση στη γραμμή URL επάνω ή ανοίξτε απευθείας το φόρουμ mathematica.gr.</p>
-          <div class="mg-chrome-newtab-actions">
-            <button type="button" class="action primary" id="mg-web-nt-forum">Άνοιγμα mathematica.gr</button>
-            <button type="button" class="action ghost" id="mg-web-nt-ext">Εξωτερική καρτέλα</button>
+          <div>
+            <h3 id="mg-bm-modal-title">Μαγικός Σελιδοδείκτης — mathematica.gr</h3>
+            <p class="mg-bm-subtitle">Χρησιμοποιήστε το MathGlass απευθείας μέσα στο φόρουμ με 1 κλικ</p>
           </div>
         </div>
+        <button type="button" class="mg-bm-close" id="mg-bm-close-btn" title="Κλείσιμο (Esc)" aria-label="Κλείσιμο">&times;</button>
       </div>
-      <div class="mg-chrome-frame-banner" id="mg-web-external-banner">
-        <span>Δεν φορτώνει εντός πλαισίου;</span>
-        <button type="button" id="mg-web-banner-ext">Άνοιγμα εξωτερικά</button>
+
+      <div class="mg-bm-features" aria-label="Δυνατότητες σελιδοδείκτη">
+        <span class="mg-bm-feature">Αιωρούμενο MathGlass</span>
+        <span class="mg-bm-feature">Διαφάνεια &amp; Blur τζαμαρίας</span>
+        <span class="mg-bm-feature">Απόδοση LaTeX &amp; Πάνελ Απάντησης</span>
+      </div>
+
+      <div class="mg-bm-box">
+        <a href="#" id="mg-bm-drag-btn" class="mg-bm-drag-pill" draggable="true" title="Σ MathGlass στο Φόρουμ">Σ MathGlass στο Φόρουμ</a>
+        <button type="button" class="mg-bm-copy-btn" id="mg-bm-copy-btn">Αντιγραφή σελιδοδείκτη</button>
+      </div>
+
+      <div class="mg-bm-status" id="mg-bm-status-note" aria-live="polite"></div>
+
+      <ol class="mg-bm-steps">
+        <li>
+          <strong>Αποθηκεύστε τον στη Γραμμή Σελιδοδεικτών:</strong>
+          <span>Σύρετε το κουμπί <strong>«Σ MathGlass στο Φόρουμ»</strong> στη γραμμή σελιδοδεικτών σας (<code>Ctrl+Shift+B</code> για εμφάνιση).</span>
+        </li>
+        <li>
+          <strong>Ενεργοποιήστε τον μέσα στο φόρουμ:</strong>
+          <span>Ανοίξτε το <strong>mathematica.gr</strong> και πατήστε τον σελιδοδείκτη μία φορά. Από εκεί και πέρα παραμένει ενεργός σε κάθε σελίδα και απάντηση.</span>
+        </li>
+      </ol>
+
+      <details class="mg-bm-manual">
+        <summary>Εναλλακτική προσθήκη με Αντιγραφή / Επικόλληση (Ctrl+D)</summary>
+        <div class="mg-bm-manual-body">
+          <p>Πατήστε <strong>Αντιγραφή σελιδοδείκτη</strong>, δημιουργήστε έναν νέο σελιδοδείκτη (<code>Ctrl+D</code> → Περισσότερα) και επικολλήστε τον κώδικα στο πεδίο <strong>URL</strong>:</p>
+          <input type="text" readonly class="mg-bm-code-input" id="mg-bm-code-input" aria-label="Κώδικας σελιδοδείκτη">
+        </div>
+      </details>
+
+      <div class="mg-bm-footer">
+        <a href="${DEFAULT_FORUM_URL}" target="_blank" rel="noopener noreferrer" class="mg-bm-forum-btn" id="mg-bm-open-forum">
+          Άνοιγμα mathematica.gr/forum/ ↗
+        </a>
+        <button type="button" class="mg-bm-done-btn" id="mg-bm-done-btn">Κλείσιμο</button>
       </div>
     </div>
   `;
 
   document.body.appendChild(overlayEl);
-  tabsEl = $('#mg-web-tabs');
-  viewportEl = $('#mg-web-viewport');
-  urlInputEl = $('#mg-web-url-input');
-  secIconEl = $('#mg-web-sec-icon');
-  backBtnEl = $('#mg-web-nav-back');
-  fwdBtnEl = $('#mg-web-nav-fwd');
-  reloadBtnEl = $('#mg-web-nav-reload');
-  menuEl = $('#mg-web-more-menu');
-  newTabViewEl = $('#mg-web-newtab-view');
-  externalBannerEl = $('#mg-web-external-banner');
+  cardEl = $('#mg-bm-modal');
+  dragBtnEl = $('#mg-bm-drag-btn');
+  copyBtnEl = $('#mg-bm-copy-btn');
+  codeInputEl = $('#mg-bm-code-input');
+  statusNoteEl = $('#mg-bm-status-note');
+  forumLinkEl = $('#mg-bm-open-forum');
 
-  $('#mg-web-back-to-app')?.addEventListener('click', () => closeWebBrowser());
-  $('#mg-web-new-tab')?.addEventListener('click', () => createTab('about:blank', true));
-
-  backBtnEl?.addEventListener('click', () => {
-    const tab = getActiveTab();
-    if (!tab || tab.historyIndex <= 0) return;
-    tab.historyIndex -= 1;
-    navigateTab(tab, tab.history[tab.historyIndex], { pushHistory: false });
-  });
-
-  fwdBtnEl?.addEventListener('click', () => {
-    const tab = getActiveTab();
-    if (!tab || tab.historyIndex >= tab.history.length - 1) return;
-    tab.historyIndex += 1;
-    navigateTab(tab, tab.history[tab.historyIndex], { pushHistory: false });
-  });
-
-  reloadBtnEl?.addEventListener('click', () => {
-    const tab = getActiveTab();
-    if (!tab) return;
-    if (isBlankUrl(tab.url)) {
-      syncNavControls();
-      return;
-    }
-    try { tab.iframe.src = tab.url; } catch { }
-  });
-
-  $('#mg-web-nav-home')?.addEventListener('click', () => {
-    const tab = getActiveTab() || createTab('about:blank', true);
-    navigateTab(tab, DEFAULT_FORUM_URL, { pushHistory: true });
-  });
-
-  $('#mg-web-omnibox-form')?.addEventListener('submit', e => {
-    e.preventDefault();
-    const tab = getActiveTab() || createTab('about:blank', true);
-    const raw = (urlInputEl?.value || '').trim();
-    if (!raw) return;
-    navigateTab(tab, raw, { pushHistory: true });
-    urlInputEl?.blur();
-  });
-
-  urlInputEl?.addEventListener('focus', () => {
-    try { urlInputEl.select(); } catch { }
-  });
-
-  const closeMenu = () => {
-    menuEl?.classList.remove('active');
-    $('#mg-web-more-btn')?.setAttribute('aria-expanded', 'false');
-  };
-
-  $('#mg-web-more-btn')?.addEventListener('click', e => {
-    e.stopPropagation();
-    const open = !menuEl?.classList.contains('active');
-    menuEl?.classList.toggle('active', open);
-    $('#mg-web-more-btn')?.setAttribute('aria-expanded', String(open));
-  });
+  refreshBookmarkletPayload();
 
   overlayEl.addEventListener('click', e => {
-    if (!e.target?.closest?.('#mg-web-more-btn, #mg-web-more-menu')) closeMenu();
+    if (e.target === overlayEl) closeWebBrowser();
   });
 
-  $('#mg-web-menu-newtab')?.addEventListener('click', () => { closeMenu(); createTab('about:blank', true); });
-  $('#mg-web-menu-ext')?.addEventListener('click', () => { closeMenu(); openExternalTab(getActiveTab()?.url); });
-  $('#mg-web-menu-closetab')?.addEventListener('click', () => { closeMenu(); if (activeTabId) closeTab(activeTabId); });
-  $('#mg-web-menu-exit')?.addEventListener('click', () => { closeMenu(); closeWebBrowser(); });
+  $('#mg-bm-close-btn')?.addEventListener('click', () => closeWebBrowser());
+  $('#mg-bm-done-btn')?.addEventListener('click', () => closeWebBrowser());
 
-  $('#mg-web-nt-forum')?.addEventListener('click', () => {
-    const tab = getActiveTab() || createTab('about:blank', true);
-    navigateTab(tab, DEFAULT_FORUM_URL, { pushHistory: true });
+  dragBtnEl?.addEventListener('dragstart', () => {
+    const code = buildBookmarkletHref();
+    if (dragBtnEl.getAttribute('href') !== code) {
+      dragBtnEl.setAttribute('href', code);
+    }
   });
-  $('#mg-web-nt-ext')?.addEventListener('click', () => openExternalTab(DEFAULT_FORUM_URL));
-  $('#mg-web-banner-ext')?.addEventListener('click', () => openExternalTab(getActiveTab()?.url));
+
+  dragBtnEl?.addEventListener('dragend', () => {
+    showStatusMessage('Έτοιμο! Όταν είστε στο mathematica.gr, πατήστε τον σελιδοδείκτη «Σ MathGlass στο Φόρουμ».', true);
+  });
+
+  dragBtnEl?.addEventListener('click', async e => {
+    e.preventDefault();
+    const copied = await copyTextSafe(buildBookmarkletHref());
+    showStatusMessage(
+      copied
+        ? 'Σύρετε αυτό το κουμπί στη Γραμμή Σελιδοδεικτών (Ctrl+Shift+B). Αντιγράφηκε και στο πρόχειρο!'
+        : 'Σύρετε αυτό το κουμπί επάνω στη Γραμμή Σελιδοδεικτών (Ctrl+Shift+B).',
+      copied
+    );
+  });
+
+  copyBtnEl?.addEventListener('click', async () => {
+    const code = buildBookmarkletHref();
+    const copied = await copyTextSafe(code);
+    if (codeInputEl) codeInputEl.value = code;
+    if (copyBtnEl) {
+      const orig = 'Αντιγραφή σελιδοδείκτη';
+      copyBtnEl.textContent = copied ? '✓ Αντιγράφηκε!' : 'Αποτυχία αντιγραφής';
+      setTimeout(() => {
+        if (copyBtnEl) copyBtnEl.textContent = orig;
+      }, 2200);
+    }
+    if (copied) {
+      showStatusMessage('Ο σελιδοδείκτης αντιγράφηκε! Επικολλήστε τον στο πεδίο URL ενός νέου σελιδοδείκτη (Ctrl+D).', true);
+    }
+  });
+
+  codeInputEl?.addEventListener('focus', () => {
+    try { codeInputEl.select(); } catch { }
+  });
+  codeInputEl?.addEventListener('click', () => {
+    try { codeInputEl.select(); } catch { }
+  });
+}
+
+export function syncWebBrowserPrefs() {
+  // Bookmarklet runs on mathematica.gr and reads live preferences from the embedded MathGlass frame.
 }
 
 export function isWebBrowserOpen() {
@@ -407,33 +262,22 @@ export function isWebBrowserOpen() {
 
 export async function openWebBrowser(explicitUrl = '') {
   ensureMounted();
-  const hasExplicit = typeof explicitUrl === 'string' && explicitUrl.trim().length > 0;
-  const targetUrl = hasExplicit ? normalizeWebUrl(explicitUrl, DEFAULT_FORUM_URL) : await readSavedLastUrl();
-
+  refreshBookmarkletPayload(explicitUrl);
   webOpen = true;
   document.documentElement.setAttribute('data-web-mode', 'true');
   document.body.classList.add('web-mode-open');
   window.__enterMobileWebMode?.();
   overlayEl.classList.add('active');
   overlayEl.setAttribute('aria-hidden', 'false');
-
-  if (!tabs.length) {
-    createTab(targetUrl, true);
-  } else if (hasExplicit) {
-    const tab = getActiveTab() || tabs[0];
-    activeTabId = tab.id;
-    navigateTab(tab, targetUrl, { pushHistory: true });
-  } else {
-    renderTabsUi();
-    syncNavControls();
-  }
+  requestAnimationFrame(() => {
+    try { cardEl?.querySelector('#mg-bm-copy-btn')?.focus(); } catch { }
+  });
   return true;
 }
 
 export function closeWebBrowser() {
   if (!webOpen) return false;
   webOpen = false;
-  menuEl?.classList.remove('active');
   if (overlayEl) {
     overlayEl.classList.remove('active');
     overlayEl.setAttribute('aria-hidden', 'true');
@@ -456,32 +300,36 @@ export function initWebBrowser(ac) {
   window.__openWebBrowser = openWebBrowser;
   window.__closeWebBrowser = closeWebBrowser;
   window.__toggleWebBrowser = toggleWebBrowser;
+  window.__syncWebBrowserPrefs = syncWebBrowserPrefs;
 
   on(document, 'keydown', e => {
     if (!webOpen) return;
-    if (e.key === 'Escape') {
-      if (menuEl?.classList.contains('active')) {
-        menuEl.classList.remove('active');
-        return;
-      }
+    const code = e.code || '';
+    const hasAlt = Boolean(e.altKey);
+    const hasCtrl = Boolean(e.ctrlKey || e.metaKey);
+    if (e.key === 'Escape' || code === 'Escape' || (hasAlt && !hasCtrl && !e.shiftKey && code === 'KeyW')) {
       e.preventDefault();
+      e.stopPropagation();
       closeWebBrowser();
     }
-  }, false, ac?.signal);
+  }, true, ac?.signal);
 
   ac?.signal?.addEventListener?.('abort', () => {
     webOpen = false;
-    for (const tab of tabs) {
-      if (tab.iframe) {
-        try { tab.iframe.src = 'about:blank'; } catch { }
-        tab.iframe.remove();
-      }
+    if (statusTimer) {
+      clearTimeout(statusTimer);
+      statusTimer = null;
     }
-    tabs = [];
-    activeTabId = null;
     document.documentElement.setAttribute('data-web-mode', 'false');
     document.body.classList.remove('web-mode-open');
     overlayEl?.remove();
     overlayEl = null;
+    cardEl = null;
+    dragBtnEl = null;
+    copyBtnEl = null;
+    codeInputEl = null;
+    statusNoteEl = null;
+    forumLinkEl = null;
+    if (window.__syncWebBrowserPrefs) delete window.__syncWebBrowserPrefs;
   }, { once: true });
 }

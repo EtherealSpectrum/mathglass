@@ -21,7 +21,10 @@
   }
 
   if (typeof window === 'undefined') return;
-  if (!isTargetOverrideUrl(window.location.href)) return;
+  const effectiveUrl = (typeof window.__mathglassVirtualUrl === 'string' && window.__mathglassVirtualUrl)
+    ? window.__mathglassVirtualUrl
+    : window.location.href;
+  if (!isTargetOverrideUrl(effectiveUrl)) return;
   if (window.MathJax && typeof window.MathJax.tex2svg === 'function') return;
 
   window.MathJax = {

@@ -15,6 +15,9 @@
   const K_HDR_AUTO = 'latex_header_btn_scale_auto';
   const K_SANS_FONT = 'latex_sans_font';
   const K_MONO_FONT = 'latex_mono_font';
+  const K_MATH_ENGINE = 'latex_math_engine';
+  const K_BUSYTEX_FALLBACK = 'latex_busytex_fallback_engine';
+  const K_FORUM_OVERRIDE = 'latex_forum_override_enabled';
 
   const SANS_STACKS = {
     default: '"Segoe UI", "Noto Sans", system-ui, -apple-system, Helvetica, Arial, sans-serif',
@@ -49,15 +52,36 @@
   const M_POPUP_STATE = 'latex-panel-popup-state';
 
   const MIN_W = 540, HANDLE_H = 36;
+  const bridgeRuntime = (typeof window !== 'undefined' && window.__mathglassInlineRuntime) || null;
   const storageLocal = (typeof chrome !== 'undefined' && chrome.storage?.local)
     ? chrome.storage.local
-    : (typeof browser !== 'undefined' && browser.storage?.local ? browser.storage.local : null);
+    : (typeof browser !== 'undefined' && browser.storage?.local
+      ? browser.storage.local
+      : (bridgeRuntime?.storageGet && bridgeRuntime?.storageSet
+        ? {
+            get(keys, cb) {
+              Promise.resolve(bridgeRuntime.storageGet(keys)).then(res => cb?.(res || {})).catch(() => cb?.({}));
+            },
+            set(obj, cb) {
+              Promise.resolve(bridgeRuntime.storageSet(obj)).then(() => cb?.()).catch(() => cb?.());
+            },
+            remove(keys, cb) {
+              const list = Array.isArray(keys) ? keys : (typeof keys === 'string' ? [keys] : []);
+              const patch = {};
+              for (const k of list) patch[k] = null;
+              Promise.resolve(bridgeRuntime.storageSet(patch)).then(() => cb?.()).catch(() => cb?.());
+            },
+          }
+        : null));
   const storageOnChanged = (typeof chrome !== 'undefined' && chrome.storage?.onChanged)
     ? chrome.storage.onChanged
     : (typeof browser !== 'undefined' && browser.storage?.onChanged ? browser.storage.onChanged : null);
-  const runtimeApi = (typeof chrome !== 'undefined' && chrome.runtime)
+  const runtimeApi = (typeof chrome !== 'undefined' && chrome.runtime?.getURL)
     ? chrome.runtime
-    : (typeof browser !== 'undefined' && browser.runtime ? browser.runtime : null);
+    : (typeof browser !== 'undefined' && browser.runtime?.getURL
+      ? browser.runtime
+      : (bridgeRuntime && typeof bridgeRuntime.getURL === 'function' ? bridgeRuntime : null));
+  if (!runtimeApi) return;
 
   const existing = document.getElementById(PANEL_ID);
   if (existing) {
@@ -387,9 +411,56 @@
 
   let theme = 'dark', transparency = 35, blurEnabled = true, blurLevel = 14, wallpaperActive = false, wallpaperEffectiveTheme = null, toolbarHidden = false, previewHidden = false, actionsHidden = false, headerBtnScale = 1;
   let sansFont = 'default', monoFont = 'default';
+  let mathEngine = null, busytexFallbackEngine = null, forumOverrideEnabled = null;
+  let initialStorageResolve = null;
+  const initialStoragePromise = new Promise(r => { initialStorageResolve = r; });
   let minimized = false, fullscreen = false;
   let readerOpenedFs = false, readerModeActive = false, preFsGeo = null, dynamicMinH = 380;
   let isDraggingSlider = false;
+
+  const normEngine = v => (v === 'katex' || v === 'classic' || v === 'latex' || v === 'cm' || v === 'busytex') ? v : null;
+  const normFallback = v => (v === 'none' || v === 'classic' || v === 'latex' || v === 'katex' || v === 'cm') ? v : null;
+  const getForumTargetWindow = () => {
+    try {
+      const tw = typeof window.__mgBmGetTargetWindow === 'function' ? window.__mgBmGetTargetWindow() : null;
+      return tw && tw.document ? tw : window;
+    } catch {
+      return window;
+    }
+  };
+  const forwardToInlineIframe = msg => {
+    if (storageOnChanged) return;
+    try {
+      const targetWin = getForumTargetWindow();
+      const inlineFrame = targetWin.document?.querySelector?.('#mathglass-inline-panel iframe');
+      if (inlineFrame?.contentWindow && inlineFrame.contentWindow !== iframe.contentWindow) {
+        inlineFrame.contentWindow.postMessage(msg, '*');
+      }
+    } catch { }
+  };
+  const applyHostForumEngine = nextEng => {
+    const targetWin = getForumTargetWindow();
+    try { targetWin.__mathglassOverrideEngine = nextEng; } catch { }
+    try { targetWin.__mathglassSetForumEngine?.(nextEng); } catch { }
+    forwardToInlineIframe({ type: M_ACTION, action: 'set-math-engine', engine: nextEng });
+  };
+  const applyHostBusytexFallback = nextFb => {
+    const targetWin = getForumTargetWindow();
+    try { targetWin.__mathglassOverrideBusytexFallback = nextFb; } catch { }
+    try { targetWin.__mathglassSetForumBusytexFallback?.(nextFb); } catch { }
+    forwardToInlineIframe({ type: M_ACTION, action: 'set-busytex-fallback', fallbackEngine: nextFb });
+  };
+  const applyHostForumOverride = async nextEnabled => {
+    const on = nextEnabled !== false;
+    const targetWin = getForumTargetWindow();
+    try { targetWin.__mathglassOverrideEnabled = on; } catch { }
+    try { targetWin.localStorage?.setItem?.('mg_forum_override_enabled', on ? '1' : '0'); } catch { }
+    if (on && typeof targetWin.__mathglassSetForumOverrideEnabled !== 'function' && typeof targetWin.__mgEnsureForumOverride === 'function') {
+      try { await targetWin.__mgEnsureForumOverride(); } catch { }
+    }
+    try { targetWin.__mathglassSetForumOverrideEnabled?.(on); } catch { }
+    forwardToInlineIframe({ type: M_ACTION, action: 'set-forum-override', enabled: on });
+  };
 
   const wrapper = document.createElement('div');
   wrapper.id = PANEL_ID;
@@ -435,7 +506,7 @@
   iframe.setAttribute('allow', 'clipboard-write; fullscreen');
   iframe.allowFullscreen = true;
   iframe.tabIndex = 0;
-  iframe.src = runtimeApi.getURL('popup.html');
+  iframe.src = runtimeApi.getURL(bridgeRuntime ? 'popup.html?mode=floating' : 'popup.html');
   const resizeHandle = document.createElement('div');
 
   const ICON = {
@@ -1143,6 +1214,11 @@
     postToPanel({ type: M_ACTION, action: 'set-toolbar-hidden', hidden: toolbarHidden });
     postToPanel({ type: M_ACTION, action: 'set-preview-hidden', hidden: previewHidden });
     postToPanel({ type: M_ACTION, action: 'set-actions-hidden', hidden: actionsHidden });
+    if (!storageOnChanged) {
+      if (mathEngine) postToPanel({ type: M_ACTION, action: 'set-math-engine', engine: mathEngine });
+      if (busytexFallbackEngine) postToPanel({ type: M_ACTION, action: 'set-busytex-fallback', fallbackEngine: busytexFallbackEngine });
+      if (typeof forumOverrideEnabled === 'boolean') postToPanel({ type: M_ACTION, action: 'set-forum-override', enabled: forumOverrideEnabled });
+    }
     syncPanelAnchors();
     lastAdaptivePolarity = null;
     syncSamplerTimer(true);
@@ -1153,29 +1229,38 @@
   syncBarStates();
 
   try {
-    storageLocal?.get([K_GEOM, K_THEME, K_TRANSP, K_BLUR, K_BLUR_LVL, K_TB_HIDDEN, K_PV_HIDDEN, K_ACT_HIDDEN, K_HDR_SCALE, K_HDR_AUTO, K_SANS_FONT, K_MONO_FONT], res => {
-      if (res[K_GEOM]) Object.assign(geo, res[K_GEOM]);
-      theme = res[K_THEME] === 'light' ? 'light' : 'dark';
-      transparency = typeof res[K_TRANSP] === 'number' ? Math.max(0, Math.min(100, res[K_TRANSP])) : 35;
-      blurEnabled = res[K_BLUR] === false ? false : true;
-      blurLevel = typeof res[K_BLUR_LVL] === 'number' ? Math.max(0, Math.min(28, Math.round(res[K_BLUR_LVL]))) : 14;
-      toolbarHidden = Boolean(res[K_TB_HIDDEN]);
-      previewHidden = Boolean(res[K_PV_HIDDEN]);
-      actionsHidden = Boolean(res[K_ACT_HIDDEN]);
-      if (typeof res[K_SANS_FONT] === 'string') sansFont = res[K_SANS_FONT];
-      if (typeof res[K_MONO_FONT] === 'string') monoFont = res[K_MONO_FONT];
-      applyPanelFonts();
-      if (res[K_HDR_AUTO] === false && typeof res[K_HDR_SCALE] === 'number') {
-        applyHeaderBtnScale(res[K_HDR_SCALE]);
-      }
-      clampGeo(geo);
-      Object.assign(wrapper.style, { left: geo.left + 'px', top: geo.top + 'px', width: geo.width + 'px', height: geo.height + 'px' });
-      savedHeight = geo.height;
-      updateResponsiveBar();
-      applyLook();
-      syncBarStates();
-      syncAllToIframe();
-    });
+    if (!storageLocal?.get) {
+      initialStorageResolve?.();
+    } else {
+      storageLocal.get([K_GEOM, K_THEME, K_TRANSP, K_BLUR, K_BLUR_LVL, K_TB_HIDDEN, K_PV_HIDDEN, K_ACT_HIDDEN, K_HDR_SCALE, K_HDR_AUTO, K_SANS_FONT, K_MONO_FONT, K_MATH_ENGINE, K_BUSYTEX_FALLBACK, K_FORUM_OVERRIDE], res => {
+        res = res || {};
+        if (res[K_GEOM]) Object.assign(geo, res[K_GEOM]);
+        theme = res[K_THEME] === 'light' ? 'light' : 'dark';
+        transparency = typeof res[K_TRANSP] === 'number' ? Math.max(0, Math.min(100, res[K_TRANSP])) : 35;
+        blurEnabled = res[K_BLUR] === false ? false : true;
+        blurLevel = typeof res[K_BLUR_LVL] === 'number' ? Math.max(0, Math.min(28, Math.round(res[K_BLUR_LVL]))) : 14;
+        toolbarHidden = Boolean(res[K_TB_HIDDEN]);
+        previewHidden = Boolean(res[K_PV_HIDDEN]);
+        actionsHidden = Boolean(res[K_ACT_HIDDEN]);
+        if (typeof res[K_SANS_FONT] === 'string') sansFont = res[K_SANS_FONT];
+        if (typeof res[K_MONO_FONT] === 'string') monoFont = res[K_MONO_FONT];
+        if (normEngine(res[K_MATH_ENGINE])) mathEngine = normEngine(res[K_MATH_ENGINE]);
+        if (normFallback(res[K_BUSYTEX_FALLBACK])) busytexFallbackEngine = normFallback(res[K_BUSYTEX_FALLBACK]);
+        if (typeof res[K_FORUM_OVERRIDE] === 'boolean') forumOverrideEnabled = res[K_FORUM_OVERRIDE];
+        applyPanelFonts();
+        if (res[K_HDR_AUTO] === false && typeof res[K_HDR_SCALE] === 'number') {
+          applyHeaderBtnScale(res[K_HDR_SCALE]);
+        }
+        clampGeo(geo);
+        Object.assign(wrapper.style, { left: geo.left + 'px', top: geo.top + 'px', width: geo.width + 'px', height: geo.height + 'px' });
+        savedHeight = geo.height;
+        updateResponsiveBar();
+        applyLook();
+        syncBarStates();
+        initialStorageResolve?.();
+        syncAllToIframe();
+      });
+    }
     if (storageOnChanged) {
       const h = (changes, area) => {
         if (area !== 'local') return;
@@ -1200,13 +1285,24 @@
         if (changes[K_HDR_SCALE] && typeof changes[K_HDR_SCALE].newValue === 'number') {
           applyHeaderBtnScale(changes[K_HDR_SCALE].newValue);
         }
+        if (changes[K_MATH_ENGINE] && normEngine(changes[K_MATH_ENGINE].newValue)) {
+          mathEngine = normEngine(changes[K_MATH_ENGINE].newValue);
+        }
+        if (changes[K_BUSYTEX_FALLBACK] && normFallback(changes[K_BUSYTEX_FALLBACK].newValue)) {
+          busytexFallbackEngine = normFallback(changes[K_BUSYTEX_FALLBACK].newValue);
+        }
+        if (changes[K_FORUM_OVERRIDE] && typeof changes[K_FORUM_OVERRIDE].newValue === 'boolean') {
+          forumOverrideEnabled = changes[K_FORUM_OVERRIDE].newValue;
+        }
         if (changedLook) applyLook();
         syncBarStates();
       };
       storageOnChanged.addListener(h);
       storageUnsub = () => storageOnChanged.removeListener(h);
     }
-  } catch { }
+  } catch {
+    initialStorageResolve?.();
+  }
 
   let initialFocusPending = true;
   setTimeout(() => { initialFocusPending = false; }, 900);
@@ -1390,21 +1486,178 @@
   add(window, 'message', e => {
     if (!iframe.contentWindow || e.source !== iframe.contentWindow) return;
     const d = e.data;
+    if (d?.type === 'latex-inline-insert' && typeof d.code === 'string') {
+      let ok = false;
+      try {
+        const targetWin = getForumTargetWindow();
+        const targetDoc = targetWin.document || document;
+        const isEditable = el => {
+          if (!el) return false;
+          const tag = (el.tagName || '').toLowerCase();
+          if (tag === 'textarea') return true;
+          if (tag === 'input') return ['text', 'search', 'email', 'url'].includes((el.type || 'text').toLowerCase());
+          return Boolean(el.isContentEditable);
+        };
+        let target = (typeof targetWin.__latexGetLastFocused === 'function') ? targetWin.__latexGetLastFocused() : null;
+        if (!isEditable(target)) target = targetDoc.activeElement;
+        if (!isEditable(target)) target = targetDoc.forms?.postform?.elements?.message || targetDoc.getElementById('message');
+        if (!isEditable(target)) {
+          target = Array.prototype.slice.call(targetDoc.querySelectorAll('textarea'))
+            .find(t => t.offsetParent !== null && !t.disabled && !t.readOnly) || null;
+        }
+        if (isEditable(target)) {
+          target.focus();
+          if (target.isContentEditable) {
+            const sel = targetWin.getSelection ? targetWin.getSelection() : getSelection();
+            if (sel?.rangeCount) {
+              const r = sel.getRangeAt(0); r.deleteContents();
+              const tn = targetDoc.createTextNode(d.code); r.insertNode(tn);
+              r.setStartAfter(tn); r.collapse(true);
+              sel.removeAllRanges(); sel.addRange(r);
+            } else {
+              target.textContent += d.code;
+            }
+          } else {
+            const start = typeof target.selectionStart === 'number' ? target.selectionStart : (target.value || '').length;
+            const end = typeof target.selectionEnd === 'number' ? target.selectionEnd : start;
+            if (typeof target.setRangeText === 'function') {
+              target.setRangeText(d.code, start, end, 'end');
+            } else {
+              target.value = (target.value || '').slice(0, start) + d.code + (target.value || '').slice(end);
+            }
+          }
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+          target.dispatchEvent(new Event('change', { bubbles: true }));
+          ok = true;
+        }
+      } catch { }
+      postToPanel({ type: 'latex-inline-insert-result', requestId: d.requestId, success: ok });
+      return;
+    }
+    if (d?.type === 'latex-panel-sync-engine' && typeof d.engine === 'string') {
+      const nextEng = normEngine(d.engine) || 'latex';
+      mathEngine = nextEng;
+      try { storageLocal?.set({ [K_MATH_ENGINE]: nextEng }); } catch { }
+      applyHostForumEngine(nextEng);
+      return;
+    }
+    if (d?.type === 'latex-panel-sync-busytex-fallback' && typeof d.fallbackEngine === 'string') {
+      const nextFb = normFallback(d.fallbackEngine) || 'classic';
+      busytexFallbackEngine = nextFb;
+      try { storageLocal?.set({ [K_BUSYTEX_FALLBACK]: nextFb }); } catch { }
+      applyHostBusytexFallback(nextFb);
+      return;
+    }
+    if (d?.type === 'latex-panel-sync-forum-override' && typeof d.enabled === 'boolean') {
+      const nextOv = d.enabled !== false;
+      forumOverrideEnabled = nextOv;
+      try { storageLocal?.set({ [K_FORUM_OVERRIDE]: nextOv }); } catch { }
+      void applyHostForumOverride(nextOv);
+      return;
+    }
     if (d?.type === 'latex-panel-ready') {
-      syncReaderHeaderVisibility(false);
-      syncAllToIframe();
-      focusEditorInPanel();
+      initialStoragePromise.then(() => {
+        if (!storageOnChanged) {
+          const patch = {};
+          if (mathEngine === null) {
+            const adoptedEng = normEngine(d.mathEngine);
+            if (adoptedEng) {
+              mathEngine = adoptedEng;
+              patch[K_MATH_ENGINE] = adoptedEng;
+              applyHostForumEngine(adoptedEng);
+            }
+          }
+          if (busytexFallbackEngine === null) {
+            const adoptedFb = normFallback(d.busytexFallbackEngine);
+            if (adoptedFb) {
+              busytexFallbackEngine = adoptedFb;
+              patch[K_BUSYTEX_FALLBACK] = adoptedFb;
+              applyHostBusytexFallback(adoptedFb);
+            }
+          }
+          if (forumOverrideEnabled === null && typeof d.forumOverrideEnabled === 'boolean') {
+            forumOverrideEnabled = d.forumOverrideEnabled;
+            patch[K_FORUM_OVERRIDE] = d.forumOverrideEnabled;
+            void applyHostForumOverride(d.forumOverrideEnabled);
+          }
+          if (Object.keys(patch).length > 0) {
+            try { storageLocal?.set(patch); } catch { }
+          }
+        }
+        syncReaderHeaderVisibility(false);
+        syncAllToIframe();
+        focusEditorInPanel();
+      });
       return;
     }
     if (d?.type === 'latex-panel-header-btn-scale') {
       applyHeaderBtnScale(d.scale);
       return;
     }
+    if (d?.type === 'latex-panel-transparency') {
+      const nextTr = Math.max(0, Math.min(100, Math.round(Number(d.level) ?? 35)));
+      if (nextTr !== transparency) {
+        transparency = nextTr;
+        applyLook(false, !d.persist);
+        syncBarStates();
+      }
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_TRANSP]: transparency }); } catch { }
+      }
+      return;
+    }
+    if (d?.type === 'latex-panel-theme') {
+      const nextTheme = d.theme === 'light' ? 'light' : 'dark';
+      if (nextTheme !== theme) {
+        theme = nextTheme;
+        applyLook(true, true);
+      }
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_THEME]: theme }); } catch { }
+      }
+      return;
+    }
+    if (d?.type === 'latex-panel-toolbar-hidden') {
+      toolbarHidden = Boolean(d.hidden);
+      syncBarStates();
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_TB_HIDDEN]: toolbarHidden }); } catch { }
+      }
+      return;
+    }
+    if (d?.type === 'latex-panel-preview-hidden') {
+      previewHidden = Boolean(d.hidden);
+      syncBarStates();
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_PV_HIDDEN]: previewHidden }); } catch { }
+      }
+      return;
+    }
+    if (d?.type === 'latex-panel-actions-hidden') {
+      actionsHidden = Boolean(d.hidden);
+      syncBarStates();
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_ACT_HIDDEN]: actionsHidden }); } catch { }
+      }
+      return;
+    }
+    if (d?.type === 'latex-panel-fonts') {
+      if (typeof d.sansFont === 'string') sansFont = d.sansFont;
+      if (typeof d.monoFont === 'string') monoFont = d.monoFont;
+      applyPanelFonts();
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_SANS_FONT]: sansFont, [K_MONO_FONT]: monoFont }); } catch { }
+      }
+      return;
+    }
     if (d?.type === 'latex-panel-blur-level') {
       const next = Math.max(0, Math.min(28, Math.round(Number(d.level) ?? 14)));
       if (next !== blurLevel) {
         blurLevel = next;
-        applyBackdropBlur(false);
+        applyBackdropBlur(Boolean(d.persist));
+      }
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_BLUR_LVL]: blurLevel }); } catch { }
       }
       return;
     }
@@ -1414,6 +1667,9 @@
         blurEnabled = nextEn;
         applyBackdropBlur(true);
         syncBarStates();
+      }
+      if (d.persist && !storageOnChanged) {
+        try { storageLocal?.set({ [K_BLUR]: blurEnabled }); } catch { }
       }
       return;
     }

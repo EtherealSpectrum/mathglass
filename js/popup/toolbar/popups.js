@@ -30,6 +30,10 @@ export function setPendingPopupAnchorSync(kind, val) {
 }
 
 export function repositionAllOpenPopups() {
+  if (typeof window !== 'undefined' && window.__isTutorialOpen?.()) {
+    window.__repositionTutorial?.();
+    return;
+  }
   const sp = $('#settings-popup');
   if (sp?.classList.contains('active')) {
     repositionOpenPopup(sp, {
@@ -281,6 +285,7 @@ export function bind(ac) {
   bindSearchEvents(sig);
 
   on(document, 'click', e => {
+    if (window.__isTutorialOpen?.() || e.target?.closest?.('#mg-tutorial-overlay')) return;
     if (!e.target.closest('.cc-panel') && !e.target.closest('#panel-popup')) closePopup();
     let changed = false;
     if (!e.target.closest('#settings-toggle') && !e.target.closest('#settings-popup')) {

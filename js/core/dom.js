@@ -9,29 +9,26 @@ export function isAiOcrSupported() {
     if (docAttr === 'false') return false;
     const meta = document.querySelector?.('meta[name="mg-ai-ocr"]');
     if (meta?.getAttribute('content') === 'disabled') return false;
-    if (
-      document.documentElement?.getAttribute?.('data-desktop') === 'true' ||
-      document.documentElement?.getAttribute?.('data-mobile') === 'true' ||
-      document.documentElement?.getAttribute?.('data-extension') === 'true' ||
-      document.documentElement?.getAttribute?.('data-inline') === 'true'
-    ) {
-      return false;
-    }
-  }
-  if (typeof window !== 'undefined') {
-    if (window.mathglassDesktop?.isDesktop) return false;
-    if (
-      window.MathGlassAndroid ||
-      (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform()))
-    ) {
+    if (document.documentElement?.getAttribute?.('data-inline') === 'true') {
       return false;
     }
   }
   if (typeof location !== 'undefined') {
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
-    if (/[?&]mode=(?:desktop|mobile|inline)\b/.test(location.search || '')) return false;
+    if (/[?&]mode=inline\b/.test(location.search || '')) return false;
   }
   return true;
+}
+
+export function isFloatingPanelMode() {
+  if (typeof document !== 'undefined') {
+    if (document.documentElement?.getAttribute?.('data-floating-panel') === 'true') {
+      return true;
+    }
+  }
+  if (typeof location !== 'undefined') {
+    if (/[?&]mode=floating\b/.test(location.search || '')) return true;
+  }
+  return false;
 }
 
 export function isWebAppMode() {
@@ -43,6 +40,7 @@ export function isWebAppMode() {
       document.documentElement?.getAttribute?.('data-desktop') === 'true' ||
       document.documentElement?.getAttribute?.('data-mobile') === 'true' ||
       document.documentElement?.getAttribute?.('data-extension') === 'true' ||
+      document.documentElement?.getAttribute?.('data-floating-panel') === 'true' ||
       document.documentElement?.getAttribute?.('data-inline') === 'true'
     ) {
       return false;
@@ -59,7 +57,7 @@ export function isWebAppMode() {
   }
   if (typeof location !== 'undefined') {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
-    if (/[?&]mode=(?:desktop|mobile|inline)\b/.test(location.search || '')) return false;
+    if (/[?&]mode=(?:desktop|mobile|inline|floating)\b/.test(location.search || '')) return false;
     return true;
   }
   return false;

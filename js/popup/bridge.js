@@ -1,6 +1,6 @@
 import { MSG, KEYS } from '../core/constants.js';
-import { $, on } from '../core/dom.js';
-import { state, applyAdaptiveInk, applyTheme, applyTransparency, applyBlurLevel, applyBlur, applyToolbarHidden, applyPreviewHidden, applyActionsHidden, applyMathEngine, applyBusyTexFallbackEngine, openDonatePage } from './settings/index.js';
+import { $, on, isFloatingPanelMode } from '../core/dom.js';
+import { state, applyAdaptiveInk, applyTheme, applyTransparency, applyBlurLevel, applyBlur, applyToolbarHidden, applyPreviewHidden, applyActionsHidden, applyMathEngine, applyBusyTexFallbackEngine, applyForumOverrideEnabled, openDonatePage } from './settings/index.js';
 import { createExtBackdropSampler } from './settings/ext-backdrop-sampler.js';
 import { get, set, remove } from '../core/storage.js';
 import * as toolbar from './toolbar/index.js';
@@ -74,7 +74,7 @@ export const __insertIntoPageFn = function (code) {
 
 const isInlineMode = document.documentElement.getAttribute('data-inline') === 'true' || /[?&]mode=inline\b/.test(location.search);
 const isExtensionContext = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:';
-const canBridgeToParent = isExtensionContext || isInlineMode;
+const canBridgeToParent = isExtensionContext || isInlineMode || isFloatingPanelMode();
 
 export function reportNaturalSize(delay) {
   if (window.parent === window || !canBridgeToParent) return;
@@ -273,6 +273,9 @@ export function init(ac) {
           break;
         case 'set-busytex-fallback':
           if (typeof d.fallbackEngine === 'string') applyBusyTexFallbackEngine(d.fallbackEngine, false);
+          break;
+        case 'set-forum-override':
+          if (typeof d.enabled === 'boolean') applyForumOverrideEnabled(d.enabled, false);
           break;
       }
     }

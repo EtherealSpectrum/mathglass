@@ -109,13 +109,8 @@
             /[?&]mode=mobile\b/.test(locSearch)
         );
         const aiOcrMeta = document.querySelector?.('meta[name="mg-ai-ocr"]');
-        const isHttpWeb = !hasLoc || locProto === 'http:' || locProto === 'https:';
         const aiOcrSupported = Boolean(
-            isHttpWeb &&
-            !isDesktopCtx &&
             !isInlineCtx &&
-            !isExtensionCtx &&
-            !isMobileCtx &&
             (!aiOcrMeta || aiOcrMeta.getAttribute('content') !== 'disabled')
         );
 
