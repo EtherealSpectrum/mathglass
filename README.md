@@ -228,6 +228,10 @@ npm run dist     # Παραγωγή installer (ή dist:win / dist:mac / dist:lin
 * **OCR Μαθηματικών:** Ανάγνωση εξισώσεων & σημειώσεων από εικόνες (`PNG`, `JPEG`, `WebP`, `GIF` έως `10 MB`) με Drag & Drop, επικόλληση (`Ctrl + V`), επιλογή αρχείου ή κάμερα — επιστρέφει καθαρό LaTeX στον Editor και έτοιμο `$` / `$$` κείμενο στο Σημειωματάριο.
 * **Ασφάλεια κλειδιού:** Στην Εφαρμογή Web το `GEMINI_API_KEY` μένει στον server, ενώ το προσωπικό κλειδί BYOK αποθηκεύεται **μόνο τοπικά** στη συσκευή/browser σας (και δεν εξάγεται στα `.json` ρυθμίσεων).
 
+<p align="center">
+  <img src="screenshots/ai-ocr.webp" alt="MathGlass — Βοηθός AI & OCR Μαθηματικών" width="860">
+</p>
+
 ---
 
 <a id="platforms"></a>
